@@ -22,6 +22,8 @@ if ROOT not in sys.path:
 
 from models.soil              import Soil
 from models.geometry          import SlopeGeometry
+from models.stratigraphy      import Stratigraphy, SoilLayer
+from core.seepage             import PhreaticSurface
 from core.factors_of_safety   import (
     verify_slope_da1, VerificationResult, CombinationResult,
     _factored_soil,
@@ -292,6 +294,56 @@ def test_invalid_parameters_raise():
     print(f"\n  ✅  test_invalid_parameters_raise passed")
 
 
+def test_verify_accepts_layered_phreatic_and_surcharge_inputs():
+    """DA1 verification should accept the full extended slope input set."""
+    slope = SlopeGeometry([(0, 10), (20, 10), (40, 0), (60, 0)])
+    stratigraphy = Stratigraphy([
+        SoilLayer(Soil("Upper clay", 20.0, 29.0, 49.0), depth_bottom=4.0),
+        SoilLayer(Soil("Weak clay", 19.0, 20.0, 6.0), depth_bottom=float("inf")),
+    ])
+    phreatic_surface = PhreaticSurface(points=[(20, 8), (35, 3), (60, 0)])
+
+    result = verify_slope_da1(
+        slope,
+        soil=None,
+        stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=20.0,
+        ru=0.0,
+        **GRID,
+    )
+
+    assert isinstance(result, VerificationResult)
+    assert result.stratigraphy_char is not None
+    assert math.isfinite(result.fos_char)
+    assert result.comb2.fos_d <= result.comb1.fos_d + 1e-6
+
+    print(f"\n{'═'*60}")
+    print("  TEST 9 – Extended DA1 inputs")
+    print(f"{'═'*60}")
+    print(f"  FoS_char={result.fos_char:.4f}")
+    print(f"  C1={result.comb1.fos_d:.4f}  C2={result.comb2.fos_d:.4f}")
+    print(f"\n  ✅  test_verify_accepts_layered_phreatic_and_surcharge_inputs passed")
+
+
+def test_surcharge_changes_da1_solution():
+    """Adding a crest surcharge should materially change the searched DA1 result."""
+    base = verify_slope_da1(SLOPE, SOIL_MED, ru=0.0, **GRID)
+    loaded = verify_slope_da1(SLOPE, SOIL_MED, ru=0.0, surcharge_kpa=20.0, **GRID)
+
+    assert abs(loaded.fos_d_min - base.fos_d_min) > 1e-3, (
+        f"FAIL: surcharge should change the governing FoS_d. "
+        f"Loaded={loaded.fos_d_min:.4f}, base={base.fos_d_min:.4f}"
+    )
+
+    print(f"\n{'═'*60}")
+    print("  TEST 10 – Surcharge changes DA1 solution")
+    print(f"{'═'*60}")
+    print(f"  Base FoS_d  = {base.fos_d_min:.4f}")
+    print(f"  Loaded FoS_d= {loaded.fos_d_min:.4f}")
+    print(f"\n  ✅  test_surcharge_changes_da1_solution passed")
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  Runner
 # ─────────────────────────────────────────────────────────────────────────────
@@ -305,6 +357,8 @@ if __name__ == "__main__":
     test_ec7_pass_fail_logic()
     test_fos_char_equals_c1_fos_d()
     test_invalid_parameters_raise()
+    test_verify_accepts_layered_phreatic_and_surcharge_inputs()
+    test_surcharge_changes_da1_solution()
 
     print(f"\n{'═'*60}")
     print(f"  ✅  All factors_of_safety tests passed.")

@@ -45,11 +45,13 @@ Units:
 
 import math
 from dataclasses import dataclass, field
-from copy        import copy
 
 from models.soil   import Soil
 from models.geometry import SlopeGeometry
 from core.search   import grid_search, SearchResult
+from models.stratigraphy import Stratigraphy, SoilLayer
+
+from core.seepage import PhreaticSurface
 
 
 # ============================================================
@@ -178,7 +180,7 @@ class VerificationResult:
     da3_passes : True if DA3 passes (FoS_d ≥ 1.0).
     warnings   : Aggregated warnings from both searches.
     """
-    soil_char  : Soil
+    soil_char  : Soil | None
     slope      : SlopeGeometry
     ru         : float
     comb1      : CombinationResult
@@ -187,6 +189,7 @@ class VerificationResult:
     fos_char   : float
     fos_d_min  : float
     passes     : bool
+    stratigraphy_char: "Stratigraphy | None" = field(default=None)
     da2        : "DA2Result | None"  = field(default=None)
     da3_fos_d  : float               = field(default=0.0)
     da3_passes : bool                = field(default=False)
@@ -202,14 +205,29 @@ class VerificationResult:
             f"γ_R={R3_GAMMA_R:.2f}  (≡ DA1-C2 for slopes)  "
             f"FoS_d={self.da3_fos_d:.4f}  {da3_tick}"
         )
+        if self.stratigraphy_char is not None:
+            top_soil = self.stratigraphy_char.layers[0].soil
+            soil_label = f"Layered profile ({self.stratigraphy_char.n_layers} layers)"
+            soil_line = (
+                f"  Top layer      : {top_soil.name}  "
+                f"φ'_k = {top_soil.phi_k:.1f}°   c'_k = {top_soil.c_k:.2f} kPa   "
+                f"γ = {top_soil.gamma:.1f} kN/m³"
+            )
+        else:
+            assert self.soil_char is not None
+            soil_label = self.soil_char.name
+            soil_line = (
+                f"  φ'_k = {self.soil_char.phi_k:.1f}°   "
+                f"c'_k = {self.soil_char.c_k:.2f} kPa   "
+                f"γ = {self.soil_char.gamma:.1f} kN/m³"
+            )
+
         lines = [
             f"{'═'*70}",
             f"  EC7 Slope Stability Verification — DA1 / DA2 / DA3",
             f"{'─'*70}",
-            f"  Soil (char.)   : {self.soil_char.name}",
-            f"  φ'_k = {self.soil_char.phi_k:.1f}°   "
-            f"c'_k = {self.soil_char.c_k:.2f} kPa   "
-            f"γ = {self.soil_char.gamma:.1f} kN/m³",
+            f"  Soil (char.)   : {soil_label}",
+            soil_line,
             f"  rᵤ             : {self.ru:.3f}",
             f"  FoS_char       : {self.fos_char:.4f}  (γ_M = 1.0)",
             f"{'─'*70}",
@@ -276,6 +294,21 @@ def _factored_soil(char_soil: Soil,
     )
 
 
+def _factored_stratigraphy(
+    char_stratigraphy: Stratigraphy,
+    gamma_phi: float,
+    gamma_c: float,
+) -> Stratigraphy:
+    """Apply EC7 strength reduction to every layer in a stratigraphy."""
+    return Stratigraphy([
+        SoilLayer(
+            soil=_factored_soil(layer.soil, gamma_phi, gamma_c),
+            depth_bottom=layer.depth_bottom,
+        )
+        for layer in char_stratigraphy.layers
+    ])
+
+
 # ============================================================
 #  Public API
 # ============================================================
@@ -283,7 +316,7 @@ def _factored_soil(char_soil: Soil,
 
 def verify_slope_da1(
     slope      : SlopeGeometry,
-    soil       : Soil,
+    soil       : Soil | None = None,
     ru         : float = 0.0,
     search_zone: dict[str, float | int] | None = None,
     cx_range   : tuple[float, float] | None = None,
@@ -294,113 +327,106 @@ def verify_slope_da1(
     n_r        : int   = 5,
     num_slices : int   = 20,
     verbose    : bool  = False,
+    stratigraphy: Stratigraphy | None = None,
+    phreatic_surface: PhreaticSurface | None = None,
+    surcharge_kpa: float = 0.0,
+    surcharge_x_start: float | None = None,
+    surcharge_x_end: float | None = None,
 ) -> VerificationResult:
-    """
-    EC7 Design Approach 1 verification for circular slope stability (GEO),
-    extended to also compute DA2 and DA3 results.
-
-    Runs grid_search() TWICE (once per DA1 combination) using factored soil
-    strength parameters.  DA2 and DA3 are derived from the same searches
-    without additional grid evaluations:
-
-        DA2: FoS_d = FoS_char / γ_R  (R2 set, γ_R = 1.10)
-             Reference: EC7 Table A.14; Bond & Harris (2008) §14.3.
-
-        DA3: FoS_d = DA1-C2 fos_d
-             Numerically identical to DA1-C2 for slopes in the material-
-             factoring approach (Bond & Harris 2008 §14.4 — DA3 uses M2
-             factors and R3=1.0, same as DA1-C2).
-
-    The overall DA1 verification passes if and only if BOTH combinations
-    satisfy FoS_d ≥ 1.0.
-
-    Formula per combination (EC7 §11.5.1 material-factoring approach):
-        φ'_d = arctan( tan(φ'_k) / γ_φ )
-        c'_d = c'_k / γ_c
-        γ_γ  = 1.0  (unit weight never factored, EC7 §2.4.6.1)
-        FoS_d = minimum FoS from grid search with design soil.
-        Pass if FoS_d ≥ 1.0.
-
-    :param slope:      Ground surface geometry (SlopeGeometry).
-    :param soil:       Characteristic soil parameters (Soil).
-    :param ru:         Pore pressure ratio rᵤ (default 0.0).
-    :param cx_range:   Search bounds for circle centre x (m). None = auto.
-    :param cy_range:   Search bounds for circle centre y (m). None = auto.
-    :param r_range:    Search bounds for circle radius   (m). None = auto.
-    :param n_cx:       Grid points along cx axis.
-    :param n_cy:       Grid points along cy axis.
-    :param n_r:        Grid points along R  axis.
-    :param num_slices: Slices per Bishop evaluation.
-    :param verbose:    Print search progress if True.
-    :return:           VerificationResult with DA1, DA2, and DA3 results.
-    :raises ValueError: If parameters are out of range or no valid circle
-                        is found for either combination.
-    """
-    if not (0.0 <= ru < 1.0):
+    """EC7 DA1 verification for homogeneous or layered circular slope analyses."""
+    if stratigraphy is None and soil is None:
+        raise ValueError("Provide either 'soil' (uniform) or 'stratigraphy' (multi-layer).")
+    if phreatic_surface is None and not (0.0 <= ru < 1.0):
         raise ValueError(f"rᵤ must be in [0, 1), got {ru}")
 
     search_kwargs = dict(
-        ru         = ru,
-        search_zone = search_zone,
-        cx_range   = cx_range,
-        cy_range   = cy_range,
-        r_range    = r_range,
-        n_cx       = n_cx,
-        n_cy       = n_cy,
-        n_r        = n_r,
-        num_slices = num_slices,
-        verbose    = verbose,
+        ru=ru,
+        search_zone=search_zone,
+        cx_range=cx_range,
+        cy_range=cy_range,
+        r_range=r_range,
+        n_cx=n_cx,
+        n_cy=n_cy,
+        n_r=n_r,
+        num_slices=num_slices,
+        verbose=verbose,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=surcharge_kpa,
+        surcharge_x_start=surcharge_x_start,
+        surcharge_x_end=surcharge_x_end,
     )
 
-    # ── DA1 Combination 1  (M1: γ_φ=1.00, γ_c=1.00, R1: γ_R=1.00) ───────
-    soil_c1   = _factored_soil(soil, M1_GAMMA_PHI, M1_GAMMA_C)
-    search_c1 = grid_search(slope, soil_c1, **search_kwargs)
+    if stratigraphy is not None:
+        stratigraphy_c1 = _factored_stratigraphy(stratigraphy, M1_GAMMA_PHI, M1_GAMMA_C)
+        search_c1 = grid_search(
+            slope,
+            soil=None,
+            stratigraphy=stratigraphy_c1,
+            **search_kwargs,
+        )
+        phi_d_c1 = stratigraphy_c1.layers[0].soil.phi_k
+        c_d_c1 = stratigraphy_c1.layers[0].soil.c_k
+    else:
+        assert soil is not None
+        soil_c1 = _factored_soil(soil, M1_GAMMA_PHI, M1_GAMMA_C)
+        search_c1 = grid_search(slope, soil_c1, **search_kwargs)
+        phi_d_c1 = soil_c1.phi_k
+        c_d_c1 = soil_c1.c_k
 
     comb1 = CombinationResult(
-        label         = "DA1-C1",
-        gamma_phi     = M1_GAMMA_PHI,
-        gamma_c       = M1_GAMMA_C,
-        phi_d         = soil_c1.phi_k,
-        c_d           = soil_c1.c_k,
-        search_result = search_c1,
-        fos_d         = search_c1.fos_min,
-        passes        = search_c1.fos_min >= FOS_D_LIMIT,
+        label="DA1-C1",
+        gamma_phi=M1_GAMMA_PHI,
+        gamma_c=M1_GAMMA_C,
+        phi_d=phi_d_c1,
+        c_d=c_d_c1,
+        search_result=search_c1,
+        fos_d=search_c1.fos_min,
+        passes=search_c1.fos_min >= FOS_D_LIMIT,
     )
 
-    # ── DA1 Combination 2  (M2: γ_φ=1.25, γ_c=1.25, R1: γ_R=1.00) ───────
-    soil_c2   = _factored_soil(soil, M2_GAMMA_PHI, M2_GAMMA_C)
-    search_c2 = grid_search(slope, soil_c2, **search_kwargs)
+    if stratigraphy is not None:
+        stratigraphy_c2 = _factored_stratigraphy(stratigraphy, M2_GAMMA_PHI, M2_GAMMA_C)
+        search_c2 = grid_search(
+            slope,
+            soil=None,
+            stratigraphy=stratigraphy_c2,
+            **search_kwargs,
+        )
+        phi_d_c2 = stratigraphy_c2.layers[0].soil.phi_k
+        c_d_c2 = stratigraphy_c2.layers[0].soil.c_k
+    else:
+        assert soil is not None
+        soil_c2 = _factored_soil(soil, M2_GAMMA_PHI, M2_GAMMA_C)
+        search_c2 = grid_search(slope, soil_c2, **search_kwargs)
+        phi_d_c2 = soil_c2.phi_k
+        c_d_c2 = soil_c2.c_k
 
     comb2 = CombinationResult(
-        label         = "DA1-C2",
-        gamma_phi     = M2_GAMMA_PHI,
-        gamma_c       = M2_GAMMA_C,
-        phi_d         = soil_c2.phi_k,
-        c_d           = soil_c2.c_k,
-        search_result = search_c2,
-        fos_d         = search_c2.fos_min,
-        passes        = search_c2.fos_min >= FOS_D_LIMIT,
+        label="DA1-C2",
+        gamma_phi=M2_GAMMA_PHI,
+        gamma_c=M2_GAMMA_C,
+        phi_d=phi_d_c2,
+        c_d=c_d_c2,
+        search_result=search_c2,
+        fos_d=search_c2.fos_min,
+        passes=search_c2.fos_min >= FOS_D_LIMIT,
     )
 
-    governing  = comb2 if comb2.fos_d <= comb1.fos_d else comb1
-    fos_char   = search_c1.fos_min
+    governing = comb2 if comb2.fos_d <= comb1.fos_d else comb1
+    fos_char = search_c1.fos_min
 
-    # ── DA2  (A1+M1+R2: same search as C1, apply γ_R=1.10 post-search) ───
     fos_d_da2 = fos_char / R2_GAMMA_R
     da2 = DA2Result(
-        label    = "DA2",
-        gamma_R  = R2_GAMMA_R,
-        fos_char = fos_char,
-        fos_d    = fos_d_da2,
-        passes   = fos_d_da2 >= FOS_D_LIMIT,
+        label="DA2",
+        gamma_R=R2_GAMMA_R,
+        fos_char=fos_char,
+        fos_d=fos_d_da2,
+        passes=fos_d_da2 >= FOS_D_LIMIT,
     )
 
-    # ── DA3  (A2+M2+R3 for geotechnical actions; R3 γ_R=1.0 for slopes) ──
-    # Numerically identical to DA1-C2 (Bond & Harris 2008 §14.4).
-    da3_fos_d  = comb2.fos_d
+    da3_fos_d = comb2.fos_d
     da3_passes = da3_fos_d >= FOS_D_LIMIT
 
-    # ── Aggregate warnings ────────────────────────────────────────────────
     all_warnings: list[str] = []
     for w in search_c1.warnings:
         all_warnings.append(f"[C1] {w}")
@@ -408,17 +434,18 @@ def verify_slope_da1(
         all_warnings.append(f"[C2] {w}")
 
     return VerificationResult(
-        soil_char  = soil,
-        slope      = slope,
-        ru         = ru,
-        comb1      = comb1,
-        comb2      = comb2,
-        governing  = governing,
-        fos_char   = fos_char,
-        fos_d_min  = governing.fos_d,
-        passes     = comb1.passes and comb2.passes,
-        da2        = da2,
-        da3_fos_d  = da3_fos_d,
-        da3_passes = da3_passes,
-        warnings   = all_warnings,
+        soil_char=soil,
+        slope=slope,
+        ru=ru,
+        comb1=comb1,
+        comb2=comb2,
+        governing=governing,
+        fos_char=fos_char,
+        fos_d_min=governing.fos_d,
+        passes=comb1.passes and comb2.passes,
+        stratigraphy_char=stratigraphy,
+        da2=da2,
+        da3_fos_d=da3_fos_d,
+        da3_passes=da3_passes,
+        warnings=all_warnings,
     )

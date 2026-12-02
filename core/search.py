@@ -294,6 +294,11 @@ def _evaluate_circle(
     num_slices: int,
     stratigraphy: "Stratigraphy | None" = None,
     phreatic_surface: "PhreaticSurface | None" = None,
+    surcharge_kpa: float = 0.0,
+    surcharge_x_start: float | None = None,
+    surcharge_x_end: float | None = None,
+    kh: float = 0.0,
+    kv: float = 0.0,
     reference_area: float = 1.0,
 ) -> CircleEvaluation:
     """
@@ -323,6 +328,9 @@ def _evaluate_circle(
             num_slices=num_slices,
             stratigraphy=stratigraphy,
             phreatic_surface=phreatic_surface,
+            surcharge_kpa=surcharge_kpa,
+            surcharge_x_start=surcharge_x_start,
+            surcharge_x_end=surcharge_x_end,
         )
     except ValueError as exc:
         return CircleEvaluation(status="invalid_geometry", message=str(exc))
@@ -459,7 +467,7 @@ def _evaluate_circle(
 
     _ru = 0.0 if phreatic_surface is not None else ru
     try:
-        result = bishop_simplified(slices, ru=_ru)
+        result = bishop_simplified(slices, ru=_ru, kh=kh, kv=kv)
     except ZeroDivisionError as exc:
         return CircleEvaluation(status="invalid_geometry", message=str(exc))
     except ValueError as exc:
@@ -507,17 +515,29 @@ def _boundary_warning(
     best_indices: tuple[int, int, int] | None,
     cx_values: list[float],
     cy_values: list[float],
+    r_values: list[float] | None = None,
 ) -> str | None:
     if best_indices is None:
         return None
 
-    i_cx, i_cy, _ = best_indices
+    i_cx, i_cy, i_r = best_indices
     near_x = i_cx <= 1 or i_cx >= len(cx_values) - 2
     near_y = i_cy <= 1 or i_cy >= len(cy_values) - 2
+    near_r = bool(r_values) and len(r_values) >= 3 and (i_r == 0 or i_r == len(r_values) - 1)
+    if (near_x or near_y) and near_r:
+        return (
+            "Critical circle center and radius are near the search boundary - "
+            "expand the zone and radius limits to confirm the global minimum."
+        )
     if near_x or near_y:
         return (
             "Critical circle center is near the search boundary - expand the "
             "zone to confirm the global minimum."
+        )
+    if near_r:
+        return (
+            "Critical circle radius reached the search r_min/r_max boundary - "
+            "expand the radius range to confirm the global minimum."
         )
     return None
 
@@ -537,6 +557,11 @@ def grid_search(
     verbose: bool = False,
     stratigraphy: "Stratigraphy | None" = None,
     phreatic_surface: "PhreaticSurface | None" = None,
+    surcharge_kpa: float = 0.0,
+    surcharge_x_start: float | None = None,
+    surcharge_x_end: float | None = None,
+    kh: float = 0.0,
+    kv: float = 0.0,
 ) -> SearchResult:
     """Grid search for the critical slip circle (minimum FoS)."""
     if stratigraphy is None and soil is None:
@@ -547,6 +572,10 @@ def grid_search(
         )
     if phreatic_surface is None and not (0.0 <= ru < 1.0):
         raise ValueError(f"ru must be in [0, 1), got {ru}")
+    if kh < 0.0:
+        raise ValueError(f"kh must be >= 0, got {kh}")
+    if kv < 0.0:
+        raise ValueError(f"kv must be >= 0, got {kv}")
     if num_slices < 5:
         raise ValueError(f"num_slices must be >= 5 for a reliable search, got {num_slices}")
 
@@ -628,6 +657,11 @@ def grid_search(
                     num_slices=num_slices,
                     stratigraphy=stratigraphy,
                     phreatic_surface=phreatic_surface,
+                    surcharge_kpa=surcharge_kpa,
+                    surcharge_x_start=surcharge_x_start,
+                    surcharge_x_end=surcharge_x_end,
+                    kh=kh,
+                    kv=kv,
                     reference_area=reference_area,
                 )
 
@@ -677,14 +711,17 @@ def grid_search(
                 num_slices=num_slices,
                 stratigraphy=stratigraphy,
                 phreatic_surface=phreatic_surface,
+                surcharge_kpa=surcharge_kpa,
+                surcharge_x_start=surcharge_x_start,
+                surcharge_x_end=surcharge_x_end,
             )
             _ru_final = 0.0 if phreatic_surface is not None else ru
-            best_fos_result = bishop_simplified(critical_slices, ru=_ru_final)
+            best_fos_result = bishop_simplified(critical_slices, ru=_ru_final, kh=kh, kv=kv)
         except ValueError as exc:
             warnings.append(f"Re-evaluation of critical circle failed: {exc}.")
             best_fos_result = None  # type: ignore[assignment]
 
-    boundary_warning = _boundary_warning(best_indices, cx_vals, cy_vals)
+    boundary_warning = _boundary_warning(best_indices, cx_vals, cy_vals, r_vals)
     if boundary_warning:
         warnings.append(boundary_warning)
 
@@ -724,6 +761,12 @@ def refine_search(
     num_slices: int = 20,
     verbose: bool = False,
     stratigraphy: "Stratigraphy | None" = None,
+    phreatic_surface: "PhreaticSurface | None" = None,
+    surcharge_kpa: float = 0.0,
+    surcharge_x_start: float | None = None,
+    surcharge_x_end: float | None = None,
+    kh: float = 0.0,
+    kv: float = 0.0,
 ) -> SearchResult:
     """Refine a coarse grid result by zooming in around the critical circle."""
     if not (0.0 < zoom <= 1.0):
@@ -750,4 +793,10 @@ def refine_search(
         num_slices=num_slices,
         verbose=verbose,
         stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=surcharge_kpa,
+        surcharge_x_start=surcharge_x_start,
+        surcharge_x_end=surcharge_x_end,
+        kh=kh,
+        kv=kv,
     )

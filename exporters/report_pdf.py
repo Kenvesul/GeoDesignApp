@@ -798,16 +798,181 @@ def generate_sheet_pile_report(
     checked_by  : str = "—",
 ) -> None:
     """
-    Minimal standalone PDF calculation sheet for sheet pile analysis.
-
-    Reuses the same section renderer used by the unified project report so the
-    legacy web UI and the React SPA can both export a single sheet-pile report.
+    Standalone PDF calculation sheet for sheet pile analysis.
     """
     st = _styles()
     today = date.today().strftime("%d %b %Y")
     _generate_sheet_pile_section(
         filepath, analysis, project, job_ref, calc_by, checked_by, st, today
     )
+
+
+def generate_pile_report(
+    filepath    : str,
+    analysis    : dict,
+    project     : str = "Untitled Project",
+    job_ref     : str = "—",
+    calc_by     : str = "DesignApp",
+    checked_by  : str = "—",
+) -> None:
+    """
+    Stamped A4 PDF calculation sheet for EC7 §7 axial pile capacity (DA1).
+    """
+    st = _styles()
+    today = date.today().strftime("%d %b %Y")
+    doc = SimpleDocTemplate(
+        filepath, pagesize=A4,
+        leftMargin=MARGIN, rightMargin=MARGIN,
+        topMargin=MARGIN, bottomMargin=MARGIN,
+    )
+    story: list = []
+
+    story.append(_header_table(project, job_ref, calc_by, checked_by, st))
+    story.append(Spacer(1, 4 * mm))
+    story.append(Paragraph("Axial Pile Capacity — EC7 §7 DA1 Verification", st["title"]))
+    story.append(HRFlowable(width=INNER_W, thickness=1.0, color=_DARK_BLUE))
+    story.append(Spacer(1, 3 * mm))
+
+    pile = analysis.get("pile", {})
+    p_rows = [
+        [Paragraph("Parameter", st["cell_bold"]),
+         Paragraph("Value", st["cell_bold"]),
+         Paragraph("Unit", st["cell_bold"])],
+        [Paragraph("Pile type / Material", st["cell"]),
+         Paragraph(f"{pile.get('pile_type', '—')} / {pile.get('material', '—')}", st["cell"]),
+         Paragraph("—", st["cell"])],
+        [Paragraph("Diameter D / Length L", st["cell"]),
+         Paragraph(f"{pile.get('diameter', '—')} / {pile.get('length', '—')}", st["cell"]),
+         Paragraph("m", st["cell"])],
+        [Paragraph("Base area A_b / Perimeter p", st["cell"]),
+         Paragraph(f"{pile.get('area_base', '—')} / {pile.get('perimeter', '—')}", st["cell"]),
+         Paragraph("m² / m", st["cell"])],
+        [Paragraph("Self-weight / Slenderness L/D", st["cell"]),
+         Paragraph(f"{pile.get('self_weight', '—')} kN / {pile.get('slenderness', '—')}", st["cell"]),
+         Paragraph("—", st["cell"])],
+        [Paragraph("Characteristic R_b,k / R_s,k / R_c,k", st["cell_bold"]),
+         Paragraph(
+             f"{analysis.get('R_b_k', '—')} / {analysis.get('R_s_k', '—')} / {analysis.get('R_c_k', '—')}",
+             st["cell_bold"],
+         ),
+         Paragraph("kN", st["cell"])],
+    ]
+    p_tbl = Table(p_rows, colWidths=[INNER_W * 0.48, INNER_W * 0.36, INNER_W * 0.16])
+    p_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), _MID_BLUE),
+        ("TEXTCOLOR", (0, 0), (-1, 0), _WHITE),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
+        ("BOX", (0, 0), (-1, -1), 0.5, _DARK_BLUE),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story += [p_tbl, Spacer(1, 3 * mm)]
+
+    # Layer shaft breakdown
+    layers = analysis.get("layer_results", [])
+    if layers:
+        story.append(Paragraph("Soil Strata & Shaft Resistance Breakdown", st["h2"]))
+        l_rows = [[
+            Paragraph(h, st["cell_bold"])
+            for h in ["Layer", "Type", "Depth (m)", "σ'_v,mid (kPa)", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
+        ]]
+        for lr in layers:
+            l_rows.append([
+                Paragraph(str(lr.get("label", "—")), st["cell"]),
+                Paragraph(str(lr.get("soil_type", "—")), st["cell"]),
+                Paragraph(f"{lr.get('z_top', 0):.1f}–{lr.get('z_bot', 0):.1f}", st["cell"]),
+                Paragraph(f"{lr.get('sigma_v_mid', 0):.1f}", st["cell"]),
+                Paragraph(f"{lr.get('q_s_k', 0):.2f}", st["cell"]),
+                Paragraph(f"{lr.get('A_s', 0):.2f}", st["cell"]),
+                Paragraph(f"{lr.get('R_s_k', 0):.1f}", st["cell"]),
+            ])
+        l_tbl = Table(
+            l_rows,
+            colWidths=[INNER_W * w for w in (0.20, 0.10, 0.14, 0.15, 0.14, 0.13, 0.14)],
+        )
+        l_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), _MID_BLUE),
+            ("TEXTCOLOR", (0, 0), (-1, 0), _WHITE),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
+            ("BOX", (0, 0), (-1, -1), 0.5, _DARK_BLUE),
+            ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+            ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+        ]))
+        story += [l_tbl, Spacer(1, 3 * mm)]
+
+    # DA1 combinations table
+    story.append(Paragraph("EC7 Design Approach 1 (DA1) ULS Checks", st["h2"]))
+    c_rows = [[
+        Paragraph(h, st["cell_bold"])
+        for h in ["Comb", "γ_b / γ_s", "F_c,d (kN)", "R_b,d (kN)", "R_s,d (kN)", "R_c,d (kN)", "η", "Status"]
+    ]]
+    for key in ("comb1", "comb2"):
+        c = analysis.get(key, {})
+        c_pass = bool(c.get("passes", False))
+        c_rows.append([
+            Paragraph(str(c.get("label", key.upper())), st["cell_bold"]),
+            Paragraph(f"{c.get('gamma_b', '—')} / {c.get('gamma_s', '—')}", st["cell"]),
+            Paragraph(f"{c.get('F_c_d', '—')}", st["cell"]),
+            Paragraph(f"{c.get('R_b_d', '—')}", st["cell"]),
+            Paragraph(f"{c.get('R_s_d', '—')}", st["cell"]),
+            Paragraph(f"{c.get('R_c_d', '—')}", st["cell"]),
+            Paragraph(f"{c.get('utilisation', '—')}", st["cell"]),
+            Paragraph("PASS" if c_pass else "FAIL", ParagraphStyle(
+                f"pile_{key}", parent=st["cell_bold"],
+                textColor=_PASS_GREEN if c_pass else _FAIL_RED,
+            )),
+        ])
+    c_tbl = Table(
+        c_rows,
+        colWidths=[INNER_W * w for w in (0.13, 0.13, 0.13, 0.13, 0.13, 0.13, 0.11, 0.11)],
+    )
+    c_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), _DARK_BLUE),
+        ("TEXTCOLOR", (0, 0), (-1, 0), _WHITE),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
+        ("BOX", (0, 0), (-1, -1), 0.5, _DARK_BLUE),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story += [c_tbl, Spacer(1, 3 * mm)]
+
+    # Embedded pile figure
+    try:
+        from exporters.plot_pile import plot_pile_capacity
+        fig = plot_pile_capacity(analysis)
+        img_buf = io.BytesIO()
+        fig.savefig(img_buf, format="png", dpi=140, bbox_inches="tight")
+        plt.close(fig)
+        img_buf.seek(0)
+        story.append(Image(img_buf, width=INNER_W, height=INNER_W * 0.58))
+        story.append(Spacer(1, 3 * mm))
+    except Exception:
+        pass
+
+    passes = bool(analysis.get("passes", False))
+    verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"
+    v_style = st["pass"] if passes else st["fail"]
+    v_bg = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
+    v_t = Table([[Paragraph(verdict, v_style)]], colWidths=[INNER_W])
+    v_t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), v_bg),
+        ("BOX", (0, 0), (-1, -1), 1.5, _PASS_GREEN if passes else _FAIL_RED),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.append(v_t)
+
+    if analysis.get("warnings"):
+        story.append(Spacer(1, 2 * mm))
+        story.append(Paragraph("Notes / Warnings", st["h2"]))
+        for w in analysis["warnings"]:
+            story.append(Paragraph(f"• {w}", st["body"]))
+
+    doc.build(story)
 
 
 # ============================================================
@@ -885,6 +1050,7 @@ def generate_project_report(
             "slope":       "Slope Stability",
             "foundation":  "Foundation Bearing Capacity",
             "wall":        "Retaining Wall",
+            "pile":        "Axial Pile Capacity",
             "sheet_pile":  "Sheet Pile",
         }.get(at, at.replace("_", " ").title())
 
@@ -899,6 +1065,10 @@ def generate_project_report(
         if at == "wall":
             sl = ((a.get("comb2") or {}).get("sliding") or {}).get("fos_d")
             return f"Sliding FoS_d = {sl:.3f}" if sl is not None else "—"
+        if at == "pile":
+            gov_k = "comb2" if a.get("governing") == "DA1-C2" else "comb1"
+            util = (a.get(gov_k) or {}).get("utilisation")
+            return f"R_c,k = {a.get('R_c_k', 0):.0f} kN, η = {util:.3f}" if util is not None else "—"
         if at == "sheet_pile":
             d = a.get("d_design")
             return f"d_design = {d:.3f} m" if d is not None else "—"
@@ -924,6 +1094,9 @@ def generate_project_report(
                                            checked_by=checked_by)
             elif at == "wall":
                 generate_wall_report(tmp, a, project=project, job_ref=job_ref,
+                                     calc_by=calc_by, checked_by=checked_by)
+            elif at == "pile":
+                generate_pile_report(tmp, a, project=project, job_ref=job_ref,
                                      calc_by=calc_by, checked_by=checked_by)
             elif at == "sheet_pile":
                 _generate_sheet_pile_section(tmp, a, project, job_ref,
@@ -1129,7 +1302,20 @@ def _generate_sheet_pile_section(
         ("TOPPADDING",     (0,0),(-1,-1), 3),
         ("BOTTOMPADDING",  (0,0),(-1,-1), 3),
     ]))
-    story += [tbl, Spacer(1, 5*mm)]
+    story += [tbl, Spacer(1, 4*mm)]
+
+    # Embedded sheet pile figure
+    try:
+        from exporters.plot_sheet_pile import plot_sheet_pile
+        fig = plot_sheet_pile(a)
+        img_buf = io.BytesIO()
+        fig.savefig(img_buf, format="png", dpi=140, bbox_inches="tight")
+        plt.close(fig)
+        img_buf.seek(0)
+        story.append(Image(img_buf, width=INNER_W, height=INNER_W * 0.58))
+        story.append(Spacer(1, 3 * mm))
+    except Exception:
+        pass
 
     passes  = a.get("passes", False)
     verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"

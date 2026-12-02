@@ -34,11 +34,17 @@ from models.geometry      import SlopeGeometry, SlipCircle
 from models.foundation    import Foundation
 from models.wall_geometry import RetainingWall
 from models.surcharge     import UniformSurcharge
+from models.stratigraphy  import Stratigraphy, SoilLayer
+from core.seepage         import PhreaticSurface
 
 from core.search            import grid_search, SearchResult, _auto_bounds as _search_auto_bounds
 from core.factors_of_safety import verify_slope_da1
 from core.slicer            import create_slices
-from core.limit_equilibrium import bishop_simplified
+from core.limit_equilibrium import (
+    bishop_simplified,
+    ordinary_method,
+    spencer_method,
+)
 from core.settlement        import (
     immediate_settlement,
     consolidation_settlement,
@@ -59,6 +65,18 @@ SOIL_LIBRARY_PATH = _HERE / "data" / "soil_library.json"
 EC7_PATH          = _HERE / "data" / "ec7.json"
 
 _VERSION = "1.1"
+
+STATIC_BISHOP_MIN_FOS = 1.30
+EARTHQUAKE_BISHOP_MIN_FOS = 1.10
+TBDY2018_NOTE = (
+    "kh was supplied by the user/engineer and must be verified against the "
+    "project-specific TBDY 2018 seismic design data."
+)
+SLOPE_DIRECTION_MESSAGE = (
+    "Slope points must be entered from high side to low side, left to right. "
+    "Reverse the point order and run again."
+)
+TBDY2018_GROUND_CLASSES = {"ZA", "ZB", "ZC", "ZD", "ZE"}
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -137,6 +155,176 @@ def _search_zone_from_analysis(analysis: dict) -> dict | None:
     }
 
 
+def _soil_from_params(params: dict, prefix: str = "") -> Soil:
+    return Soil(
+        params.get(f"{prefix}soil_name", params.get("soil_name", "Soil")),
+        float(params[f"{prefix}gamma"]),
+        float(params[f"{prefix}phi_k"]),
+        float(params.get(f"{prefix}c_k", 0.0)),
+    )
+
+
+def _parse_stratigraphy(params: dict) -> Stratigraphy | None:
+    layers_raw = params.get("stratigraphy")
+    if not layers_raw:
+        return None
+
+    layers: list[SoilLayer] = []
+    for i, layer in enumerate(layers_raw):
+        depth_bottom_raw = layer.get("depth_bottom")
+        if depth_bottom_raw in (None, "", "inf"):
+            depth_bottom = float("inf")
+        else:
+            depth_bottom = float(depth_bottom_raw)
+
+        layers.append(
+            SoilLayer(
+                soil=Soil(
+                    layer.get("soil_name", f"Layer {i + 1}"),
+                    float(layer["gamma"]),
+                    float(layer["phi_k"]),
+                    float(layer.get("c_k", 0.0)),
+                ),
+                depth_bottom=depth_bottom,
+            )
+        )
+
+    return Stratigraphy(layers)
+
+
+def _serialise_stratigraphy(stratigraphy: Stratigraphy | None) -> list[dict] | None:
+    if stratigraphy is None:
+        return None
+    return [
+        dict(
+            soil_name=layer.soil.name,
+            gamma=layer.soil.gamma,
+            phi_k=layer.soil.phi_k,
+            c_k=layer.soil.c_k,
+            depth_bottom=None if layer.depth_bottom == float("inf") else layer.depth_bottom,
+        )
+        for layer in stratigraphy.layers
+    ]
+
+
+def _parse_phreatic_surface(params: dict) -> PhreaticSurface | None:
+    points = params.get("phreatic_surface_points") or params.get("phreatic_surface")
+    if not points:
+        return None
+    return PhreaticSurface(points=[(float(p[0]), float(p[1])) for p in points])
+
+
+def _serialise_phreatic_surface(phreatic_surface: PhreaticSurface | None) -> list[list[float]] | None:
+    if phreatic_surface is None:
+        return None
+    return [[float(x), float(y)] for x, y in phreatic_surface.points]
+
+
+def _resolve_surcharge_payload(params: dict) -> dict:
+    q = float(params.get("surcharge_kpa", 0.0) or 0.0)
+    x_start_raw = params.get("surcharge_x_start")
+    x_end_raw = params.get("surcharge_x_end")
+    return {
+        "surcharge_kpa": q,
+        "surcharge_x_start": None if x_start_raw in (None, "") else float(x_start_raw),
+        "surcharge_x_end": None if x_end_raw in (None, "") else float(x_end_raw),
+    }
+
+
+def _slope_direction_warning(points: list[tuple[float, float]]) -> str | None:
+    """Return a warning when the profile is not high-to-low left-to-right."""
+    if len(points) < 2:
+        return None
+    if points[-1][1] > points[0][1]:
+        return SLOPE_DIRECTION_MESSAGE
+    return None
+
+
+def _tbdy2018_enabled(params: dict) -> bool:
+    value = params.get("tbdy2018_enabled", False)
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
+def _parse_tbdy2018_payload(params: dict) -> dict:
+    """Parse user-supplied TBDY 2018 pseudo-static inputs."""
+    if not _tbdy2018_enabled(params):
+        return {"enabled": False}
+
+    missing = [
+        key for key in ("SDS", "FS", "ground_class", "kh")
+        if params.get(key) in (None, "")
+    ]
+    if missing:
+        raise ValueError(
+            "TBDY 2018 earthquake check requires: "
+            + ", ".join(missing)
+            + "."
+        )
+
+    ground_class = str(params["ground_class"]).strip().upper()
+    if ground_class not in TBDY2018_GROUND_CLASSES:
+        raise ValueError(
+            "ground_class must be one of "
+            + ", ".join(sorted(TBDY2018_GROUND_CLASSES))
+            + "."
+        )
+
+    sds = float(params["SDS"])
+    fs = float(params["FS"])
+    kh = float(params["kh"])
+    kv = float(params.get("kv", 0.0) or 0.0)
+    if sds <= 0.0:
+        raise ValueError("SDS must be > 0 for TBDY 2018 earthquake check.")
+    if fs <= 0.0:
+        raise ValueError("FS must be > 0 for TBDY 2018 earthquake check.")
+    if kh < 0.0:
+        raise ValueError("kh must be >= 0 for TBDY 2018 earthquake check.")
+    if kv < 0.0:
+        raise ValueError("kv must be >= 0 for TBDY 2018 earthquake check.")
+
+    return {
+        "enabled": True,
+        "SDS": sds,
+        "FS": fs,
+        "ground_class": ground_class,
+        "kh": kh,
+        "kv": kv,
+    }
+
+
+def _serialise_slice_data(slice_data: list[dict]) -> list[dict]:
+    serialised = []
+    for item in slice_data:
+        serialised.append(
+            dict(
+                x=round(item["x"], 6),
+                width=round(item["width"], 6),
+                height=round(item.get("height", 0.0), 6),
+                base_soil=item.get("base_soil", ""),
+                weight_soil=round(item.get("weight_soil", item["weight"]), 6),
+                weight_surcharge=round(item.get("weight_surcharge", 0.0), 6),
+                weight_total=round(item.get("weight_total", item["weight"]), 6),
+                weight=round(item["weight"], 6),
+                alpha=round(item["alpha"], 6),
+                u=round(item["u"], 6),
+                resisting_force=round(item["resisting_force"], 6),
+                driving_force=round(item["driving_force"], 6),
+                layer_segments=[
+                    dict(
+                        soil_name=seg.get("soil_name", ""),
+                        height=round(seg.get("height", 0.0), 6),
+                        gamma=round(seg.get("gamma", 0.0), 6),
+                        weight=round(seg.get("weight", 0.0), 6),
+                    )
+                    for seg in item.get("layer_segments", [])
+                ],
+            )
+        )
+    return serialised
+
+
 def _infinite_slope_fos(slope: SlopeGeometry, soil: Soil, ru: float = 0.0) -> float | None:
     """
     Compute the infinite-slope (planar) Factor of Safety for every slope
@@ -203,65 +391,6 @@ def _infinite_slope_fos(slope: SlopeGeometry, soil: Soil, ru: float = 0.0) -> fl
     return fos_inf
 
 
-def _rebuild_search_result(
-    analysis: dict,
-    slope: SlopeGeometry,
-    soil: Soil,
-) -> SearchResult:
-
-
-
-    """
-    B-08 FIX: Reconstruct a SearchResult from the cached analysis dict.
-
-    Instead of re-running the full grid search (O(n_cx * n_cy * n_r) circles),
-    this re-runs Bishop Simplified on the single stored critical circle only —
-    one calculation, not hundreds.  The critical circle is identical to the one
-    found during the original analysis, so all exports stay consistent.
-
-    Cached search-surface metadata is reused when present so plots and exports
-    stay aligned with the accepted search result.
-
-    :param analysis: Serialised result dict from run_slope_analysis().
-    :param slope:    Reconstructed SlopeGeometry.
-    :param soil:     Reconstructed Soil.
-    :return:         SearchResult suitable for plot and PDF export.
-    """
-    cc_d   = analysis["critical_circle"]
-    circ   = SlipCircle(cc_d["cx"], cc_d["cy"], cc_d["r"])
-    ru     = analysis.get("ru", 0.0)
-    cache  = analysis.get("search_cache", {})
-    search_zone = _search_zone_from_analysis(analysis) or {}
-    search_surface = analysis.get("search_surface", {})
-
-    num_slices = int(analysis.get("num_slices", len(analysis.get("slices", [])) or 20))
-
-    # Re-run Bishop on the single critical circle (not a grid sweep)
-    slices = create_slices(slope, circ, soil, num_slices=num_slices)
-    fos_r  = bishop_simplified(slices, ru=ru)
-
-    return SearchResult(
-        critical_circle  = circ,
-        fos_min          = analysis.get("fos_char_circular", analysis.get("fos_char", fos_r.fos)),
-        best_fos_result  = fos_r,
-        fos_grid         = search_surface.get("fos_grid", []),
-        cx_values        = cache.get("cx_values", [cc_d["cx"]]),
-        cy_values        = cache.get("cy_values", [cc_d["cy"]]),
-        r_values         = cache.get("r_values", [cc_d["r"]]),
-        cx_range         = tuple(cache.get("cx_range", [cc_d["cx"]-1, cc_d["cx"]+1])),
-        cy_range         = tuple(cache.get("cy_range", [cc_d["cy"]-1, cc_d["cy"]+1])),
-        r_range          = tuple(cache.get("r_range",  [cc_d["r"]*0.8, cc_d["r"]*1.2])),
-        n_circles_tested = cache.get("n_circles_tested", 1),
-        n_valid          = cache.get("n_valid", 1),
-        method           = analysis.get("method", "bishop_simplified"),
-        ru               = ru,
-        warnings         = list(analysis.get("warnings", [])),
-        search_zone      = search_zone,
-        search_diagnostics = dict(analysis.get("search_diagnostics", {})),
-        boundary_warning = analysis.get("boundary_warning"),
-    )
-
-
 # ── 1. Library helpers ────────────────────────────────────────────────────────
 
 def get_soil_library() -> list:
@@ -277,181 +406,41 @@ def get_material_grades() -> dict:
             "steel":    ["B500A","B500B","B500C"]}
 
 
-# ── 2. Slope stability ────────────────────────────────────────────────────────
-
-def run_slope_analysis(params: dict) -> dict:
-    """
-    Full EC7 DA1 slope stability analysis.
-
-    Required: gamma (kN/m³), phi_k (°), slope_points [[x,y],…]
-    Optional: soil_name, c_k (kPa), ru (0-1),
-              cx_min/max, cy_min/max, r_min/max,
-              n_cx, n_cy, n_r, num_slices
-
-    Returns (schema v1.1):
-        ok, version, analysis_type, errors,
-        soil, slope_points, ru,
-        fos_char, fos_d, passes,
-        comb1, comb2, critical_circle,
-        method, n_circles_tested,
-        slices [{x, b, alpha_deg, weight}],
-        search_cache {cx_values, cy_values, cx_range, cy_range, r_range,
-                      n_circles_tested, n_valid},
-        warnings
-
-    B-08: search_cache stores enough data for _rebuild_search_result() to
-    reconstruct a valid SearchResult without re-running the grid.
-    """
-    def _run():
-        soil  = Soil(params.get("soil_name","Soil"),
-                     float(params["gamma"]), float(params["phi_k"]),
-                     float(params.get("c_k", 0.0)))
-        pts   = [(float(p[0]), float(p[1])) for p in params["slope_points"]]
-        slope = SlopeGeometry(pts)
-        ru    = float(params.get("ru", 0.0))
-        ns    = int(params.get("num_slices", 20))
-        kh    = float(params.get("kh", 0.0))   # S4: horizontal seismic coefficient
-        kv    = float(params.get("kv", 0.0))   # S4: vertical   seismic coefficient
-
-        search_zone = _search_zone_from_params(params, slope)
-        sr  = grid_search(
-            slope,
-            soil,
-            ru=ru,
-            search_zone=search_zone,
-            n_cx=search_zone["n_cx"],
-            n_cy=search_zone["n_cy"],
-            n_r=search_zone["n_r"],
-            num_slices=ns,
-        )
-        ver    = verify_slope_da1(
-            slope,
-            soil,
-            ru=ru,
-            search_zone=search_zone,
-            n_cx=search_zone["n_cx"],
-            n_cy=search_zone["n_cy"],
-            n_r=search_zone["n_r"],
-            num_slices=ns,
-        )
-        slices = create_slices(slope, sr.critical_circle, soil, num_slices=ns)
-        circ   = sr.critical_circle
-
-        # ── Infinite-slope check (Taylor 1937 / Craig §9.2) ───────────────
-        # For purely frictional soils (c'≈0), the planar failure mechanism
-        # can govern over circular failure.  Compute and report both;
-        # fos_char is the *minimum* of the two mechanisms.
-        fos_inf = _infinite_slope_fos(slope, soil, ru=ru)
-        fos_char_circular = sr.fos_min
-        if fos_inf is not None and fos_inf < fos_char_circular:
-            fos_char = fos_inf
-            governing_mechanism = "infinite_slope"
-        else:
-            fos_char = fos_char_circular
-            governing_mechanism = "circular"
-
-        def _c(c):
-            return dict(label=c.label, gamma_phi=round(c.gamma_phi,3),
-                        phi_d=round(c.phi_d,3), c_d=round(c.c_d,3),
-                        fos_d=round(c.fos_d,4), passes=c.passes)
-
-        return dict(
-            ok            = True,
-            version       = _VERSION,
-            analysis_type = "slope",
-            errors        = [],
-            soil          = dict(name=soil.name, gamma=soil.gamma,
-                                 phi_k=soil.phi_k, c_k=soil.c_k),
-            slope_points  = [list(p) for p in pts],
-            ru            = ru,
-            kh            = kh,
-            kv            = kv,
-            fos_char      = round(fos_char, 4),
-            fos_char_circular = round(fos_char_circular, 4),
-            fos_char_infinite_slope = round(fos_inf, 4) if fos_inf is not None else None,
-            governing_mechanism = governing_mechanism,
-            fos_d         = round(ver.fos_d_min, 4),
-            passes        = ver.passes,
-            comb1         = _c(ver.comb1),
-            comb2         = _c(ver.comb2),
-            governing_combination = ver.governing.label,
-            da2           = dict(
-                label    = ver.da2.label,
-                gamma_R  = ver.da2.gamma_R,
-                fos_char = round(ver.da2.fos_char, 4),
-                fos_d    = round(ver.da2.fos_d, 4),
-                passes   = ver.da2.passes,
-            ) if ver.da2 else None,
-            da3           = dict(
-                fos_d  = round(ver.da3_fos_d, 4),
-                passes = ver.da3_passes,
-            ),
-            critical_circle = dict(cx=round(circ.cx,3),
-                                   cy=round(circ.cy,3),
-                                   r=round(circ.r,3)),
-            method           = sr.best_fos_result.method,
-            n_circles_tested = sr.n_circles_tested,
-            boundary_warning = sr.boundary_warning,
-            search_zone      = dict(sr.search_zone),
-            search_diagnostics = dict(sr.search_diagnostics),
-            search_surface   = dict(
-                cx_values=sr.cx_values,
-                cy_values=sr.cy_values,
-                fos_grid=sr.fos_grid,
-            ),
-            slices = [dict(x=round(s.x,3), b=round(s.b,3),
-                           width=round(s.b,3), height=round(s.height,3),
-                           alpha_deg=round(math.degrees(s.alpha),2),
-                           weight=round(s.weight,3)) for s in slices],
-            search_cache = dict(
-                cx_values        = sr.cx_values,
-                cy_values        = sr.cy_values,
-                r_values         = sr.r_values,
-                cx_range         = list(sr.cx_range),
-                cy_range         = list(sr.cy_range),
-                r_range          = list(sr.r_range),
-                n_circles_tested = sr.n_circles_tested,
-                n_valid          = sr.n_valid,
-            ),
-            warnings = list(dict.fromkeys(list(ver.warnings) + list(sr.warnings))),
-        )
-
-    r = _safe(_run)
-    if "error" in r and "ok" not in r:
-        r["ok"]            = False
-        r["version"]       = _VERSION
-        r["analysis_type"] = "slope"
-        r["errors"]        = [r.get("error","Unknown error")]
-    return r
-
-
-# ── 3. Export helpers ─────────────────────────────────────────────────────────
-
-def _rebuild(analysis: dict):
-    """Reconstruct Soil, SlopeGeometry, SlipCircle from a result dict."""
-    s  = analysis["soil"]
-    cc = analysis["critical_circle"]
-    return (Soil(s["name"], s["gamma"], s["phi_k"], s.get("c_k",0.0)),
-            SlopeGeometry([tuple(p) for p in analysis["slope_points"]]),
-            SlipCircle(cc["cx"], cc["cy"], cc["r"]))
-
+# ── 2. Slope export plot helpers ──────────────────────────────────────────────
 
 def export_slope_plot_png(analysis: dict, dpi: int = 120) -> bytes:
     """
     Slope cross-section + critical circle → PNG bytes.
 
-    B-08 FIX: Uses _rebuild_search_result() (one Bishop call) instead of
-    re-running the full grid search (1152 circles).  The critical circle is
-    identical to the one found during analysis.
+    Uses _rebuild_search_result() (one Bishop call) instead of re-running
+    the full grid search. Passes stratigraphy, phreatic surface, surcharge,
+    and optional seismic circle so plots reflect the full model.
     """
     import matplotlib; matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from exporters.plot_slope import plot_slope_stability
-    soil, slope, _ = _rebuild(analysis)
-    sr  = _rebuild_search_result(analysis, slope, soil)
-    fig = plot_slope_stability(slope, sr,
-                               title=f"Critical Slip Circle — {soil.name}",
-                               ru=analysis.get("ru", 0.0))
+    representative_soil, slope, _, _, stratigraphy, phreatic_surface, surcharge = _rebuild_context(analysis)
+    sr  = _rebuild_search_result(analysis, slope, representative_soil)
+    seismic_method = (analysis.get("methods") or {}).get("seismic_bishop_tbdy2018") or {}
+    seismic_circle = None
+    if seismic_method.get("enabled") and seismic_method.get("critical_circle"):
+        sc = seismic_method["critical_circle"]
+        seismic_circle = dict(
+            cx=float(sc["cx"]),
+            cy=float(sc["cy"]),
+            r=float(sc["r"]),
+            fos=seismic_method.get("fos"),
+        )
+    fig = plot_slope_stability(
+        slope,
+        sr,
+        title=f"Critical Slip Circle — {representative_soil.name}",
+        ru=analysis.get("ru", 0.0),
+        stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge=surcharge,
+        seismic_circle=seismic_circle,
+    )
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
     plt.close(fig); buf.seek(0)
@@ -470,46 +459,6 @@ def export_heatmap_png(analysis: dict, dpi: int = 120) -> bytes:
     fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
     plt.close(fig); buf.seek(0)
     return buf.read()
-
-
-def export_pdf(analysis: dict, out_path: str,
-               project="DesignApp", job_ref="",
-               calc_by="", checked_by="") -> str:
-    """
-    Generate PDF calculation sheet → out_path.
-
-    B-08 FIX: _rebuild_search_result() avoids a second full grid sweep.
-    """
-    from exporters.report_pdf import generate_slope_report
-    soil, slope, _ = _rebuild(analysis)
-    ru     = analysis.get("ru", 0.0)
-    sr     = _rebuild_search_result(analysis, slope, soil)
-    ver    = verify_slope_da1(slope, soil, ru=ru, search_zone=_search_zone_from_analysis(analysis))
-    slices = create_slices(slope, sr.critical_circle, soil, num_slices=20)
-    generate_slope_report(out_path, soil, slope, sr, ver, slices,
-                          ru=ru, project=project, job_ref=job_ref,
-                          calc_by=calc_by, checked_by=checked_by)
-    return out_path
-
-
-def export_docx(analysis: dict, out_path: str,
-                project="DesignApp", job_ref="",
-                calc_by="", checked_by="") -> str:
-    """
-    Generate Word calculation sheet → out_path.
-
-    B-08 FIX: _rebuild_search_result() avoids a second full grid sweep.
-    """
-    from exporters.report_docx import generate_slope_report_docx
-    soil, slope, _ = _rebuild(analysis)
-    ru     = analysis.get("ru", 0.0)
-    sr     = _rebuild_search_result(analysis, slope, soil)
-    ver    = verify_slope_da1(slope, soil, ru=ru, search_zone=_search_zone_from_analysis(analysis))
-    slices = create_slices(slope, sr.critical_circle, soil, num_slices=20)
-    generate_slope_report_docx(out_path, soil, slope, sr, ver, slices,
-                               ru=ru, project=project, job_ref=job_ref,
-                               calc_by=calc_by, checked_by=checked_by)
-    return out_path
 
 
 # ── 4. Foundation analysis ────────────────────────────────────────────────────
@@ -925,6 +874,62 @@ def export_sheet_pile_docx(analysis: dict, out_path: str,
     return out_path
 
 
+def export_sheet_pile_plot_png(analysis: dict, dpi: int = 150) -> bytes:
+    """Sheet pile wall section + earth pressure diagram → PNG bytes."""
+    import matplotlib; matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from exporters.plot_sheet_pile import plot_sheet_pile
+    w = analysis.get("wall", {})
+    lbl = w.get("label", "")
+    fig = plot_sheet_pile(
+        analysis,
+        title=f"Sheet Pile Wall & Net Pressure — {lbl}" if lbl else "Sheet Pile Wall",
+    )
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
+    plt.close(fig); buf.seek(0)
+    return buf.read()
+
+
+def export_pile_pdf(analysis: dict, out_path: str,
+                    project="DesignApp", job_ref="",
+                    calc_by="", checked_by="") -> str:
+    """Generate PDF calculation sheet for pile axial capacity → out_path."""
+    from exporters.report_pdf import generate_pile_report
+    generate_pile_report(out_path, analysis,
+                         project=project, job_ref=job_ref,
+                         calc_by=calc_by, checked_by=checked_by)
+    return out_path
+
+
+def export_pile_docx(analysis: dict, out_path: str,
+                     project="DesignApp", job_ref="",
+                     calc_by="", checked_by="") -> str:
+    """Generate Word calculation sheet for pile axial capacity → out_path."""
+    from exporters.report_docx import generate_pile_report_docx
+    generate_pile_report_docx(out_path, analysis,
+                              project=project, job_ref=job_ref,
+                              calc_by=calc_by, checked_by=checked_by)
+    return out_path
+
+
+def export_pile_plot_png(analysis: dict, dpi: int = 150) -> bytes:
+    """Pile soil profile + shaft/base resistance diagram → PNG bytes."""
+    import matplotlib; matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from exporters.plot_pile import plot_pile_capacity
+    p = analysis.get("pile", {})
+    lbl = f"{p.get('pile_type', 'pile').title()} D={p.get('diameter', '?')}m L={p.get('length', '?')}m"
+    fig = plot_pile_capacity(
+        analysis,
+        title=f"Axial Pile Capacity (EC7 §7) — {lbl}",
+    )
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
+    plt.close(fig); buf.seek(0)
+    return buf.read()
+
+
 def export_wall_plot_png(analysis: dict, dpi: int = 150) -> bytes:
     """
     Retaining wall cross-section with earth pressure diagram → PNG bytes.
@@ -1139,24 +1144,6 @@ def run_pile_analysis(params: dict) -> dict:
 
 
 # ── 7. Input validation ───────────────────────────────────────────────────────
-
-def validate_slope_params(params: dict) -> list:
-    errs = []
-    for f in ("gamma","phi_k","slope_points"):
-        if params.get(f) is None or params.get(f) == "":
-            errs.append(f"'{f}' is required.")
-    try:
-        g = float(params.get("gamma",0))
-        if not (10 <= g <= 25): errs.append("γ should be 10–25 kN/m³.")
-    except: errs.append("γ must be a number.")
-    try:
-        p = float(params.get("phi_k",-1))
-        if not (0 <= p < 90): errs.append("φ'k must be 0–90°.")
-    except: errs.append("φ'k must be a number.")
-    pts = params.get("slope_points",[])
-    if isinstance(pts, list) and len(pts) < 2:
-        errs.append("Slope requires ≥ 2 points.")
-    return errs
 
 
 def validate_foundation_params(params: dict) -> list:
@@ -1443,3 +1430,597 @@ def _normalise_sheet_pile_params(params: dict | None) -> dict:
             norm["z_prop"] = -h
 
     return norm
+
+
+def _representative_soil(
+    soil: Soil | None,
+    stratigraphy: Stratigraphy | None,
+) -> Soil:
+    if soil is not None:
+        return soil
+    assert stratigraphy is not None
+    return stratigraphy.layers[0].soil
+
+
+def _rebuild_context(analysis: dict):
+    stratigraphy = _parse_stratigraphy({"stratigraphy": analysis.get("stratigraphy")})
+    phreatic_surface = _parse_phreatic_surface({
+        "phreatic_surface_points": analysis.get("phreatic_surface_points")
+    })
+    surcharge = _resolve_surcharge_payload(analysis)
+
+    soil_dict = analysis.get("soil")
+    soil = None
+    if soil_dict:
+        soil = Soil(
+            soil_dict.get("name", "Soil"),
+            float(soil_dict["gamma"]),
+            float(soil_dict["phi_k"]),
+            float(soil_dict.get("c_k", 0.0)),
+        )
+
+    representative_soil = _representative_soil(soil, stratigraphy)
+    slope = SlopeGeometry([tuple(p) for p in analysis["slope_points"]])
+    cc = analysis["critical_circle"]
+    circle = SlipCircle(cc["cx"], cc["cy"], cc["r"])
+    return representative_soil, slope, circle, soil, stratigraphy, phreatic_surface, surcharge
+
+
+def _rebuild_search_result(
+    analysis: dict,
+    slope: SlopeGeometry,
+    soil: Soil,
+) -> SearchResult:
+    representative_soil, slope_obj, _, soil_obj, stratigraphy, phreatic_surface, surcharge = _rebuild_context(analysis)
+    slope = slope_obj
+    soil = representative_soil
+    cc_d = analysis["critical_circle"]
+    circ = SlipCircle(cc_d["cx"], cc_d["cy"], cc_d["r"])
+    ru = analysis.get("ru", 0.0)
+    cache = analysis.get("search_cache", {})
+    search_zone = _search_zone_from_analysis(analysis) or {}
+    search_surface = analysis.get("search_surface", {})
+    num_slices = int(analysis.get("num_slices", len(analysis.get("slices", [])) or 20))
+
+    slices = create_slices(
+        slope,
+        circ,
+        soil=soil_obj,
+        num_slices=num_slices,
+        stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=surcharge["surcharge_kpa"],
+        surcharge_x_start=surcharge["surcharge_x_start"],
+        surcharge_x_end=surcharge["surcharge_x_end"],
+    )
+    fos_r = bishop_simplified(slices, ru=0.0 if phreatic_surface is not None else ru)
+
+    return SearchResult(
+        critical_circle=circ,
+        fos_min=analysis.get("fos_char_circular", analysis.get("fos_char", fos_r.fos)),
+        best_fos_result=fos_r,
+        fos_grid=search_surface.get("fos_grid", []),
+        cx_values=cache.get("cx_values", [cc_d["cx"]]),
+        cy_values=cache.get("cy_values", [cc_d["cy"]]),
+        r_values=cache.get("r_values", [cc_d["r"]]),
+        cx_range=tuple(cache.get("cx_range", [cc_d["cx"] - 1, cc_d["cx"] + 1])),
+        cy_range=tuple(cache.get("cy_range", [cc_d["cy"] - 1, cc_d["cy"] + 1])),
+        r_range=tuple(cache.get("r_range", [cc_d["r"] * 0.8, cc_d["r"] * 1.2])),
+        n_circles_tested=cache.get("n_circles_tested", 1),
+        n_valid=cache.get("n_valid", 1),
+        method=analysis.get("method", "bishop_simplified"),
+        ru=ru,
+        warnings=list(analysis.get("warnings", [])),
+        search_zone=search_zone,
+        search_diagnostics=dict(analysis.get("search_diagnostics", {})),
+        boundary_warning=analysis.get("boundary_warning"),
+    )
+
+
+def _rebuild(analysis: dict):
+    representative_soil, slope, circle, _, _, _, _ = _rebuild_context(analysis)
+    return representative_soil, slope, circle
+
+
+def run_slope_analysis(params: dict) -> dict:
+    """
+    Extended slope analysis supporting layered soil, phreatic surface, and crest surcharge.
+    """
+    def _run():
+        stratigraphy = _parse_stratigraphy(params)
+        soil = None if stratigraphy is not None else _soil_from_params(params)
+        representative_soil = _representative_soil(soil, stratigraphy)
+        pts = [(float(p[0]), float(p[1])) for p in params["slope_points"]]
+        direction_warning = _slope_direction_warning(pts)
+        if direction_warning:
+            raise ValueError(direction_warning)
+        slope = SlopeGeometry(pts)
+        ru = float(params.get("ru", 0.0))
+        ns = int(params.get("num_slices", 20))
+        tbdy2018 = _parse_tbdy2018_payload(params)
+        kh = float(tbdy2018.get("kh", params.get("kh", 0.0)) or 0.0)
+        kv = float(tbdy2018.get("kv", params.get("kv", 0.0)) or 0.0)
+        phreatic_surface = _parse_phreatic_surface(params)
+        surcharge = _resolve_surcharge_payload(params)
+
+        search_zone = _search_zone_from_params(params, slope)
+        sr = grid_search(
+            slope,
+            soil=soil,
+            ru=ru,
+            search_zone=search_zone,
+            n_cx=search_zone["n_cx"],
+            n_cy=search_zone["n_cy"],
+            n_r=search_zone["n_r"],
+            num_slices=ns,
+            stratigraphy=stratigraphy,
+            phreatic_surface=phreatic_surface,
+            surcharge_kpa=surcharge["surcharge_kpa"],
+            surcharge_x_start=surcharge["surcharge_x_start"],
+            surcharge_x_end=surcharge["surcharge_x_end"],
+        )
+        seismic_sr = None
+        if tbdy2018["enabled"]:
+            seismic_sr = grid_search(
+                slope,
+                soil=soil,
+                ru=ru,
+                search_zone=search_zone,
+                n_cx=search_zone["n_cx"],
+                n_cy=search_zone["n_cy"],
+                n_r=search_zone["n_r"],
+                num_slices=ns,
+                stratigraphy=stratigraphy,
+                phreatic_surface=phreatic_surface,
+                surcharge_kpa=surcharge["surcharge_kpa"],
+                surcharge_x_start=surcharge["surcharge_x_start"],
+                surcharge_x_end=surcharge["surcharge_x_end"],
+                kh=kh,
+                kv=kv,
+            )
+        ver = verify_slope_da1(
+            slope,
+            soil=soil,
+            ru=ru,
+            search_zone=search_zone,
+            n_cx=search_zone["n_cx"],
+            n_cy=search_zone["n_cy"],
+            n_r=search_zone["n_r"],
+            num_slices=ns,
+            stratigraphy=stratigraphy,
+            phreatic_surface=phreatic_surface,
+            surcharge_kpa=surcharge["surcharge_kpa"],
+            surcharge_x_start=surcharge["surcharge_x_start"],
+            surcharge_x_end=surcharge["surcharge_x_end"],
+        )
+        slices = create_slices(
+            slope,
+            sr.critical_circle,
+            soil=soil,
+            num_slices=ns,
+            stratigraphy=stratigraphy,
+            phreatic_surface=phreatic_surface,
+            surcharge_kpa=surcharge["surcharge_kpa"],
+            surcharge_x_start=surcharge["surcharge_x_start"],
+            surcharge_x_end=surcharge["surcharge_x_end"],
+        )
+        circ = sr.critical_circle
+
+        fos_inf = None if stratigraphy is not None else _infinite_slope_fos(slope, representative_soil, ru=ru)
+        fos_char_circular = sr.fos_min
+        if fos_inf is not None and fos_inf < fos_char_circular:
+            fos_char = fos_inf
+            governing_mechanism = "infinite_slope"
+        else:
+            fos_char = fos_char_circular
+            governing_mechanism = "circular"
+
+        # Cross-check Ordinary (Fellenius) & Spencer (1967) on the critical circle
+        _ru_eval = 0.0 if phreatic_surface is not None else ru
+        ordinary_fos = None
+        spencer_fos = None
+        spencer_converged = None
+        try:
+            ord_res = ordinary_method(slices, ru=_ru_eval)
+            if math.isfinite(ord_res.fos) and ord_res.fos > 0:
+                ordinary_fos = round(ord_res.fos, 4)
+        except Exception:
+            ordinary_fos = None
+        try:
+            sp_res = spencer_method(slices, ru=_ru_eval)
+            if math.isfinite(sp_res.fos) and sp_res.fos > 0:
+                spencer_fos = round(sp_res.fos, 4)
+                spencer_converged = bool(sp_res.converged)
+        except Exception:
+            spencer_fos = None
+            spencer_converged = None
+
+        def _c(c):
+            return dict(
+                label=c.label,
+                gamma_phi=round(c.gamma_phi, 3),
+                phi_d=round(c.phi_d, 3),
+                c_d=round(c.c_d, 3),
+                fos_d=round(c.fos_d, 4),
+                passes=c.passes,
+            )
+
+        static_passes = fos_char_circular >= STATIC_BISHOP_MIN_FOS
+        seismic_passes = (
+            True
+            if seismic_sr is None
+            else seismic_sr.fos_min >= EARTHQUAKE_BISHOP_MIN_FOS
+        )
+        overall_passes = static_passes and seismic_passes
+
+        static_circle = dict(cx=round(circ.cx, 3), cy=round(circ.cy, 3), r=round(circ.r, 3))
+        static_method = dict(
+            enabled=True,
+            method="Bishop Simplified",
+            fos=round(fos_char_circular, 4),
+            fos_circular=round(fos_char_circular, 4),
+            passes=static_passes,
+            min_fos_required=STATIC_BISHOP_MIN_FOS,
+            critical_circle=static_circle,
+            search_diagnostics=dict(sr.search_diagnostics),
+            slice_data=_serialise_slice_data(sr.best_fos_result.slice_data),
+        )
+        seismic_method = dict(enabled=False)
+        tbdy_standard = dict(enabled=False)
+        if seismic_sr is not None:
+            seismic_circle = dict(
+                cx=round(seismic_sr.critical_circle.cx, 3),
+                cy=round(seismic_sr.critical_circle.cy, 3),
+                r=round(seismic_sr.critical_circle.r, 3),
+            )
+            seismic_method = dict(
+                enabled=True,
+                method="Bishop Simplified pseudo-static, TBDY 2018 check",
+                fos=round(seismic_sr.fos_min, 4),
+                passes=seismic_passes,
+                min_fos_required=EARTHQUAKE_BISHOP_MIN_FOS,
+                critical_circle=seismic_circle,
+                search_diagnostics=dict(seismic_sr.search_diagnostics),
+                slice_data=_serialise_slice_data(seismic_sr.best_fos_result.slice_data),
+            )
+            tbdy_standard = dict(
+                enabled=True,
+                SDS=tbdy2018["SDS"],
+                FS=tbdy2018["FS"],
+                ground_class=tbdy2018["ground_class"],
+                kh=kh,
+                kv=kv,
+                method="Bishop Simplified pseudo-static",
+                fos=round(seismic_sr.fos_min, 4),
+                min_fos_required=EARTHQUAKE_BISHOP_MIN_FOS,
+                passes=seismic_passes,
+                critical_circle=seismic_circle,
+                note=TBDY2018_NOTE,
+            )
+
+        governing = {
+            "method": "static_bishop",
+            "fos": round(fos_char_circular, 4),
+        }
+        if seismic_sr is not None and seismic_sr.fos_min < fos_char_circular:
+            governing = {
+                "method": "seismic_bishop_tbdy2018",
+                "fos": round(seismic_sr.fos_min, 4),
+            }
+
+        warnings = list(dict.fromkeys(list(ver.warnings) + list(sr.warnings)))
+        if surcharge["surcharge_kpa"] > 0.0:
+            warnings.append(
+                "Surcharge is included as characteristic vertical load. "
+                "Permanent/variable action factoring should be reviewed by the engineer."
+            )
+        if seismic_sr is not None:
+            warnings.append(TBDY2018_NOTE)
+
+        return dict(
+            ok=True,
+            version=_VERSION,
+            analysis_type="slope",
+            errors=[],
+            slope_direction_valid=True,
+            slope_direction_warning=None,
+            soil=dict(
+                name=representative_soil.name,
+                gamma=representative_soil.gamma,
+                phi_k=representative_soil.phi_k,
+                c_k=representative_soil.c_k,
+            ),
+            soil_model="layered" if stratigraphy is not None else "homogeneous",
+            stratigraphy=_serialise_stratigraphy(stratigraphy),
+            phreatic_surface_points=_serialise_phreatic_surface(phreatic_surface),
+            surcharge=dict(surcharge),
+            slope_points=[list(p) for p in pts],
+            ru=ru,
+            kh=kh,
+            kv=kv,
+            num_slices=ns,
+            static_min_fos_required=STATIC_BISHOP_MIN_FOS,
+            earthquake_min_fos_required=EARTHQUAKE_BISHOP_MIN_FOS,
+            fos_char=round(fos_char, 4),
+            fos_char_circular=round(fos_char_circular, 4),
+            fos_char_infinite_slope=round(fos_inf, 4) if fos_inf is not None else None,
+            fos_ordinary=ordinary_fos,
+            fos_spencer=spencer_fos,
+            governing_mechanism=governing_mechanism,
+            fos_d=round(ver.fos_d_min, 4),
+            passes=overall_passes,
+            static_bishop_passes=static_passes,
+            ec7_da_passes=ver.passes,
+            comb1=_c(ver.comb1),
+            comb2=_c(ver.comb2),
+            governing_combination=ver.governing.label,
+            da2=dict(
+                label=ver.da2.label,
+                gamma_R=ver.da2.gamma_R,
+                fos_char=round(ver.da2.fos_char, 4),
+                fos_d=round(ver.da2.fos_d, 4),
+                passes=ver.da2.passes,
+            ) if ver.da2 else None,
+            da3=dict(
+                fos_d=round(ver.da3_fos_d, 4),
+                passes=ver.da3_passes,
+            ),
+            critical_circle=static_circle,
+            method=sr.best_fos_result.method,
+            n_circles_tested=sr.n_circles_tested,
+            boundary_warning=sr.boundary_warning,
+            search_zone=dict(sr.search_zone),
+            search_diagnostics=dict(sr.search_diagnostics),
+            search_surface=dict(
+                cx_values=sr.cx_values,
+                cy_values=sr.cy_values,
+                fos_grid=sr.fos_grid,
+            ),
+            slices=[
+                dict(
+                    x=round(s.x, 3),
+                    b=round(s.b, 3),
+                    width=round(s.b, 3),
+                    height=round(s.height, 3),
+                    alpha_deg=round(math.degrees(s.alpha), 2),
+                    weight=round(s.weight, 3),
+                )
+                for s in slices
+            ],
+            slice_data=static_method["slice_data"],
+            methods=dict(
+                static_bishop=static_method,
+                ordinary=dict(
+                    enabled=ordinary_fos is not None,
+                    method="Ordinary (Fellenius)",
+                    fos=ordinary_fos,
+                ),
+                spencer=dict(
+                    enabled=spencer_fos is not None,
+                    method="Spencer (1967)",
+                    fos=spencer_fos,
+                    converged=spencer_converged,
+                ),
+                seismic_bishop_tbdy2018=seismic_method,
+            ),
+            standards=dict(
+                TBDY2018=tbdy_standard,
+            ),
+            governing=governing,
+            search_cache=dict(
+                cx_values=sr.cx_values,
+                cy_values=sr.cy_values,
+                r_values=sr.r_values,
+                cx_range=list(sr.cx_range),
+                cy_range=list(sr.cy_range),
+                r_range=list(sr.r_range),
+                n_circles_tested=sr.n_circles_tested,
+                n_valid=sr.n_valid,
+            ),
+            warnings=list(dict.fromkeys(warnings)),
+        )
+
+    r = _safe(_run)
+    if "error" in r and "ok" not in r:
+        r["ok"] = False
+        r["version"] = _VERSION
+        r["analysis_type"] = "slope"
+        r["errors"] = [r.get("error", "Unknown error")]
+    return r
+
+
+def validate_slope_params(params: dict) -> list:
+    errs = []
+    if params.get("slope_points") in (None, ""):
+        errs.append("'slope_points' is required.")
+
+    stratigraphy = params.get("stratigraphy")
+    if not stratigraphy:
+        for f in ("gamma", "phi_k"):
+            if params.get(f) is None or params.get(f) == "":
+                errs.append(f"'{f}' is required.")
+
+        try:
+            g = float(params.get("gamma", 0))
+            if not (10 <= g <= 25):
+                errs.append("γ should be 10–25 kN/m³.")
+        except Exception:
+            errs.append("γ must be a number.")
+        try:
+            p = float(params.get("phi_k", -1))
+            if not (0 <= p < 90):
+                errs.append("φ'k must be 0–90°.")
+        except Exception:
+            errs.append("φ'k must be a number.")
+    else:
+        if not isinstance(stratigraphy, list) or len(stratigraphy) == 0:
+            errs.append("'stratigraphy' must be a non-empty list.")
+        else:
+            for i, layer in enumerate(stratigraphy, start=1):
+                for f in ("gamma", "phi_k"):
+                    if layer.get(f) in (None, ""):
+                        errs.append(f"Stratigraphy layer {i}: '{f}' is required.")
+
+    pts = params.get("slope_points", [])
+    if isinstance(pts, list) and len(pts) >= 2:
+        try:
+            parsed_pts = [(float(p[0]), float(p[1])) for p in pts]
+            direction_warning = _slope_direction_warning(parsed_pts)
+            if direction_warning:
+                errs.append(direction_warning)
+        except Exception:
+            errs.append("slope_points must be numeric [x, y] pairs.")
+    if isinstance(pts, list) and len(pts) < 2:
+        errs.append("Slope requires ≥ 2 points.")
+
+    phreatic_points = params.get("phreatic_surface_points") or params.get("phreatic_surface")
+    if phreatic_points is not None and len(phreatic_points) < 2:
+        errs.append("Phreatic surface requires ≥ 2 points.")
+
+    if phreatic_points is None:
+        try:
+            ru = float(params.get("ru", 0.0))
+            if not (0.0 <= ru < 1.0):
+                errs.append("rᵤ must be in [0, 1).")
+        except Exception:
+            errs.append("rᵤ must be a number.")
+
+    try:
+        surcharge_kpa = float(params.get("surcharge_kpa", 0.0) or 0.0)
+        if surcharge_kpa < 0.0:
+            errs.append("surcharge_kpa must be ≥ 0.")
+    except Exception:
+        errs.append("surcharge_kpa must be a number.")
+
+    x_start = params.get("surcharge_x_start")
+    x_end = params.get("surcharge_x_end")
+    if (x_start in (None, "")) ^ (x_end in (None, "")):
+        errs.append("Provide both surcharge_x_start and surcharge_x_end, or omit both.")
+    if x_start not in (None, "") and x_end not in (None, ""):
+        try:
+            if float(x_end) <= float(x_start):
+                errs.append("surcharge_x_end must be greater than surcharge_x_start.")
+        except Exception:
+            errs.append("Surcharge x-range must be numeric.")
+
+    if _tbdy2018_enabled(params):
+        for key in ("SDS", "FS", "ground_class", "kh"):
+            if params.get(key) in (None, ""):
+                errs.append(f"TBDY 2018 earthquake check requires '{key}'.")
+
+        ground_class = params.get("ground_class")
+        if ground_class not in (None, ""):
+            if str(ground_class).strip().upper() not in TBDY2018_GROUND_CLASSES:
+                errs.append("ground_class must be one of ZA, ZB, ZC, ZD, ZE.")
+
+        for key in ("SDS", "FS"):
+            if params.get(key) not in (None, ""):
+                try:
+                    if float(params[key]) <= 0.0:
+                        errs.append(f"{key} must be > 0.")
+                except Exception:
+                    errs.append(f"{key} must be numeric.")
+
+        for key in ("kh", "kv"):
+            if params.get(key) not in (None, ""):
+                try:
+                    if float(params[key]) < 0.0:
+                        errs.append(f"{key} must be >= 0.")
+                except Exception:
+                    errs.append(f"{key} must be numeric.")
+
+    return errs
+
+
+def export_pdf(analysis: dict, out_path: str,
+               project="DesignApp", job_ref="",
+               calc_by="", checked_by="") -> str:
+    """Generate PDF calculation sheet with rebuilt slope context."""
+    from exporters.report_pdf import generate_slope_report
+
+    representative_soil, slope, _, soil, stratigraphy, phreatic_surface, surcharge = _rebuild_context(analysis)
+    ru = analysis.get("ru", 0.0)
+    sr = _rebuild_search_result(analysis, slope, representative_soil)
+    ver = verify_slope_da1(
+        slope,
+        soil=soil,
+        ru=ru,
+        search_zone=_search_zone_from_analysis(analysis),
+        stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=surcharge["surcharge_kpa"],
+        surcharge_x_start=surcharge["surcharge_x_start"],
+        surcharge_x_end=surcharge["surcharge_x_end"],
+    )
+    slices = create_slices(
+        slope,
+        sr.critical_circle,
+        soil=soil,
+        num_slices=int(analysis.get("num_slices", 20)),
+        stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=surcharge["surcharge_kpa"],
+        surcharge_x_start=surcharge["surcharge_x_start"],
+        surcharge_x_end=surcharge["surcharge_x_end"],
+    )
+    generate_slope_report(
+        out_path,
+        representative_soil,
+        slope,
+        sr,
+        ver,
+        slices,
+        ru=ru,
+        project=project,
+        job_ref=job_ref,
+        calc_by=calc_by,
+        checked_by=checked_by,
+    )
+    return out_path
+
+
+def export_docx(analysis: dict, out_path: str,
+                project="DesignApp", job_ref="",
+                calc_by="", checked_by="") -> str:
+    """Generate Word calculation sheet with rebuilt slope context."""
+    from exporters.report_docx import generate_slope_report_docx
+
+    representative_soil, slope, _, soil, stratigraphy, phreatic_surface, surcharge = _rebuild_context(analysis)
+    ru = analysis.get("ru", 0.0)
+    sr = _rebuild_search_result(analysis, slope, representative_soil)
+    ver = verify_slope_da1(
+        slope,
+        soil=soil,
+        ru=ru,
+        search_zone=_search_zone_from_analysis(analysis),
+        stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=surcharge["surcharge_kpa"],
+        surcharge_x_start=surcharge["surcharge_x_start"],
+        surcharge_x_end=surcharge["surcharge_x_end"],
+    )
+    slices = create_slices(
+        slope,
+        sr.critical_circle,
+        soil=soil,
+        num_slices=int(analysis.get("num_slices", 20)),
+        stratigraphy=stratigraphy,
+        phreatic_surface=phreatic_surface,
+        surcharge_kpa=surcharge["surcharge_kpa"],
+        surcharge_x_start=surcharge["surcharge_x_start"],
+        surcharge_x_end=surcharge["surcharge_x_end"],
+    )
+    generate_slope_report_docx(
+        out_path,
+        representative_soil,
+        slope,
+        sr,
+        ver,
+        slices,
+        ru=ru,
+        project=project,
+        job_ref=job_ref,
+        calc_by=calc_by,
+        checked_by=checked_by,
+    )
+    return out_path

@@ -55,7 +55,18 @@ class Slice:
         self.height = height_top - height_bottom   # h ≥ 0 guaranteed by caller
 
         # Weight: W = γ · b · h  (kN per metre run)
-        self.weight = soil.gamma * self.b * self.height
+        self.weight_soil = soil.gamma * self.b * self.height
+        self.weight_surcharge = 0.0
+        self.weight = self.weight_soil
+        self.surface_surcharge = 0.0
+        self.layer_segments: list[dict] = [
+            {
+                "soil_name": soil.name,
+                "height": self.height,
+                "gamma": soil.gamma,
+                "weight": self.weight_soil,
+            }
+        ]
 
         # Base inclination α (radians) – set by create_slices
         self.alpha  = 0.0
@@ -142,6 +153,114 @@ def _find_circle_slope_intersections(
     return x_start, x_end
 
 
+def _default_crest_interval(slope: SlopeGeometry) -> tuple[float, float] | None:
+    """
+    Return the horizontal crest segment used for a default crest surcharge.
+
+    The default surcharge footprint is the highest horizontal segment of the
+    slope profile. If multiple contiguous segments share the same crest level,
+    the interval spans the full combined crest width.
+    """
+    y_max = max(y for _, y in slope.points)
+    crest_segments: list[tuple[float, float]] = []
+
+    for (x1, y1), (x2, y2) in zip(slope.points[:-1], slope.points[1:]):
+        if abs(y1 - y_max) < 1e-9 and abs(y2 - y_max) < 1e-9:
+            crest_segments.append((min(x1, x2), max(x1, x2)))
+
+    if not crest_segments:
+        return None
+
+    return (
+        min(seg[0] for seg in crest_segments),
+        max(seg[1] for seg in crest_segments),
+    )
+
+
+def _resolve_surcharge_interval(
+    slope: SlopeGeometry,
+    surcharge_kpa: float,
+    surcharge_x_start: float | None,
+    surcharge_x_end: float | None,
+) -> tuple[float, float] | None:
+    """Resolve the surcharge footprint along the slope surface projection."""
+    if surcharge_kpa <= 0.0:
+        return None
+
+    if surcharge_x_start is None and surcharge_x_end is None:
+        interval = _default_crest_interval(slope)
+        if interval is None:
+            raise ValueError(
+                "A surcharge was provided, but the slope has no horizontal crest "
+                "segment to apply the default surcharge footprint."
+            )
+        return interval
+
+    if surcharge_x_start is None or surcharge_x_end is None:
+        raise ValueError(
+            "Provide both surcharge_x_start and surcharge_x_end, or omit both "
+            "to load the full horizontal crest segment."
+        )
+
+    x_start = float(surcharge_x_start)
+    x_end = float(surcharge_x_end)
+    if x_end <= x_start:
+        raise ValueError(
+            f"surcharge_x_end ({x_end}) must be > surcharge_x_start ({x_start})."
+        )
+    return x_start, x_end
+
+
+def _integrate_layer_weight(
+    stratigraphy: "Stratigraphy",
+    *,
+    y_top_reference: float,
+    y_surface: float,
+    y_base: float,
+    width: float,
+) -> tuple[float, list[dict]]:
+    """
+    Integrate a vertical slice's self-weight through all layers it crosses.
+
+    Strength is still taken from the soil at the slip-surface base. This
+    helper only handles the overlying weight, which must include every layer
+    between the local ground surface and the trial circle.
+    """
+    z_surface = max(0.0, y_top_reference - y_surface)
+    z_base = max(z_surface, y_top_reference - y_base)
+    if z_base <= z_surface:
+        return 0.0, []
+
+    total_weight = 0.0
+    segments: list[dict] = []
+    previous_bottom = 0.0
+
+    for layer in stratigraphy.layers:
+        layer_top = previous_bottom
+        layer_bottom = layer.depth_bottom
+        segment_top = max(z_surface, layer_top)
+        segment_bottom = min(z_base, layer_bottom)
+
+        if segment_bottom > segment_top:
+            height = segment_bottom - segment_top
+            weight = layer.soil.gamma * width * height
+            total_weight += weight
+            segments.append(
+                {
+                    "soil_name": layer.soil.name,
+                    "height": height,
+                    "gamma": layer.soil.gamma,
+                    "weight": weight,
+                }
+            )
+
+        previous_bottom = layer_bottom
+        if segment_bottom >= z_base:
+            break
+
+    return total_weight, segments
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -153,6 +272,9 @@ def create_slices(
     num_slices: int = 10,
     stratigraphy: "Stratigraphy | None" = None,
     phreatic_surface: "PhreaticSurface | None" = None,
+    surcharge_kpa: float = 0.0,
+    surcharge_x_start: float | None = None,
+    surcharge_x_end: float | None = None,
 ) -> list[Slice]:
     """
     Divides the sliding mass into *num_slices* vertical slices.
@@ -181,6 +303,10 @@ def create_slices(
     :param soil:         Uniform Soil (use this OR stratigraphy, not both).
     :param num_slices:   Number of slices N (recommend 10–20).
     :param stratigraphy: Multi-layer Stratigraphy (optional; overrides soil).
+    :param surcharge_kpa: Uniform vertical surcharge applied at the ground
+                          surface over the crest interval (kPa).
+    :param surcharge_x_start: Start x-coordinate of the surcharge footprint.
+    :param surcharge_x_end:   End x-coordinate of the surcharge footprint.
     :return:             List of Slice objects, ordered left to right.
     :raises ValueError:  If neither soil nor stratigraphy is supplied, or if
                          no valid sliding mass is found.
@@ -191,6 +317,8 @@ def create_slices(
         )
     if num_slices < 1:
         raise ValueError("num_slices must be ≥ 1")
+    if surcharge_kpa < 0.0:
+        raise ValueError(f"surcharge_kpa must be >= 0, got {surcharge_kpa}")
 
     bounds = _find_circle_slope_intersections(slope, circle)
     if bounds is None:
@@ -202,6 +330,12 @@ def create_slices(
     x_start, x_end = bounds
     slice_width     = (x_end - x_start) / num_slices
     slices: list[Slice] = []
+    surcharge_interval = _resolve_surcharge_interval(
+        slope,
+        surcharge_kpa=surcharge_kpa,
+        surcharge_x_start=surcharge_x_start,
+        surcharge_x_end=surcharge_x_end,
+    )
 
     for i in range(num_slices):
         x_mid  = x_start + (i + 0.5) * slice_width
@@ -213,17 +347,34 @@ def create_slices(
             continue
 
         # ── Soil assignment ────────────────────────────────────────────────
+        y_top_reference = max(p[1] for p in slope.points)
         if stratigraphy is not None:
             # Depth of slice base below the ground surface at x_mid.
             # The reference surface is the top-of-slope y at this x.
             # We use the TOP of the slope profile as z=0 (the highest point).
-            y_top  = max(p[1] for p in slope.points)
-            z_base = max(0.0, y_top - y_circ)   # depth to slip circle base
+            z_base = max(0.0, y_top_reference - y_circ)   # depth to slip circle base
             slice_soil = stratigraphy.get_soil_at_depth(z_base)
         else:
             slice_soil = soil  # type: ignore[assignment]
 
         s = Slice(x_mid, slice_width, y_surf, y_circ, slice_soil)
+
+        if stratigraphy is not None:
+            s.weight_soil, s.layer_segments = _integrate_layer_weight(
+                stratigraphy,
+                y_top_reference=y_top_reference,
+                y_surface=y_surf,
+                y_base=y_circ,
+                width=s.b,
+            )
+            s.weight = s.weight_soil
+
+        if surcharge_interval is not None:
+            load_x_start, load_x_end = surcharge_interval
+            if load_x_start <= x_mid <= load_x_end:
+                s.weight_surcharge = surcharge_kpa * s.b
+                s.surface_surcharge = s.weight_surcharge
+                s.weight += s.weight_surcharge
 
         # Base angle α from circle geometry
         dx      = x_mid - circle.cx
