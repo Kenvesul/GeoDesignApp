@@ -158,7 +158,10 @@ def plot_foundation_bearing(\
 
     # ── Result annotation box ─────────────────────────────────────────────────
     c_result = _C_PASS if passes else _C_FAIL
+    L_val = f.get("L")
+    geom_str = f"B = {B:.2f} m × L = {float(L_val):.2f} m" if L_val else f"Strip B = {B:.2f} m"
     lines = [
+        geom_str,
         f"φ'_k = {s['phi_k']:.1f}°   c'_k = {s.get('c_k', 0):.1f} kPa",
         f"γ = {s['gamma']:.1f} kN/m³",
     ]
@@ -166,6 +169,10 @@ def plot_foundation_bearing(\
         lines.append(f"q_ult_k = {q_ult:.1f} kPa")
     if util is not None:
         lines.append(f"Utilisation η = {util:.3f}")
+    s_tot = analysis.get("s_total_mm")
+    s_lim = analysis.get("s_lim_mm")
+    if s_tot is not None and s_lim is not None:
+        lines.append(f"Settlement = {s_tot:.1f} / {s_lim:.0f} mm")
     lines.append(("PASS ✓" if passes else "FAIL ✗"))
 
     box_txt = "\n".join(lines)
@@ -177,9 +184,6 @@ def plot_foundation_bearing(\
         color=c_result if not passes else "#333333",
         zorder=6,
     )
-    # Colour the PASS/FAIL line
-    lines_split = box_txt.split("\n")
-    # (the whole textbox already carries the border colour)
 
     # ── Soil label ────────────────────────────────────────────────────────────
     ax.text(-x_ext + 0.05, -depth_show + 0.2,
@@ -191,6 +195,7 @@ def plot_foundation_bearing(\
     # ── Axes tidying ──────────────────────────────────────────────────────────
     ax.set_xlim(-x_ext - 0.3, x_ext + 0.3)
     ax.set_ylim(-depth_show - 0.1, 0.8)
+    ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel("Horizontal distance (m)", fontsize=8)
     ax.set_ylabel("Elevation (m, 0 = ground surface)", fontsize=8)
     ax.tick_params(labelsize=7)

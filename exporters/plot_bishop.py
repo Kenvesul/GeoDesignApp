@@ -61,12 +61,24 @@ def plot_fos_heatmap(
     cx_mesh, cy_mesh = np.meshgrid(cx_values, cy_values)
     fig, ax = plt.subplots(figsize=figsize)
 
+    # Shade rejected / invalid grid cells so valid vs rejected regions are clear
+    ax.set_facecolor("#e2e8f0")
+    invalid_mask = ~np.isfinite(fos_grid)
+    if np.any(invalid_mask):
+        ax.contourf(
+            cx_mesh, cy_mesh, invalid_mask.astype(float),
+            levels=[0.5, 1.5], colors=["#cbd5e1"], hatches=["///"], alpha=0.55, zorder=1,
+        )
+
     finite_min = float(masked.min())
     level_min = max(0.5, min(finite_min, fos_clip))
-    levels = np.linspace(level_min, fos_clip, 20)
+    if abs(fos_clip - level_min) < 1e-6:
+        levels = np.linspace(level_min, level_min + 0.5, 12)
+    else:
+        levels = np.linspace(level_min, fos_clip, 20)
 
-    contour = ax.contourf(cx_mesh, cy_mesh, masked, levels=levels, cmap="RdYlGn", extend="both")
-    isolines = ax.contour(cx_mesh, cy_mesh, masked, levels=levels, colors="black", linewidths=0.3, alpha=0.4)
+    contour = ax.contourf(cx_mesh, cy_mesh, masked, levels=levels, cmap="RdYlGn", extend="both", zorder=2)
+    isolines = ax.contour(cx_mesh, cy_mesh, masked, levels=levels, colors="black", linewidths=0.3, alpha=0.4, zorder=3)
     ax.clabel(isolines, levels[::4], inline=True, fontsize=7, fmt="%.2f")
 
     cbar = fig.colorbar(contour, ax=ax, label="Factor of Safety (FoS)")
@@ -77,8 +89,33 @@ def plot_fos_heatmap(
     ax.plot(crit.cx, crit.cy, "r*", markersize=14, zorder=5, label=label)
     ax.plot(crit.cx, crit.cy, "k+", markersize=8, markeredgewidth=1.5, zorder=6)
 
+    # Diagnostic badge showing accepted vs rejected circles
+    diag = search_result.search_diagnostics or {}
+    tested = diag.get("tested", search_result.n_circles_tested)
+    valid = diag.get("valid", search_result.n_valid)
+    diag_lines = [
+        f"Tested : {tested}",
+        f"Valid  : {valid} ({100.0 * valid / max(tested, 1):.1f}%)",
+        f"Centre : ({crit.cx:.2f}, {crit.cy:.2f}) m",
+        f"Radius : {crit.r:.2f} m",
+    ]
+    if search_result.boundary_warning:
+        diag_lines.append("WARN: Near search boundary")
+    ax.text(
+        0.02, 0.03, "\n".join(diag_lines),
+        transform=ax.transAxes,
+        fontsize=7.5, family="monospace", va="bottom", ha="left",
+        bbox=dict(
+            boxstyle="round,pad=0.35",
+            facecolor="#fffbeb" if search_result.boundary_warning else "white",
+            edgecolor="#d97706" if search_result.boundary_warning else "#94a3b8",
+            alpha=0.90,
+        ),
+        zorder=7,
+    )
+
     try:
-        cs1 = ax.contour(cx_mesh, cy_mesh, masked, levels=[1.0], colors="red", linewidths=1.5, linestyles="--")
+        cs1 = ax.contour(cx_mesh, cy_mesh, masked, levels=[1.0], colors="red", linewidths=1.5, linestyles="--", zorder=4)
         ax.clabel(cs1, fmt="FoS=1.0", fontsize=8)
     except ValueError:
         pass
@@ -88,7 +125,7 @@ def plot_fos_heatmap(
     ax.set_title(title, fontsize=11, fontweight="bold")
     ax.legend(loc="upper right", fontsize=8)
     ax.tick_params(labelsize=8)
-    ax.set_aspect("equal")
+    ax.set_aspect("equal", adjustable="box")
     fig.tight_layout()
     return fig
 

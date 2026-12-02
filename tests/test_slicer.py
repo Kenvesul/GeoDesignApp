@@ -22,6 +22,7 @@ if ROOT not in sys.path:
 
 from models.soil     import Soil
 from models.geometry import SlopeGeometry, SlipCircle
+from models.stratigraphy import Stratigraphy, SoilLayer
 from core.slicer     import create_slices
 
 
@@ -90,6 +91,56 @@ def test_slicer_geometry():
     print(f"{'─'*55}")
     print(f"  Total weight: {total_weight:.2f} kN/m")
     print(f"\n✅  All assertions passed.\n")
+
+
+def test_layered_slice_weight_is_integrated_through_layers():
+    slope = SlopeGeometry([(0, 10), (10, 10), (20, 0), (30, 0)])
+    circle = SlipCircle(center_x=15, center_y=15, radius=10)
+    upper_light = Soil("Upper light", 10.0, 25, 5)
+    upper_heavy = Soil("Upper heavy", 22.0, 25, 5)
+    lower = Soil("Lower", 20.0, 25, 10)
+
+    strat_light = Stratigraphy([
+        SoilLayer(upper_light, 5.0),
+        SoilLayer(lower, float("inf")),
+    ])
+    strat_heavy = Stratigraphy([
+        SoilLayer(upper_heavy, 5.0),
+        SoilLayer(lower, float("inf")),
+    ])
+
+    slices_light = create_slices(slope, circle, stratigraphy=strat_light, num_slices=10)
+    slices_heavy = create_slices(slope, circle, stratigraphy=strat_heavy, num_slices=10)
+
+    assert len(slices_light) == len(slices_heavy)
+    assert sum(s.weight_soil for s in slices_heavy) > sum(s.weight_soil for s in slices_light)
+    for s in slices_light:
+        segment_weight = sum(seg["weight"] for seg in s.layer_segments)
+        assert math.isclose(segment_weight, s.weight_soil, rel_tol=1e-9)
+        assert math.isclose(s.weight, s.weight_soil + s.weight_surcharge, rel_tol=1e-9)
+
+
+def test_finite_surcharge_only_loads_slices_inside_footprint():
+    soil = Soil("Stiff Clay", unit_weight=20.0, friction_angle=25, cohesion=10)
+    slope = SlopeGeometry([(0, 10), (10, 10), (20, 0), (30, 0)])
+    circle = SlipCircle(center_x=15, center_y=15, radius=10)
+    slices = create_slices(
+        slope,
+        circle,
+        soil,
+        num_slices=10,
+        surcharge_kpa=10.0,
+        surcharge_x_start=10.0,
+        surcharge_x_end=20.0,
+    )
+
+    assert any(s.weight_surcharge > 0 for s in slices)
+    assert any(s.weight_surcharge == 0 for s in slices)
+    for s in slices:
+        if 10.0 <= s.x <= 20.0:
+            assert math.isclose(s.weight_surcharge, 10.0 * s.b, rel_tol=1e-9)
+        else:
+            assert s.weight_surcharge == 0.0
 
 
 if __name__ == "__main__":

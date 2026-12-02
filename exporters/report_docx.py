@@ -916,4 +916,159 @@ def generate_sheet_pile_report_docx(
         for warning in analysis["warnings"]:
             doc.add_paragraph(f"• {warning}", style="Normal")
 
+    try:
+        import matplotlib.pyplot as plt
+        from exporters.plot_sheet_pile import plot_sheet_pile
+        fig = plot_sheet_pile(analysis)
+        img_buf = io.BytesIO()
+        fig.savefig(img_buf, format="png", dpi=140, bbox_inches="tight")
+        plt.close(fig)
+        img_buf.seek(0)
+        _section_heading(doc, "4.  Wall Section & Earth Pressure Diagram")
+        doc.add_picture(img_buf, width=Inches(6.2))
+    except Exception:
+        pass
+
+    doc.save(filepath)
+
+
+def generate_pile_report_docx(
+    filepath    : str,
+    analysis    : dict,
+    project     : str = "Untitled Project",
+    job_ref     : str = "—",
+    calc_by     : str = "DesignApp",
+    checked_by  : str = "—",
+) -> None:
+    """
+    Editable Word (.docx) calculation sheet for EC7 §7 axial pile capacity.
+    """
+    doc = Document()
+    _apply_normal_style(doc)
+
+    section = doc.sections[0]
+    section.page_width = Cm(21.0)
+    section.page_height = Cm(29.7)
+    section.left_margin = Cm(2.0)
+    section.right_margin = Cm(2.0)
+    section.top_margin = Cm(2.0)
+    section.bottom_margin = Cm(2.0)
+
+    date_str = datetime.date.today().strftime("%d %b %Y")
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+
+    pile = analysis.get("pile", {})
+
+    _section_heading(doc, "1.  Pile Geometry & Characteristic Resistance  (EC7 §7)")
+    inp_rows = [
+        ("Pile type / Material", f"{pile.get('pile_type', '—')} / {pile.get('material', '—')}", ""),
+        ("Diameter D / Length L", f"{pile.get('diameter', '—')} / {pile.get('length', '—')}", "m"),
+        ("Base area A_b / Perimeter p", f"{pile.get('area_base', '—')} / {pile.get('perimeter', '—')}", "m² / m"),
+        ("Self-weight / Slenderness L/D", f"{pile.get('self_weight', '—')} kN / {pile.get('slenderness', '—')}", "—"),
+        ("Characteristic base R_b,k", f"{analysis.get('R_b_k', '—')}", "kN"),
+        ("Characteristic shaft R_s,k", f"{analysis.get('R_s_k', '—')}", "kN"),
+        ("Characteristic total R_c,k", f"{analysis.get('R_c_k', '—')}", "kN"),
+    ]
+    tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
+    tbl.style = "Table Grid"
+    for txt, cell in zip(["Parameter", "Value", "Unit"], tbl.rows[0].cells):
+        _set_cell_bg(cell, _C_HEADER_BG)
+        _cell_para(cell, txt, bold=True, fg=_C_HEADER_FG)
+        _set_cell_borders(cell)
+    for r_idx, (lbl, val, unit) in enumerate(inp_rows, start=1):
+        bg = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
+        for txt, cell in zip([lbl, str(val), unit], tbl.rows[r_idx].cells):
+            _set_cell_bg(cell, bg)
+            _cell_para(cell, txt)
+            _set_cell_borders(cell)
+    doc.add_paragraph()
+
+    layers = analysis.get("layer_results", [])
+    if layers:
+        _section_heading(doc, "2.  Soil Strata & Per-Layer Shaft Capacity")
+        hdrs = ["Layer", "Type", "z_top–z_bot (m)", "σ'_v,mid (kPa)", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
+        tbl_l = doc.add_table(rows=1 + len(layers), cols=len(hdrs))
+        tbl_l.style = "Table Grid"
+        for txt, cell in zip(hdrs, tbl_l.rows[0].cells):
+            _set_cell_bg(cell, _C_HEADER_BG)
+            _cell_para(cell, txt, bold=True, fg=_C_HEADER_FG, align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=8.0)
+            _set_cell_borders(cell)
+        for r_idx, lr in enumerate(layers, start=1):
+            bg = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
+            vals = [
+                str(lr.get("label", f"Layer {r_idx}")),
+                str(lr.get("soil_type", "—")),
+                f"{lr.get('z_top', 0):.1f}–{lr.get('z_bot', 0):.1f}",
+                f"{lr.get('sigma_v_mid', 0):.1f}",
+                f"{lr.get('q_s_k', 0):.2f}",
+                f"{lr.get('A_s', 0):.2f}",
+                f"{lr.get('R_s_k', 0):.1f}",
+            ]
+            for txt, cell in zip(vals, tbl_l.rows[r_idx].cells):
+                _set_cell_bg(cell, bg)
+                _cell_para(cell, txt, align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=8.5)
+                _set_cell_borders(cell)
+        doc.add_paragraph()
+
+    _section_heading(doc, "3.  EC7 DA1 ULS Combinations")
+    da1_hdrs = ["Comb", "γ_b / γ_s", "F_c,d (kN)", "R_b,d (kN)", "R_s,d (kN)", "R_c,d (kN)", "η", "Status"]
+    tbl2 = doc.add_table(rows=3, cols=len(da1_hdrs))
+    tbl2.style = "Table Grid"
+    for txt, cell in zip(da1_hdrs, tbl2.rows[0].cells):
+        _set_cell_bg(cell, _C_HEADER_BG)
+        _cell_para(cell, txt, bold=True, fg=_C_HEADER_FG, align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=8.0)
+        _set_cell_borders(cell)
+
+    for r_idx, comb in enumerate([analysis.get("comb1", {}), analysis.get("comb2", {})], start=1):
+        bg = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
+        ok = bool(comb.get("passes", False))
+        vals = [
+            str(comb.get("label", f"DA1-C{r_idx}")),
+            f"{comb.get('gamma_b', '—')} / {comb.get('gamma_s', '—')}",
+            f"{comb.get('F_c_d', '—')}",
+            f"{comb.get('R_b_d', '—')}",
+            f"{comb.get('R_s_d', '—')}",
+            f"{comb.get('R_c_d', '—')}",
+            f"{comb.get('utilisation', '—')}",
+            "PASS" if ok else "FAIL",
+        ]
+        for col_i, (txt, cell) in enumerate(zip(vals, tbl2.rows[r_idx].cells)):
+            _set_cell_bg(cell, bg)
+            _cell_para(
+                cell, txt,
+                bold=(col_i == len(vals) - 1),
+                fg=(_C_PASS if ok else _C_FAIL) if col_i == len(vals) - 1 else None,
+                align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=8.5,
+            )
+            _set_cell_borders(cell)
+    doc.add_paragraph()
+
+    _section_heading(doc, "4.  Verdict")
+    passes = bool(analysis.get("passes", False))
+    verdict = "SATISFACTORY - PASS" if passes else "UNSATISFACTORY - FAIL"
+    vp = doc.add_paragraph()
+    run = vp.add_run(verdict)
+    run.bold = True
+    run.font.size = Pt(14)
+    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    try:
+        import matplotlib.pyplot as plt
+        from exporters.plot_pile import plot_pile_capacity
+        fig = plot_pile_capacity(analysis)
+        img_buf = io.BytesIO()
+        fig.savefig(img_buf, format="png", dpi=140, bbox_inches="tight")
+        plt.close(fig)
+        img_buf.seek(0)
+        _section_heading(doc, "5.  Pile Profile & Shaft Friction Diagram")
+        doc.add_picture(img_buf, width=Inches(6.2))
+    except Exception:
+        pass
+
+    if analysis.get("warnings"):
+        _section_heading(doc, "Notes / Warnings")
+        for warning in analysis["warnings"]:
+            doc.add_paragraph(f"• {warning}", style="Normal")
+
     doc.save(filepath)

@@ -216,6 +216,43 @@ def test_slice_count_convergence():
     print(f"\n  ✅  test_slice_count_convergence passed")
 
 
+def test_bishop_slice_data_payload_matches_force_sums():
+    """slice_data should expose the same per-slice force contributions used in FoS."""
+    soil = Soil("Stiff Clay", unit_weight=20.0, friction_angle=25, cohesion=10.0)
+    result = bishop_simplified(_make_slices(soil), ru=0.0)
+
+    assert len(result.slice_data) == len(result.slice_results), (
+        "FAIL: slice_data length must match slice_results length."
+    )
+
+    expected_keys = {
+        "x", "width", "height", "base_soil",
+        "weight_soil", "weight_surcharge", "weight_total", "weight",
+        "alpha", "u", "resisting_force", "driving_force", "layer_segments",
+    }
+    for item in result.slice_data:
+        assert set(item.keys()) == expected_keys, (
+            f"FAIL: slice_data keys mismatch: {set(item.keys())}"
+        )
+
+    resist_sum = sum(item["resisting_force"] for item in result.slice_data)
+    driving_sum = sum(item["driving_force"] for item in result.slice_data)
+    assert math.isclose(resist_sum, result.sum_resist, rel_tol=1e-9, abs_tol=1e-9), (
+        f"FAIL: resisting-force sum mismatch: {resist_sum} vs {result.sum_resist}"
+    )
+    assert math.isclose(driving_sum, result.sum_driving, rel_tol=1e-9, abs_tol=1e-9), (
+        f"FAIL: driving-force sum mismatch: {driving_sum} vs {result.sum_driving}"
+    )
+
+    print(f"\n{'═'*52}")
+    print("  TEST 7 – Bishop slice_data audit payload")
+    print(f"{'═'*52}")
+    print(f"  slice_data entries : {len(result.slice_data)}")
+    print(f"  Σ resisting        : {resist_sum:.6f}")
+    print(f"  Σ driving          : {driving_sum:.6f}")
+    print(f"\n  ✅  test_bishop_slice_data_payload_matches_force_sums passed")
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -227,6 +264,7 @@ if __name__ == "__main__":
     test_strength_increases_fos()
     test_ec7_flags()
     test_slice_count_convergence()
+    test_bishop_slice_data_payload_matches_force_sums()
 
     print(f"\n{'═'*52}")
     print(f"  ✅  All limit_equilibrium tests passed.")

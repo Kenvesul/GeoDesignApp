@@ -2,9 +2,12 @@ import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from ui.app import app
+ui_app = pytest.importorskip("ui.app", reason="Flask web UI not present in desktop-only GeoDesignApp")
+app = ui_app.app
 
 app.config["TESTING"] = True
 app.config["SECRET_KEY"] = "test-secret"

@@ -85,6 +85,7 @@ class FoSResult:
     sum_driving:   float
     ru:            float
     slice_results: list[SliceResult] = field(default_factory=list)
+    slice_data:    list[dict] = field(default_factory=list)
     ec7_stable:    bool = False
     ec7_pass:      bool = False
     warning:       str  = ""
@@ -190,6 +191,30 @@ def _validate_driving_sum(sum_driving: float, total_weight: float, label: str) -
         )
 
 
+def _slice_data_entry(
+    slice_obj,
+    pore_pressure: float,
+    resisting_force: float,
+    driving_force: float,
+) -> dict:
+    """Return the public audit payload for one slice."""
+    return {
+        "x": slice_obj.x,
+        "width": slice_obj.b,
+        "height": getattr(slice_obj, "height", 0.0),
+        "base_soil": getattr(getattr(slice_obj, "soil", None), "name", ""),
+        "weight_soil": getattr(slice_obj, "weight_soil", slice_obj.weight),
+        "weight_surcharge": getattr(slice_obj, "weight_surcharge", 0.0),
+        "weight_total": slice_obj.weight,
+        "weight": slice_obj.weight,
+        "alpha": math.degrees(slice_obj.alpha),
+        "u": pore_pressure,
+        "resisting_force": resisting_force,
+        "driving_force": driving_force,
+        "layer_segments": getattr(slice_obj, "layer_segments", []),
+    }
+
+
 # ============================================================
 #  Method 1 – Ordinary Method (Fellenius)
 # ============================================================
@@ -232,6 +257,7 @@ def ordinary_method(
     sum_driving = 0.0
     total_weight = 0.0
     slice_results: list[SliceResult] = []
+    slice_data: list[dict] = []
 
     u_vals = _resolve_u_vals(slices, ru)
 
@@ -271,6 +297,7 @@ def ordinary_method(
             numerator     = resist,
             denominator   = driving,
         ))
+        slice_data.append(_slice_data_entry(s, u, resist, driving))
 
     _validate_driving_sum(sum_driving, total_weight, "Σ(W·sinα)")
 
@@ -288,6 +315,7 @@ def ordinary_method(
         sum_driving   = sum_driving,
         ru            = ru,
         slice_results = slice_results,
+        slice_data    = slice_data,
     )
 
 
@@ -449,6 +477,7 @@ def bishop_simplified(
 
     # ── Build per-slice result table ───────────────────────────────────────
     slice_results: list[SliceResult] = []
+    slice_data: list[dict] = []
     for s, phi_rad, u, we in zip(slices, phi_rads, u_vals, w_eff):
         cos_a   = math.cos(s.alpha)
         sin_a   = math.sin(s.alpha)
@@ -469,6 +498,7 @@ def bishop_simplified(
             numerator     = numerator,
             denominator   = denominator,
         ))
+        slice_data.append(_slice_data_entry(s, u, numerator, denominator))
 
     sum_resist_final = sum(sr.numerator for sr in slice_results)
     method_label = "Bishop's Simplified" if kh == 0.0 else f"Bishop's Simplified (seismic kh={kh:.3f})"
@@ -482,6 +512,7 @@ def bishop_simplified(
         sum_driving   = sum_driving,
         ru            = ru,
         slice_results = slice_results,
+        slice_data    = slice_data,
         warning       = warning,
     )
 
@@ -767,6 +798,7 @@ def spencer_method(
 
     # ── Build per-slice result table ──────────────────────────────────────
     slice_results: list[SliceResult] = []
+    slice_data: list[dict] = []
     for s, u, S_i, a, tp in zip(slices, u_vals, S_vals, alpha_rad, tan_phi):
         m_alpha = math.cos(a) + math.sin(a) * tp / fos
         if abs(m_alpha) < 1e-9:
@@ -781,6 +813,7 @@ def spencer_method(
             numerator     = numerator,
             denominator   = denominator,
         ))
+        slice_data.append(_slice_data_entry(s, u, numerator, denominator))
 
     sum_resist_final = sum(sr.numerator for sr in slice_results)
     method_label = "Spencer" if kh == 0.0 else f"Spencer (seismic kh={kh:.3f})"
@@ -794,5 +827,6 @@ def spencer_method(
         sum_driving   = sum_W_sina,
         ru            = ru,
         slice_results = slice_results,
+        slice_data    = slice_data,
         warning       = warning,
     )

@@ -5,28 +5,35 @@ from PySide6.QtWidgets import QLabel
 
 
 class ResultBadge(QLabel):
-    """Simple pass/fail badge used across desktop pages."""
+    """High-contrast pass/fail/warning badge used across desktop pages."""
 
     def __init__(self, text: str = "Idle"):
         super().__init__(text)
         self.setAlignment(Qt.AlignCenter)
-        self.setMinimumWidth(110)
+        self.setMinimumWidth(116)
         self.set_pass_state(None)
 
     def set_pass_state(self, passes: bool | None) -> None:
         if passes is None:
-            self.setText("Idle")
+            self.setText("IDLE")
             self.setStyleSheet(
-                "padding: 8px 12px; border-radius: 12px; "
-                "background: #e5e7eb; color: #374151; font-weight: 600;"
+                "padding: 7px 14px; border-radius: 12px; "
+                "background: #e2e8f0; color: #334155; font-weight: 700; font-size: 12px;"
             )
             return
 
-        self.setText("PASS" if passes else "FAIL")
-        bg = "#dff4de" if passes else "#fde2e1"
+        self.setText("PASS ✓" if passes else "FAIL ✗")
+        bg = "#dcfce7" if passes else "#fee2e2"
         fg = "#166534" if passes else "#991b1b"
+        border = "#86efac" if passes else "#fca5a5"
         self.setStyleSheet(
-            f"padding: 8px 12px; border-radius: 12px; "
-            f"background: {bg}; color: {fg}; font-weight: 700;"
+            f"padding: 7px 14px; border-radius: 12px; border: 1px solid {border}; "
+            f"background: {bg}; color: {fg}; font-weight: 700; font-size: 12px;"
         )
 
+    def set_running(self) -> None:
+        self.setText("RUNNING…")
+        self.setStyleSheet(
+            "padding: 7px 14px; border-radius: 12px; border: 1px solid #93c5fd; "
+            "background: #dbeafe; color: #1e40af; font-weight: 700; font-size: 12px;"
+        )

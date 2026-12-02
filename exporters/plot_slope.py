@@ -36,11 +36,16 @@ from core.slicer            import _find_circle_slope_intersections
 # ============================================================
 
 _C_GROUND   = "#8B6914"   # brown -- soil fill
-_C_GROUND_L = "#C8A96E"   # light tan -- ground surface line
+_C_GROUND_L = "#6E4F1D"   # dark tan -- ground surface line
 _C_CIRCLE   = "#D62728"   # red -- critical slip circle
+_C_SEISMIC  = "#9333EA"   # purple -- seismic critical circle
 _C_SLICE    = "#4C72B0"   # blue -- slice borders
-_C_WATER    = "#AEC6CF"   # light blue -- water table (future)
+_C_WATER    = "#2563EB"   # blue -- phreatic surface
+_C_SURCH    = "#B91C1C"   # crimson -- crest surcharge
 _ALPHA_FILL = 0.35
+_LAYER_PALETTE = [
+    "#C8A96E", "#A68A5B", "#8F7A5A", "#7A6F5D", "#9B8366", "#B39977",
+]
 
 
 def _ground_y_at_x(slope: SlopeGeometry, x: float) -> float:
@@ -69,25 +74,24 @@ def plot_slope_stability(
     n_slices: int  = 20,
     ru      : float = 0.0,
     figsize : tuple = (10, 6),
+    stratigraphy=None,
+    phreatic_surface=None,
+    surcharge: dict | None = None,
+    seismic_circle: dict | None = None,
 ) -> plt.Figure:
     """
     Produces a cross-section plot of the slope with the critical slip circle.
 
     Draws:
-        1. Ground surface polyline (filled below with soil colour).
-        2. Critical slip circle arc (below-ground portion only).
-        3. Vertical slice borders within the slip mass.
-        4. Annotation box: FoS_d, method, circle centre and radius.
-        5. Axes labels, grid, and title.
-
-    :param slope:    SlopeGeometry defining the ground surface polyline.
-    :param result:   SearchResult from core/search.py (critical circle + FoS).
-    :param title:    Figure title string.
-    :param n_slices: Number of vertical slice lines to draw (visual only).
-    :param ru:       Pore pressure ratio (label only, not used in geometry).
-    :param figsize:  Matplotlib figure size tuple (width, height) in inches.
-    :return:         matplotlib Figure object.
+        1. Ground surface polyline (uniform soil or horizontal stratigraphy bands).
+        2. Optional phreatic surface line and crest surcharge arrows.
+        3. Critical slip circle arc (below-ground portion only) + optional seismic arc.
+        4. Vertical slice borders within the slip mass.
+        5. Annotation box: FoS, method, circle centre and radius.
+        6. Axes labels, grid, and title.
     """
+    import numpy as _np
+
     circle: SlipCircle = result.critical_circle
     fos   : float      = result.best_fos_result.fos
 
@@ -99,45 +103,111 @@ def plot_slope_stability(
 
     x_min = min(xs) - 1.0
     x_max = max(xs) + 1.0
-    # The bottom of the visible arc is cy - r (lowest point of circle).
-    # Add a small margin below the deepest feature (arc bottom or slope toe).
+    y_max_slope = max(ys)
     arc_bottom = circle.cy - circle.r
+    if seismic_circle:
+        arc_bottom = min(arc_bottom, seismic_circle["cy"] - seismic_circle["r"])
     y_min = min(min(ys), arc_bottom) - 0.5
 
-    # Fill polygon: ground surface + baseline
+    # Ground profile clip polygon for clean stratigraphy rendering
     fill_x = [x_min] + list(xs) + [x_max, x_max, x_min]
     fill_y = [ys[0]]  + list(ys) + [ys[-1], y_min,  y_min]
-    ax.fill(fill_x, fill_y, color=_C_GROUND, alpha=_ALPHA_FILL, zorder=1)
+
+    if stratigraphy is not None and getattr(stratigraphy, "layers", None):
+        sample_x = _np.linspace(x_min, x_max, 240)
+        ground_y = _np.array([_ground_y_at_x(slope, float(x)) for x in sample_x])
+        prev_depth = 0.0
+        for idx, layer in enumerate(stratigraphy.layers):
+            y_layer_top = y_max_slope - prev_depth
+            y_layer_bot = y_min if math.isinf(layer.depth_bottom) else max(y_min, y_max_slope - layer.depth_bottom)
+            y_upper = _np.minimum(ground_y, y_layer_top)
+            y_lower = _np.full_like(sample_x, y_layer_bot)
+            mask = y_upper > y_lower
+            if _np.any(mask):
+                color = _LAYER_PALETTE[idx % len(_LAYER_PALETTE)]
+                ax.fill_between(
+                    sample_x, y_lower, y_upper, where=mask,
+                    color=color, alpha=0.45, zorder=1,
+                    label=f"Layer {idx + 1}: {layer.soil.name}",
+                )
+                if not math.isinf(layer.depth_bottom) and y_layer_bot > y_min:
+                    # Horizontal stratum interface clipped to ground
+                    iface_mask = ground_y >= y_layer_bot
+                    if _np.any(iface_mask):
+                        ax.plot(
+                            sample_x[iface_mask],
+                            _np.full(_np.count_nonzero(iface_mask), y_layer_bot),
+                            color="#5D4037", linewidth=0.9, linestyle="-.", alpha=0.65, zorder=2,
+                        )
+            prev_depth = layer.depth_bottom
+            if y_layer_bot <= y_min:
+                break
+    else:
+        ax.fill(fill_x, fill_y, color=_C_GROUND, alpha=_ALPHA_FILL, zorder=1)
+
     ax.plot(xs, ys, color=_C_GROUND_L, linewidth=2.5, zorder=2, label="Ground surface")
+
+    # ── 1b. Optional phreatic surface ──────────────────────────────────────
+    if phreatic_surface is not None and getattr(phreatic_surface, "points", None):
+        ph_x = _np.linspace(x_min, x_max, 180)
+        ph_y = _np.array([
+            min(_ground_y_at_x(slope, float(x)), phreatic_surface.y_at(float(x)))
+            for x in ph_x
+        ])
+        ax.fill_between(ph_x, y_min, ph_y, color=_C_WATER, alpha=0.10, zorder=1.5)
+        ax.plot(ph_x, ph_y, color=_C_WATER, linewidth=1.8, linestyle="--",
+                zorder=3.5, label="Phreatic surface")
+        mid_idx = len(ph_x) // 3
+        ax.plot(ph_x[mid_idx], ph_y[mid_idx], marker="v", color=_C_WATER,
+                markersize=7, zorder=4)
+
+    # ── 1c. Optional crest surcharge arrows ──────────────────────────────────
+    surcharge_q = float((surcharge or {}).get("surcharge_kpa", 0.0) or 0.0)
+    top_pad = 0.5
+    if surcharge_q > 0.0:
+        sx0 = (surcharge or {}).get("surcharge_x_start")
+        sx1 = (surcharge or {}).get("surcharge_x_end")
+        if sx0 is None or sx1 is None:
+            # Default horizontal crest interval
+            crest_segs = [
+                (min(x1, x2), max(x1, x2))
+                for (x1, y1), (x2, y2) in zip(slope.points[:-1], slope.points[1:])
+                if abs(y1 - y_max_slope) < 1e-9 and abs(y2 - y_max_slope) < 1e-9
+            ]
+            if crest_segs:
+                sx0 = min(s[0] for s in crest_segs)
+                sx1 = max(s[1] for s in crest_segs)
+        if sx0 is not None and sx1 is not None and sx1 > sx0:
+            arrow_h = max(0.6, 0.14 * max(y_max_slope - min(ys), 2.0))
+            top_pad = max(top_pad, arrow_h + 0.65)
+            y_bar = _ground_y_at_x(slope, 0.5 * (sx0 + sx1)) + arrow_h
+            ax.plot([sx0, sx1], [y_bar, y_bar], color=_C_SURCH, linewidth=2.0,
+                    zorder=5, label=f"Surcharge q={surcharge_q:.1f} kPa")
+            for ax_x in _np.linspace(sx0, sx1, 6):
+                y_g = _ground_y_at_x(slope, float(ax_x))
+                ax.annotate(
+                    "", xy=(float(ax_x), y_g + 0.04), xytext=(float(ax_x), y_bar),
+                    arrowprops=dict(arrowstyle="-|>", color=_C_SURCH, lw=1.1),
+                    zorder=5,
+                )
+            ax.text(
+                0.5 * (sx0 + sx1), y_bar + 0.08 * arrow_h,
+                f"q = {surcharge_q:.1f} kPa",
+                ha="center", va="bottom", fontsize=7.5, fontweight="bold",
+                color=_C_SURCH, zorder=6,
+            )
 
     # ── 2. Critical slip circle (arc below ground surface only) ───────────
     cx, cy, r = circle.cx, circle.cy, circle.r
 
-    # Find the entry and exit x-coordinates of the slip arc (where it
-    # intersects the ground surface).  Use the same function as slicer.py
-    # so the visualised arc is exactly consistent with the computed slices.
     bounds = _find_circle_slope_intersections(slope, circle)
     if bounds is not None:
         x_entry, x_exit = bounds
     else:
-        # Fall back: full lower arc clipped to slope x range
         x_entry = max(circle.x_left,  slope.x_min)
         x_exit  = min(circle.x_right, slope.x_max)
 
-    # Convert x entry/exit to angles on the circle.
-    # We parameterise the circle as  x = cx + r·cos(θ), y = cy + r·sin(θ).
-    # The lower arc spans θ in [π+ε, 2π-ε] (y below centre).
-    # Entry angle (left-hand intersection):
-    #   cos(θ_entry) = (x_entry - cx) / r
-    def _x_to_angle_lower(x: float) -> float:
-        """Angle on the lower arc corresponding to horizontal position x."""
-        cos_val = max(-1.0, min(1.0, (x - cx) / r))
-        # Lower arc: sin(θ) < 0  →  θ in [π, 2π], i.e. negative acos
-        return -math.acos(cos_val)  # returns angle in [-π, 0]
-
     n_arc = 300
-    # Build arc from entry to exit using linspace over x
-    import numpy as _np
     arc_xs = _np.linspace(x_entry, x_exit, n_arc)
     arc_ys = []
     for arc_x in arc_xs:
@@ -145,9 +215,8 @@ def plot_slope_stability(
         if disc < 0:
             arc_ys.append(None)
         else:
-            arc_ys.append(cy - math.sqrt(disc))   # lower arc
+            arc_ys.append(cy - math.sqrt(disc))
 
-    # Plot as a single continuous segment (filter out None gaps)
     seg_x, seg_y = [], []
     for arc_x, arc_y in zip(arc_xs, arc_ys):
         if arc_y is None:
@@ -163,26 +232,34 @@ def plot_slope_stability(
         ax.plot(seg_x, seg_y, color=_C_CIRCLE, linewidth=2.5, linestyle="--",
                 zorder=4, label=f"Critical circle (FoS={fos:.3f})")
 
-    # Centre marker
     ax.plot(cx, cy, marker="+", color=_C_CIRCLE, markersize=12,
             markeredgewidth=2.0, zorder=5)
-    # Draw a thin full-circle outline (dashed, lighter) so the centre
-    # context is visible even when the centre is outside the plot area.
     theta_full = [math.radians(t) for t in range(0, 361, 2)]
     full_x = [cx + r * math.cos(t) for t in theta_full]
     full_y = [cy + r * math.sin(t) for t in theta_full]
     ax.plot(full_x, full_y, color=_C_CIRCLE, linewidth=0.5,
             linestyle=":", alpha=0.35, zorder=3)
 
+    # ── 2b. Optional seismic critical circle (TBDY 2018) ──────────────────
+    if seismic_circle:
+        scx, scy, sr_rad = seismic_circle["cx"], seismic_circle["cy"], seismic_circle["r"]
+        s_circ_obj = SlipCircle(scx, scy, sr_rad)
+        s_bounds = _find_circle_slope_intersections(slope, s_circ_obj)
+        if s_bounds is not None:
+            sx_e, sx_x = s_bounds
+            s_xs = _np.linspace(sx_e, sx_x, 220)
+            s_ys = [scy - math.sqrt(max(0.0, sr_rad**2 - (x - scx)**2)) for x in s_xs]
+            s_fos = seismic_circle.get("fos")
+            s_lbl = f"Seismic circle (FoS={s_fos:.3f})" if isinstance(s_fos, (int, float)) else "Seismic circle"
+            ax.plot(s_xs, s_ys, color=_C_SEISMIC, linewidth=2.0, linestyle="-.",
+                    zorder=4.5, label=s_lbl)
+
     # ── 3. Slice borders ──────────────────────────────────────────────────
-    # Reuse bounds from the arc calculation above.
     if bounds is not None and x_exit > x_entry and n_slices > 0:
         dx_slice = (x_exit - x_entry) / n_slices
         for i in range(1, n_slices):
             xi = x_entry + i * dx_slice
-            # Top: ground surface
             y_top = _ground_y_at_x(slope, xi)
-            # Bottom: circle surface
             disc = r**2 - (xi - cx)**2
             if disc < 0:
                 continue
@@ -193,30 +270,33 @@ def plot_slope_stability(
 
     # ── 4. Annotation box ────────────────────────────────────────────────
     method = result.best_fos_result.method.replace("_", " ").title()
-    ann_text = (
-        f"Method : {method}\n"
-        f"FoS    : {fos:.4f}\n"
-        f"Centre : ({cx:.2f}, {cy:.2f}) m\n"
-        f"Radius : {r:.2f} m\n"
-        f"ru     : {ru:.2f}"
-    )
+    ann_lines = [
+        f"Method : {method}",
+        f"FoS    : {fos:.4f}",
+        f"Centre : ({cx:.2f}, {cy:.2f}) m",
+        f"Radius : {r:.2f} m",
+        f"Water  : {'Phreatic line' if phreatic_surface is not None else f'ru = {ru:.2f}'}",
+    ]
+    if seismic_circle and isinstance(seismic_circle.get("fos"), (int, float)):
+        ann_lines.append(f"Seismic: FoS = {seismic_circle['fos']:.4f}")
+    ann_text = "\n".join(ann_lines)
     ax.text(
         0.02, 0.97, ann_text,
         transform=ax.transAxes,
         fontsize=8, verticalalignment="top",
-        bbox=dict(boxstyle="round,pad=0.4", facecolor="white", alpha=0.85, edgecolor="grey"),
+        bbox=dict(boxstyle="round,pad=0.4", facecolor="white", alpha=0.88, edgecolor="grey"),
         family="monospace",
         zorder=6,
     )
 
     # ── 5. Formatting ──────────────────────────────────────────────────────
     ax.set_xlim(x_min, x_max)
-    ax.set_ylim(y_min, max(ys) + 0.5)
+    ax.set_ylim(y_min, y_max_slope + top_pad)
     ax.set_aspect("equal")
     ax.set_xlabel("Horizontal distance (m)", fontsize=9)
     ax.set_ylabel("Elevation (m)", fontsize=9)
     ax.set_title(title, fontsize=11, fontweight="bold")
-    ax.legend(loc="upper right", fontsize=8)
+    ax.legend(loc="upper right", fontsize=7.5, framealpha=0.88)
     ax.grid(True, linestyle=":", linewidth=0.5, alpha=0.6)
     ax.tick_params(labelsize=8)
 
