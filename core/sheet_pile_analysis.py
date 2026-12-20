@@ -180,6 +180,14 @@ class SheetPileResult:
     passes           : bool = True
     warnings         : list[str] = field(default_factory=list)
 
+    @property
+    def moment_case(self) -> SheetPileCombResult:
+        return max((self.comb1, self.comb2), key=lambda case: case.M_max)
+
+    @property
+    def prop_case(self) -> SheetPileCombResult:
+        return max((self.comb1, self.comb2), key=lambda case: case.T_k)
+
     def summary(self) -> str:
         lines = [
             f"SheetPile — Free-Earth Support (EC7 DA1)",
@@ -189,7 +197,7 @@ class SheetPileResult:
             f"  Governing:   {self.governing.label}  (φ'_d={self.governing.phi_d_deg:.2f}°)",
             f"  d_design:    {self.d_design:.4f} m",
             f"  T (prop):    {self.T_design:.3f} kN/m",
-            f"  M_max:       {self.M_max_design:.3f} kN·m/m  @ z={self.governing.z_Mmax:.3f} m below prop",
+            f"  M_max:       {self.M_max_design:.3f} kN·m/m  @ z={self.moment_case.z_Mmax:.3f} m below prop",
             f"  Passes:      {'✅ YES' if self.passes else '❌ NO'}",
         ]
         if self.warnings:
@@ -438,18 +446,14 @@ def _solve_embedment(
     # Bisection (reliable for monotone-ish cubic)
     # Find sign change
     f_lo = moment_eqn(1e-6)
-    d_hi = 0.5
+    d_hi = min(0.5, d_max)
     f_hi = moment_eqn(d_hi)
-    # Expand upper bracket if needed
-    for _ in range(60):
-        if f_lo * f_hi < 0.0:
-            break
-        d_hi *= 2.0
-        f_hi  = moment_eqn(d_hi)
-        if d_hi > d_max:
-            return d_max, False
+    while f_lo * f_hi > 0 and d_hi < d_max:
+        d_hi = min(2 * d_hi, d_max)
+        f_hi = moment_eqn(d_hi)
+    if not (f_lo >= 0 and f_hi <= 0):
+        return d_hi, False
 
-    # Bisection
     d_lo = 1e-6
     for _ in range(_NEWTON_MAX_ITER):
         d_mid = (d_lo + d_hi) / 2.0
@@ -526,104 +530,42 @@ def _prop_force(
 
 
 def _max_bending_moment(
-    T       : float,
-    Ka      : float,
-    gamma   : float,
-    q       : float = 0.0,
-    z_w     : float | None = None,
-    gamma_prime: float | None = None,
-    gamma_w : float = GAMMA_W,
+    *, T: float, Ka: float, Kp: float, h: float, d: float, z_prop: float,
+    gamma: float, q: float, z_w: float | None, gamma_w: float,
 ) -> tuple[float, float]:
-    """
-    Maximum bending moment and its depth below the prop.
+    """Integrate the full wall, returning peak depth below prop and absolute M."""
+    def pressure(z):
+        water = 0 if z_w is None else gamma_w * max(0, z - z_w)
+        return Ka * (gamma*z + q - water) + water - Kp*gamma*max(0, z-h)
 
-    The maximum BM occurs where the shear force V(z) = 0.
-    Starting from the prop (z=0), moving downward:
-
-        V(z) = T − (Ka*q*z) − (soil pressure contribution)
-
-    For the dry case (no water table):
-        V(z) = T − Ka*q*z − 0.5*Ka*γ*z²
-        V=0: solve quadratic in z.
-
-    For the WT case (z_w below prop):
-        Zone 1 (z < z_w):  same as dry.
-        Zone 2 (z ≥ z_w):  different gradient (buoyant + water).
-
-    This function uses bisection on V(z)=0.
-
-    Reference: Craig §12.2, BM diagram derivation.
-    Das (2019), §11.6.
-
-    :return: (z_Mmax, M_max) — depth below prop (m) and moment (kN·m/m).
-    """
-    # Choose an appropriate search depth
-    z_top = 0.0
-    z_bot = 50.0
-
-    def shear(z: float) -> float:
-        """Shear force at depth z below prop."""
-        v = T
-        # Surcharge contribution
-        v -= Ka * q * z
-        # Dry soil above WT (or full depth if no WT)
-        z_w_eff = z_w if z_w is not None else 1e9
-        if z <= z_w_eff:
-            v -= 0.5 * Ka * gamma * z**2
-        else:
-            # Dry zone z_w_eff
-            v -= 0.5 * Ka * gamma * z_w_eff**2
-            # Below WT: rectangle Ka*gamma*z_w_eff*(z-z_w_eff)
-            dz = z - z_w_eff
-            v -= Ka * gamma * z_w_eff * dz
-            # Below WT: triangle Ka*gamma_prime*(z-z_w_eff)
-            gp = gamma_prime or (gamma - gamma_w)
-            v -= 0.5 * Ka * gp * dz**2
-            # Water pressure triangle 0.5*gamma_w*(z-z_w_eff)²
-            v -= 0.5 * gamma_w * dz**2
-        return v
-
-    # Find sign change
-    f_top = shear(z_top + 1e-9)
-    if f_top <= 0.0:
-        return 0.0, 0.0   # V≤0 immediately → no positive moment
-
-    f_bot = shear(z_bot)
-    if f_top * f_bot > 0.0:
-        # No sign change; try expanding
-        z_bot *= 3.0
-        f_bot = shear(z_bot)
-        if f_top * f_bot > 0.0:
-            return z_bot / 2.0, 0.0
-
-    # Bisect
-    for _ in range(100):
-        z_mid = (z_top + z_bot) / 2.0
-        f_mid = shear(z_mid)
-        if abs(z_bot - z_top) < 1e-8:
-            break
-        if f_top * f_mid <= 0.0:
-            z_bot = z_mid
-            f_bot = f_mid
-        else:
-            z_top = z_mid
-            f_top = f_mid
-    z_Mmax = (z_top + z_bot) / 2.0
-
-    # Integrate shear to get BM
-    M = _integrate_shear(shear, 0.0, z_Mmax)
-    return z_Mmax, M
-
-
-def _integrate_shear(shear_fn, z0: float, z1: float, n: int = 2000) -> float:
-    """Numerically integrate shear force to get bending moment (trapezoidal rule)."""
-    dz = (z1 - z0) / n
-    M  = 0.0
-    for i in range(n):
-        za = z0 + i * dz
-        zb = za + dz
-        M += 0.5 * (shear_fn(za) + shear_fn(zb)) * dz
-    return M
+    cuts = {0., z_prop, h, h+d}
+    if z_w is not None:
+        cuts.add(z_w)
+    cuts = sorted(cuts)
+    shear = moment = peak = depth = 0.
+    for a, b in zip(cuts, cuts[1:]):
+        if a == z_prop:
+            shear -= T
+        length = b - a
+        p = pressure(a)
+        slope = (pressure(b) - p) / length
+        # Shear is quadratic between load breaks. Include the prop cusp.
+        candidates = [length]
+        disc = p*p - 2*slope*shear
+        if slope and disc >= 0:
+            candidates.extend((sign*math.sqrt(disc) - p)/slope for sign in (-1, 1))
+        elif not slope and p:
+            candidates.append(-shear/p)
+        for t in candidates:
+            if 0 <= t <= length:
+                value = abs(moment + shear*t + p*t*t/2 + slope*t**3/6)
+                if value > peak:
+                    peak, depth = value, a+t
+        moment += shear*length + p*length**2/2 + slope*length**3/6
+        shear += p*length + slope*length**2/2
+    if not (abs(shear) <= 1e-6*max(1, T) and abs(moment) <= 1e-6*max(1, peak)):
+        raise ValueError("Free toe force or moment equilibrium failed.")
+    return depth-z_prop, peak
 
 
 def _build_pressure_diagram(
@@ -719,7 +661,7 @@ def analyse_sheet_pile_da1(
     Free-earth support analysis + EC7 DA1 verification.
 
     The minimum embedment depth is the larger of the DA1-C1 and DA1-C2 values.
-    The governing combination governs design output (d, T, M_max).
+    Envelope embedment, prop force and absolute peak moment separately.
 
     EC7 DA1 approach for embedded walls (§9.7.4):
       C1 (A1+M1+R1): γ_φ=1.00 → characteristic Ka, Kp; factored actions.
@@ -769,10 +711,12 @@ def analyse_sheet_pile_da1(
     _z_prop_dredge = pile.z_prop if pile.z_prop is not None else -h
     z_prop = _z_prop_dredge + h   # depth from top of retained soil (0 = at top)
     # Ensure prop is at or above dredge
-    if z_prop > h:
-        raise ValueError(
-            f"Prop depth ({z_prop:.2f} m from top) cannot be below excavation ({h:.2f} m)."
-        )
+    if not all(map(math.isfinite, (h, q, z_prop, soil.gamma, soil.phi_k, gamma_w, z_w or 0))):
+        raise ValueError("Sheet pile inputs must be finite.")
+    if not 0 <= z_prop < h:
+        raise ValueError("Prop must be between ground level and the excavation, above dredge.")
+    if z_w is not None and not 0 < gamma_w < soil.gamma:
+        raise ValueError("Submerged unit weight must be positive.")
 
     gamma   = soil.gamma
     phi_k   = soil.phi_k
@@ -795,20 +739,19 @@ def analyse_sheet_pile_da1(
             q=q, z_w=z_w, gamma_prime=gamma_prime, gamma_w=gamma_w,
         )
 
+        if not conv:
+            raise ValueError(f"{label}: no converged embedment within 50 m; design withheld.")
         T_k = _prop_force(
             Ka=Ka_d, Kp=Kp_d, gamma=gamma, h=h, d=d_min,
             z_prop=z_prop, q=q, z_w=z_w, gamma_prime=gamma_prime, gamma_w=gamma_w,
         )
 
+        if T_k < 0:
+            raise ValueError(f"{label}: negative prop reaction is outside the supported model.")
         z_M, M_max = _max_bending_moment(
-            T=T_k, Ka=Ka_d, gamma=gamma, q=q,
-            z_w=z_w, gamma_prime=gamma_prime, gamma_w=gamma_w,
+            T=T_k, Ka=Ka_d, Kp=Kp_d, h=h, d=d_min, z_prop=z_prop,
+            gamma=gamma, q=q, z_w=z_w, gamma_w=gamma_w,
         )
-
-        if not conv:
-            warnings_out.append(
-                f"{label}: embedment solver did not converge — result may be unreliable."
-            )
 
         results.append(SheetPileCombResult(
             label=label, gamma_phi=gamma_phi,
@@ -823,21 +766,14 @@ def analyse_sheet_pile_da1(
 
     # Design embedment = governing d_min (designers often add ~20–30% ULS)
     d_design = governing.d_min
-    T_design  = governing.T_k
-    M_max_d   = governing.M_max
+    T_design = max(comb1.T_k, comb2.T_k)
+    M_max_d = max(comb1.M_max, comb2.M_max)
 
     if phi_k < 20.0:
         warnings_out.append(
             f"φ'_k={phi_k:.1f}° is low; passive resistance may be unreliable. "
             f"Consider cohesive model (Sprint 11)."
         )
-    if T_design < 0.0:
-        warnings_out.append(
-            "Negative prop force detected; the wall may be unstable without a prop. "
-            "Check geometry."
-        )
-
-    # Build characteristic pressure diagram
     diagram = _build_pressure_diagram(
         Ka_k, Kp_k, gamma, h, d_design, z_prop=z_prop, q=q,
         z_w=z_w, gamma_prime=gamma_prime, gamma_w=gamma_w,

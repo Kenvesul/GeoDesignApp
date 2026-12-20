@@ -116,3 +116,24 @@ def test_spencer_closes_both_forces_and_moments_without_bishop(monkeypatch, kh, 
     assert max(abs(h), abs(v), abs(moment)) < sum(s.weight for s in ss)*1e-6
     with pytest.raises(ValueError, match="did not converge"):
         le.spencer_method(ss, max_iter=1, tol=1e-14, theta_tol=1e-14)
+
+
+@pytest.mark.parametrize("q,water", [(0, None), (12, None), (12, 2), (12, 0)])
+def test_sheet_envelope_includes_prop_and_both_sides_of_dredge(q, water):
+    out = api.run_sheet_pile_analysis(dict(h_retained=6, gamma=20, phi_k=38,
+                                          prop_type="propped_mid", q=q, z_w=water))
+    assert out["ok"], out["errors"]
+    for name, factor in (("comb1", 1), ("comb2", 1.25)):
+        phi = math.degrees(math.atan(math.tan(math.radians(38)) / factor))
+        expected = reference.sheet(6, 20, phi, 3, q, water)
+        assert out[name]["M_max"] == pytest.approx(expected["M_max"], abs=.0001)
+    peak = max((out["comb1"], out["comb2"]), key=lambda c: c["M_max"])
+    assert (out["M_max_design"], out["z_Mmax_design"]) == (peak["M_max"], peak["z_Mmax"])
+
+
+@pytest.mark.parametrize("phi", [1, 3])
+def test_sheet_unbracketed_never_releases_design(phi):
+    out = api.run_sheet_pile_analysis(dict(h_retained=6, gamma=20, phi_k=phi,
+                                          prop_type="propped_top"))
+    assert not out["ok"] and "embedment" in out["errors"][0]
+    assert not {"passes", "T_design", "d_design", "M_max_design"}.intersection(out)

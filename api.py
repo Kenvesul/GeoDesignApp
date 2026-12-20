@@ -1341,7 +1341,9 @@ def run_sheet_pile_analysis(params: dict) -> dict:
             "d_design":       round(res.d_design, 4),
             "T_design":       round(res.T_design, 4),
             "M_max_design":   round(res.M_max_design, 4),
-            "z_Mmax_design":  round(res.governing.z_Mmax, 4),
+            "z_Mmax_design":  round(res.moment_case.z_Mmax, 4),
+            "moment_combination": res.moment_case.label,
+            "prop_combination": res.prop_case.label,
             "pressure_diagram": diagram,
             "passes":         res.passes,
         }
