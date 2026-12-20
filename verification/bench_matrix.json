@@ -1,0 +1,1730 @@
+[
+  {
+    "c": 0,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 0.8725810892023989,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      6.821317656428031
+    ],
+    "valid": 287,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      3.488863020318792
+    ],
+    "gaps": [
+      4.762567564563938,
+      -0.004492043587567274
+    ],
+    "face_fraction": 0.42674734194142944
+  },
+  {
+    "c": 0,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.0288923160394667,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 286,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 0,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.1700407923123795,
+    "r_max": 20.12461179749811,
+    "circle": [
+      12.75,
+      9.818181818181817,
+      9.481976484642047
+    ],
+    "valid": 166,
+    "boundary_warning": null,
+    "span": [
+      6.3427347782079,
+      11.005778560784869
+    ],
+    "gaps": [
+      7.384642164875999e-05,
+      -0.000901055796756367
+    ],
+    "face_fraction": 1.0
+  },
+  {
+    "c": 0,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.0288923160394667,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 166,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 0,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.217836329899975,
+    "r_max": 27.0,
+    "circle": [
+      19.250000000000004,
+      5.727272727272727,
+      8.785714285714285
+    ],
+    "valid": 94,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      11.38908928571429,
+      17.000000000000004
+    ],
+    "gaps": [
+      0.0018108299207066914,
+      2.7654462431279807
+    ],
+    "face_fraction": 0.6435516261365763
+  },
+  {
+    "c": 0,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.120121089550595,
+    "r_max": 27.0,
+    "circle": [
+      -2.25,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 95,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      6.248142857142856
+    ],
+    "gaps": [
+      4.129082606764346,
+      -0.010138217319783038
+    ],
+    "face_fraction": 0.6799048860232755
+  },
+  {
+    "c": 0,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.14929148198333,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      5.727272727272727,
+      9.481976484642047
+    ],
+    "valid": 216,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.389763446979861
+    ],
+    "gaps": [
+      6.267607930929735,
+      -0.0040386352791674796
+    ],
+    "face_fraction": 0.6289262006256148
+  },
+  {
+    "c": 0,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.4650081016254564,
+    "r_max": 20.12461179749811,
+    "circle": [
+      4.75,
+      12.545454545454545,
+      12.142635312856061
+    ],
+    "valid": 216,
+    "boundary_warning": null,
+    "span": [
+      7.385,
+      12.257
+    ],
+    "gaps": [
+      0.00033054101068508146,
+      -0.0014227275581362164
+    ],
+    "face_fraction": 0.9472495894909688
+  },
+  {
+    "c": 0,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.2566684185683847,
+    "r_max": 20.12461179749811,
+    "circle": [
+      11.795454545454547,
+      7.090909090909091,
+      6.821317656428031
+    ],
+    "valid": 133,
+    "boundary_warning": null,
+    "span": [
+      6.563292188565281,
+      11.447990855180336
+    ],
+    "gaps": [
+      0.004070414633750907,
+      -0.0024421476793055064
+    ],
+    "face_fraction": 1.0
+  },
+  {
+    "c": 0,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.5229589618059904,
+    "r_max": 20.12461179749811,
+    "circle": [
+      6.204545454545455,
+      7.090909090909091,
+      6.821317656428031
+    ],
+    "valid": 133,
+    "boundary_warning": null,
+    "span": [
+      6.558522076375151,
+      11.443220742990208
+    ],
+    "gaps": [
+      0.00047901017850282557,
+      -0.00047098280830937256
+    ],
+    "face_fraction": 1.0
+  },
+  {
+    "c": 0,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.2461779584517525,
+    "r_max": 27.0,
+    "circle": [
+      16.09090909090909,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 81,
+    "boundary_warning": null,
+    "span": [
+      8.135454545454543,
+      14.585064935064933
+    ],
+    "gaps": [
+      0.0033742167711459103,
+      -0.0009767944043890253
+    ],
+    "face_fraction": 0.8659538480125646
+  },
+  {
+    "c": 0,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.5898010753821161,
+    "r_max": 27.0,
+    "circle": [
+      4.909090909090908,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 81,
+    "boundary_warning": null,
+    "span": [
+      6.423603896103895,
+      12.873214285714285
+    ],
+    "gaps": [
+      0.002296420296488577,
+      -0.0038547531229085052
+    ],
+    "face_fraction": 0.8646097619910597
+  },
+  {
+    "c": 0,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.043026468860329,
+    "r_max": 27.0,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 126,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.2621071428571415
+    ],
+    "gaps": [
+      6.89401315121979,
+      -0.006988298329253517
+    ],
+    "face_fraction": 0.6199241205654985
+  },
+  {
+    "c": 0,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.5792037186717058,
+    "r_max": 27.0,
+    "circle": [
+      7.863636363636365,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 126,
+    "boundary_warning": null,
+    "span": [
+      9.435,
+      15.827000000000002
+    ],
+    "gaps": [
+      0.0008817369127438468,
+      -0.0032206691474172544
+    ],
+    "face_fraction": 0.8706195244055066
+  },
+  {
+    "c": 0,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.1703930513404948,
+    "r_max": 27.0,
+    "circle": [
+      13.704545454545453,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 85,
+    "boundary_warning": null,
+    "span": [
+      5.753327922077921,
+      11.29577922077922
+    ],
+    "gaps": [
+      0.00690262471465708,
+      -0.0004268270762075588
+    ],
+    "face_fraction": 0.9554940468344975
+  },
+  {
+    "c": 0,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.467886892904509,
+    "r_max": 27.0,
+    "circle": [
+      7.295454545454545,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 85,
+    "boundary_warning": null,
+    "span": [
+      9.714082792207792,
+      15.25653409090909
+    ],
+    "gaps": [
+      0.002551749258049796,
+      -0.0013149705087087682
+    ],
+    "face_fraction": 0.9537146874038928
+  },
+  {
+    "c": 0,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.319723401622495,
+    "r_max": 27.0,
+    "circle": [
+      15.613636363636363,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      7.660275974025973,
+      14.706131493506492
+    ],
+    "gaps": [
+      0.0051185403910629645,
+      -0.0031250719740842925
+    ],
+    "face_fraction": 0.8098564436540131
+  },
+  {
+    "c": 0,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.7028442753770674,
+    "r_max": 27.0,
+    "circle": [
+      8.386363636363637,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      9.304275974025973,
+      16.350131493506492
+    ],
+    "gaps": [
+      0.0013123063316555772,
+      -0.003558021563691227
+    ],
+    "face_fraction": 0.8083793387795674
+  },
+  {
+    "c": 1,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 0.9084047630331991,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      6.821317656428031
+    ],
+    "valid": 287,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      3.488863020318792
+    ],
+    "gaps": [
+      4.762567564563938,
+      -0.004492043587567274
+    ],
+    "face_fraction": 0.42674734194142944
+  },
+  {
+    "c": 1,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.083006955239701,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 286,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 1,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.3086540156913755,
+    "r_max": 20.12461179749811,
+    "circle": [
+      16.25,
+      11.181818181818182,
+      14.803294141070076
+    ],
+    "valid": 166,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      3.913428157650194,
+      14.0
+    ],
+    "gaps": [
+      0.00026667508605093815,
+      3.4494844747137936
+    ],
+    "face_fraction": 0.5948502716064745
+  },
+  {
+    "c": 1,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.083006955239701,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 166,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 1,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.3038712224275333,
+    "r_max": 27.0,
+    "circle": [
+      19.250000000000004,
+      5.727272727272727,
+      8.785714285714285
+    ],
+    "valid": 94,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      11.38908928571429,
+      17.000000000000004
+    ],
+    "gaps": [
+      0.0018108299207066914,
+      2.7654462431279807
+    ],
+    "face_fraction": 0.6435516261365763
+  },
+  {
+    "c": 1,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.1634876881184344,
+    "r_max": 27.0,
+    "circle": [
+      -2.25,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 95,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      6.248142857142856
+    ],
+    "gaps": [
+      4.129082606764346,
+      -0.010138217319783038
+    ],
+    "face_fraction": 0.6799048860232755
+  },
+  {
+    "c": 1,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.1794718237660786,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      5.727272727272727,
+      9.481976484642047
+    ],
+    "valid": 216,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.389763446979861
+    ],
+    "gaps": [
+      6.267607930929735,
+      -0.0040386352791674796
+    ],
+    "face_fraction": 0.6289262006256148
+  },
+  {
+    "c": 1,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.8244414087518863,
+    "r_max": 20.12461179749811,
+    "circle": [
+      6.5,
+      7.090909090909091,
+      6.821317656428031
+    ],
+    "valid": 216,
+    "boundary_warning": null,
+    "span": [
+      6.540766969306163,
+      11.935900620159515
+    ],
+    "gaps": [
+      0.00067022908770209,
+      -0.0021143263945146984
+    ],
+    "face_fraction": 1.0
+  },
+  {
+    "c": 1,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.51881792885222,
+    "r_max": 20.12461179749811,
+    "circle": [
+      11.795454545454547,
+      9.818181818181817,
+      9.481976484642047
+    ],
+    "valid": 133,
+    "boundary_warning": null,
+    "span": [
+      5.207641358592594,
+      11.309698392936532
+    ],
+    "gaps": [
+      0.0015392516503291986,
+      -0.003505207325005699
+    ],
+    "face_fraction": 0.8701489289680825
+  },
+  {
+    "c": 1,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.852148131169921,
+    "r_max": 20.12461179749811,
+    "circle": [
+      6.204545454545455,
+      7.090909090909091,
+      6.821317656428031
+    ],
+    "valid": 133,
+    "boundary_warning": null,
+    "span": [
+      6.558522076375151,
+      11.443220742990208
+    ],
+    "gaps": [
+      0.00047901017850282557,
+      -0.00047098280830937256
+    ],
+    "face_fraction": 1.0
+  },
+  {
+    "c": 1,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.4713120325885107,
+    "r_max": 27.0,
+    "circle": [
+      23.25,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 81,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      7.8231964285714275,
+      21.000000000000004
+    ],
+    "gaps": [
+      0.001912957969857132,
+      4.312740840761611
+    ],
+    "face_fraction": 0.45534563579667175
+  },
+  {
+    "c": 1,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.8040113120191563,
+    "r_max": 27.0,
+    "circle": [
+      -2.25,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 81,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      13.185535714285717
+    ],
+    "gaps": [
+      4.312740840761611,
+      -0.009069643883421463
+    ],
+    "face_fraction": 0.455044082395482
+  },
+  {
+    "c": 1,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.0692052659000322,
+    "r_max": 27.0,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 126,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.2621071428571415
+    ],
+    "gaps": [
+      6.89401315121979,
+      -0.006988298329253517
+    ],
+    "face_fraction": 0.6199241205654985
+  },
+  {
+    "c": 1,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.8420527709266392,
+    "r_max": 27.0,
+    "circle": [
+      7.863636363636365,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 126,
+    "boundary_warning": null,
+    "span": [
+      9.435,
+      15.827000000000002
+    ],
+    "gaps": [
+      0.0008817369127438468,
+      -0.0032206691474172544
+    ],
+    "face_fraction": 0.8706195244055066
+  },
+  {
+    "c": 1,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.558947310909461,
+    "r_max": 27.0,
+    "circle": [
+      13.704545454545453,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 85,
+    "boundary_warning": null,
+    "span": [
+      5.753327922077921,
+      11.29577922077922
+    ],
+    "gaps": [
+      0.00690262471465708,
+      -0.0004268270762075588
+    ],
+    "face_fraction": 0.9554940468344975
+  },
+  {
+    "c": 1,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.8596758836227776,
+    "r_max": 27.0,
+    "circle": [
+      7.295454545454545,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 85,
+    "boundary_warning": null,
+    "span": [
+      9.714082792207792,
+      15.25653409090909
+    ],
+    "gaps": [
+      0.002551749258049796,
+      -0.0013149705087087682
+    ],
+    "face_fraction": 0.9537146874038928
+  },
+  {
+    "c": 1,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.5317079186703815,
+    "r_max": 27.0,
+    "circle": [
+      15.613636363636363,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      7.660275974025973,
+      14.706131493506492
+    ],
+    "gaps": [
+      0.0051185403910629645,
+      -0.0031250719740842925
+    ],
+    "face_fraction": 0.8098564436540131
+  },
+  {
+    "c": 1,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.9176844455287287,
+    "r_max": 27.0,
+    "circle": [
+      8.386363636363637,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      9.304275974025973,
+      16.350131493506492
+    ],
+    "gaps": [
+      0.0013123063316555772,
+      -0.003558021563691227
+    ],
+    "face_fraction": 0.8083793387795674
+  },
+  {
+    "c": 5,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.0533960554253572,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      6.821317656428031
+    ],
+    "valid": 287,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      3.488863020318792
+    ],
+    "gaps": [
+      4.762567564563938,
+      -0.004492043587567274
+    ],
+    "face_fraction": 0.42674734194142944
+  },
+  {
+    "c": 5,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.3031009865579168,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 286,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 5,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.523823853153725,
+    "r_max": 20.12461179749811,
+    "circle": [
+      16.25,
+      11.181818181818182,
+      14.803294141070076
+    ],
+    "valid": 166,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      3.913428157650194,
+      14.0
+    ],
+    "gaps": [
+      0.00026667508605093815,
+      3.4494844747137936
+    ],
+    "face_fraction": 0.5948502716064745
+  },
+  {
+    "c": 5,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.3031009865579168,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 166,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 5,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.5385926680334983,
+    "r_max": 27.0,
+    "circle": [
+      19.250000000000004,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 94,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      3.8249999999999997,
+      17.0
+    ],
+    "gaps": [
+      0.004179350053961528,
+      4.312740840761611
+    ],
+    "face_fraction": 0.45540796963946867
+  },
+  {
+    "c": 5,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.3391065629996468,
+    "r_max": 27.0,
+    "circle": [
+      -2.25,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 95,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      6.248142857142856
+    ],
+    "gaps": [
+      4.129082606764346,
+      -0.010138217319783038
+    ],
+    "face_fraction": 0.6799048860232755
+  },
+  {
+    "c": 5,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.3010067576543158,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      5.727272727272727,
+      9.481976484642047
+    ],
+    "valid": 216,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.389763446979861
+    ],
+    "gaps": [
+      6.267607930929735,
+      -0.0040386352791674796
+    ],
+    "face_fraction": 0.6289262006256148
+  },
+  {
+    "c": 5,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 2.3289027268911684,
+    "r_max": 20.12461179749811,
+    "circle": [
+      17.0,
+      5.727272727272727,
+      9.481976484642047
+    ],
+    "valid": 216,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      8.613477541262458,
+      14.0
+    ],
+    "gaps": [
+      0.0037308528376511774,
+      6.267607930929735
+    ],
+    "face_fraction": 0.6287029311915749
+  },
+  {
+    "c": 5,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.9085617225467484,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -0.8863636363636362,
+      16.636363636363633,
+      20.12461179749811
+    ],
+    "valid": 133,
+    "boundary_warning": "Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+    "span": [
+      0.0,
+      11.088000000000001
+    ],
+    "gaps": [
+      6.468719290700665,
+      -0.005858527887138365
+    ],
+    "face_fraction": 0.45887445887445893
+  },
+  {
+    "c": 5,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 2.334004959414072,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      16.636363636363633,
+      20.12461179749811
+    ],
+    "valid": 133,
+    "boundary_warning": "Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+    "span": [
+      0.0,
+      12.556914787742421
+    ],
+    "gaps": [
+      3.362073802596445,
+      -0.007156965814724359
+    ],
+    "face_fraction": 0.4778243781551317
+  },
+  {
+    "c": 5,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.714410482712536,
+    "r_max": 27.0,
+    "circle": [
+      23.25,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 81,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      7.8231964285714275,
+      21.000000000000004
+    ],
+    "gaps": [
+      0.001912957969857132,
+      4.312740840761611
+    ],
+    "face_fraction": 0.45534563579667175
+  },
+  {
+    "c": 5,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 2.030758252724987,
+    "r_max": 27.0,
+    "circle": [
+      -2.25,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 81,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      13.185535714285717
+    ],
+    "gaps": [
+      4.312740840761611,
+      -0.009069643883421463
+    ],
+    "face_fraction": 0.455044082395482
+  },
+  {
+    "c": 5,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.174754184483659,
+    "r_max": 27.0,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 126,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.2621071428571415
+    ],
+    "gaps": [
+      6.89401315121979,
+      -0.006988298329253517
+    ],
+    "face_fraction": 0.6199241205654985
+  },
+  {
+    "c": 5,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 2.334615905701138,
+    "r_max": 27.0,
+    "circle": [
+      20.000000000000004,
+      5.727272727272727,
+      8.785714285714285
+    ],
+    "valid": 126,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      12.23546428571429,
+      16.999999999999996
+    ],
+    "gaps": [
+      0.001512887844991262,
+      5.530376787583425
+    ],
+    "face_fraction": 0.5802319218631706
+  },
+  {
+    "c": 5,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.8084725888058353,
+    "r_max": 27.0,
+    "circle": [
+      -0.6136363636363638,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 85,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      11.90925487012987
+    ],
+    "gaps": [
+      7.432005956568501,
+      -0.0013816232320369437
+    ],
+    "face_fraction": 0.49619014242034015
+  },
+  {
+    "c": 5,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 2.7441342135480187,
+    "r_max": 27.0,
+    "circle": [
+      9.681818181818182,
+      8.454545454545453,
+      8.785714285714285
+    ],
+    "valid": 85,
+    "boundary_warning": null,
+    "span": [
+      7.30088961038961,
+      16.569818181818178
+    ],
+    "gaps": [
+      0.002401668853105221,
+      -0.0007182194559405275
+    ],
+    "face_fraction": 0.6473240087851119
+  },
+  {
+    "c": 5,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 3.3815972243273102,
+    "r_max": 27.0,
+    "circle": [
+      15.613636363636363,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      7.660275974025973,
+      14.706131493506492
+    ],
+    "gaps": [
+      0.0051185403910629645,
+      -0.0031250719740842925
+    ],
+    "face_fraction": 0.8098564436540131
+  },
+  {
+    "c": 5,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 2.775172905130207,
+    "r_max": 27.0,
+    "circle": [
+      8.386363636363637,
+      12.545454545454545,
+      12.428571428571429
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      9.304275974025973,
+      16.350131493506492
+    ],
+    "gaps": [
+      0.0013123063316555772,
+      -0.003558021563691227
+    ],
+    "face_fraction": 0.8083793387795674
+  },
+  {
+    "c": 10,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.237929038846073,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      6.821317656428031
+    ],
+    "valid": 287,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      3.488863020318792
+    ],
+    "gaps": [
+      4.762567564563938,
+      -0.004492043587567274
+    ],
+    "face_fraction": 0.42674734194142944
+  },
+  {
+    "c": 10,
+    "toe": 2,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 1.584882282260734,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 287,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 10,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 2.790733379006144,
+    "r_max": 20.12461179749811,
+    "circle": [
+      16.25,
+      11.181818181818182,
+      14.803294141070076
+    ],
+    "valid": 166,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      3.913428157650194,
+      14.0
+    ],
+    "gaps": [
+      0.00026667508605093815,
+      3.4494844747137936
+    ],
+    "face_fraction": 0.5948502716064745
+  },
+  {
+    "c": 10,
+    "toe": 2,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 1.584882282260734,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -2.25,
+      3.0,
+      6.821317656428031
+    ],
+    "valid": 166,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      4.319895185324489
+    ],
+    "gaps": [
+      3.4395554636866663,
+      -0.005154093057942788
+    ],
+    "face_fraction": 0.5370258040532134
+  },
+  {
+    "c": 10,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 2.7528709804013953,
+    "r_max": 27.0,
+    "circle": [
+      19.250000000000004,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 95,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      3.8249999999999997,
+      17.0
+    ],
+    "gaps": [
+      0.004179350053961528,
+      4.312740840761611
+    ],
+    "face_fraction": 0.45540796963946867
+  },
+  {
+    "c": 10,
+    "toe": 2,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 1.5627530360449198,
+    "r_max": 27.0,
+    "circle": [
+      -2.25,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 95,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      6.248142857142856
+    ],
+    "gaps": [
+      4.129082606764346,
+      -0.010138217319783038
+    ],
+    "face_fraction": 0.6799048860232755
+  },
+  {
+    "c": 10,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.4545277517470048,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -3.0,
+      5.727272727272727,
+      9.481976484642047
+    ],
+    "valid": 216,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.389763446979861
+    ],
+    "gaps": [
+      6.267607930929735,
+      -0.0040386352791674796
+    ],
+    "face_fraction": 0.6289262006256148
+  },
+  {
+    "c": 10,
+    "toe": 6,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 2.5054101166912286,
+    "r_max": 20.12461179749811,
+    "circle": [
+      17.0,
+      5.727272727272727,
+      9.481976484642047
+    ],
+    "valid": 216,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      8.613477541262458,
+      14.0
+    ],
+    "gaps": [
+      0.0037308528376511774,
+      6.267607930929735
+    ],
+    "face_fraction": 0.6287029311915749
+  },
+  {
+    "c": 10,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 3.147729588850965,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -0.8863636363636362,
+      16.636363636363633,
+      20.12461179749811
+    ],
+    "valid": 133,
+    "boundary_warning": "Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+    "span": [
+      0.0,
+      11.088000000000001
+    ],
+    "gaps": [
+      6.468719290700665,
+      -0.005858527887138365
+    ],
+    "face_fraction": 0.45887445887445893
+  },
+  {
+    "c": 10,
+    "toe": 6,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 2.7531703464789192,
+    "r_max": 20.12461179749811,
+    "circle": [
+      -0.13636363636363624,
+      13.909090909090908,
+      17.463952969284094
+    ],
+    "valid": 133,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      13.506855885011495
+    ],
+    "gaps": [
+      3.5543296685635273,
+      -0.0071546404762710125
+    ],
+    "face_fraction": 0.4442188508621149
+  },
+  {
+    "c": 10,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 3.016196181315829,
+    "r_max": 27.0,
+    "circle": [
+      23.25,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 81,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      7.8231964285714275,
+      21.000000000000004
+    ],
+    "gaps": [
+      0.001912957969857132,
+      4.312740840761611
+    ],
+    "face_fraction": 0.45534563579667175
+  },
+  {
+    "c": 10,
+    "toe": 6,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 2.316268091707794,
+    "r_max": 27.0,
+    "circle": [
+      -2.25,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 81,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      13.185535714285717
+    ],
+    "gaps": [
+      4.312740840761611,
+      -0.009069643883421463
+    ],
+    "face_fraction": 0.455044082395482
+  },
+  {
+    "c": 10,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "high-left",
+    "fos": 1.308375002457941,
+    "r_max": 27.0,
+    "circle": [
+      -3.0,
+      4.363636363636363,
+      8.785714285714285
+    ],
+    "valid": 126,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      5.2621071428571415
+    ],
+    "gaps": [
+      6.89401315121979,
+      -0.006988298329253517
+    ],
+    "face_fraction": 0.6199241205654985
+  },
+  {
+    "c": 10,
+    "toe": 9,
+    "crest": 2,
+    "orientation": "low-left",
+    "fos": 2.529569001057211,
+    "r_max": 27.0,
+    "circle": [
+      20.000000000000004,
+      5.727272727272727,
+      8.785714285714285
+    ],
+    "valid": 126,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      12.23546428571429,
+      16.999999999999996
+    ],
+    "gaps": [
+      0.001512887844991262,
+      5.530376787583425
+    ],
+    "face_fraction": 0.5802319218631706
+  },
+  {
+    "c": 10,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "high-left",
+    "fos": 3.0130035877578196,
+    "r_max": 27.0,
+    "circle": [
+      -0.6136363636363638,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 85,
+    "boundary_warning": "Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+    "span": [
+      0.0,
+      11.90925487012987
+    ],
+    "gaps": [
+      7.432005956568501,
+      -0.0013816232320369437
+    ],
+    "face_fraction": 0.49619014242034015
+  },
+  {
+    "c": 10,
+    "toe": 9,
+    "crest": 6,
+    "orientation": "low-left",
+    "fos": 3.2997454796809396,
+    "r_max": 27.0,
+    "circle": [
+      2.5227272727272725,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 85,
+    "boundary_warning": null,
+    "span": [
+      0.0,
+      17.955000000000002
+    ],
+    "gaps": [
+      4.2794825341443765,
+      -0.00496383779080567
+    ],
+    "face_fraction": 0.3341687552213868
+  },
+  {
+    "c": 10,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "high-left",
+    "fos": 3.897710201721672,
+    "r_max": 27.0,
+    "circle": [
+      20.931818181818183,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      5.512027597402598,
+      23.999999999999996
+    ],
+    "gaps": [
+      0.010721736295327133,
+      4.201340652466692
+    ],
+    "face_fraction": 0.3245353178457283
+  },
+  {
+    "c": 10,
+    "toe": 9,
+    "crest": 9,
+    "orientation": "low-left",
+    "fos": 3.408662416118424,
+    "r_max": 27.0,
+    "circle": [
+      3.0681818181818183,
+      15.272727272727272,
+      19.714285714285715
+    ],
+    "valid": 62,
+    "boundary_warning": null,
+    "span": [
+      0.0,
+      18.49936363636364
+    ],
+    "gaps": [
+      4.201340652466692,
+      -0.003591650414485059
+    ],
+    "face_fraction": 0.32433548082735025
+  }
+]

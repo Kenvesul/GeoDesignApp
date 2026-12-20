@@ -1,0 +1,2660 @@
+[
+  {
+    "case": "original",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          12,
+          3
+        ],
+        [
+          18,
+          3
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0
+    },
+    "error": "ValueError: Slope points must be entered from high side to low side, left to right. Reverse the point order and run again."
+  },
+  {
+    "case": "bench_c0",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4004,
+    "fos_char_circular": 2.2567,
+    "fos_char_infinite_slope": 1.4004,
+    "fos_ordinary": 1.4618,
+    "fos_spencer": 2.2567,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.2567
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 7.091,
+        "r": 6.821
+      },
+      "fos": 2.2567,
+      "passes": true,
+      "span": [
+        6.5632925,
+        11.4479905
+      ],
+      "gaps": [
+        0.004028016431504078,
+        -0.002827797058921
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "bench_c1",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 1
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 2.5188,
+    "fos_char_circular": 2.5188,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.8004,
+    "fos_spencer": 2.5188,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.5188
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 9.818,
+        "r": 9.482
+      },
+      "fos": 2.5188,
+      "passes": true,
+      "span": [
+        5.207641499999999,
+        11.3096985
+      ],
+      "gaps": [
+        0.0021929585956543818,
+        -0.0032765851910045996
+      ],
+      "face_fraction": 0.8701489514109749
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 1.7913529353607514,
+        "circle": [
+          12.509836624753452,
+          8.519673249506905,
+          8.534914508201213
+        ],
+        "span": [
+          6.0,
+          12.0
+        ],
+        "min_y": -1.7763568394002505e-15,
+        "trials": 4929,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.7915020758243603,
+        "face_fraction": 1.0
+      },
+      {
+        "fos": 1.7833810524097342,
+        "circle": [
+          12.799604648253947,
+          10.27414340455022,
+          10.30521180232469
+        ],
+        "span": [
+          5.5,
+          12.0
+        ],
+        "min_y": 0.0,
+        "trials": 19116,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.7834021465647076,
+        "face_fraction": 0.9230769230769231
+      }
+    ]
+  },
+  {
+    "case": "bench_c5",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 5
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 2.9086,
+    "fos_char_circular": 2.9086,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 2.8567,
+    "fos_spencer": 2.9086,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.9086
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "[C2] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -0.886,
+        "cy": 16.636,
+        "r": 20.125
+      },
+      "fos": 2.9086,
+      "passes": true,
+      "span": [
+        0.0,
+        11.088000000000001
+      ],
+      "gaps": [
+        6.469487534501621,
+        -0.004742691381999009
+      ],
+      "face_fraction": 0.45887445887445893
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 2.5622799412877724,
+        "circle": [
+          11.007821807821003,
+          7.351584218249008,
+          7.418234836067368
+        ],
+        "span": [
+          5.0,
+          12.0
+        ],
+        "min_y": -0.06665061781836012,
+        "trials": 4922,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 2.562849181695651,
+        "face_fraction": 0.8571428571428571
+      },
+      {
+        "fos": 2.5610838282181967,
+        "circle": [
+          10.97538559806823,
+          6.3216687958145,
+          6.404165131898204
+        ],
+        "span": [
+          5.5,
+          12.0
+        ],
+        "min_y": -0.08249633608370388,
+        "trials": 19018,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 2.5611515731493832,
+        "face_fraction": 0.9230769230769231
+      }
+    ]
+  },
+  {
+    "case": "bench_c10",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 3.1477,
+    "fos_char_circular": 3.1477,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 3.1,
+    "fos_spencer": 3.1477,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 3.1477
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "[C2] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -0.886,
+        "cy": 16.636,
+        "r": 20.125
+      },
+      "fos": 3.1477,
+      "passes": true,
+      "span": [
+        0.0,
+        11.088000000000001
+      ],
+      "gaps": [
+        6.469487534501621,
+        -0.004742691381999009
+      ],
+      "face_fraction": 0.45887445887445893
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 3.317502861863516,
+        "circle": [
+          10.532845086362796,
+          6.24330520151319,
+          6.413376909230538
+        ],
+        "span": [
+          5.0,
+          12.0
+        ],
+        "min_y": -0.1700717077173488,
+        "trials": 4914,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 3.318600610844764,
+        "face_fraction": 0.8571428571428571
+      },
+      {
+        "fos": 3.3185186012115557,
+        "circle": [
+          10.532845086362796,
+          6.24330520151319,
+          6.413376909230538
+        ],
+        "span": [
+          5.0,
+          12.0
+        ],
+        "min_y": -0.1700717077173488,
+        "trials": 18849,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 3.318600610844764,
+        "face_fraction": 0.8571428571428571
+      }
+    ]
+  },
+  {
+    "case": "stepped_39",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          7
+        ],
+        [
+          13,
+          7
+        ],
+        [
+          15,
+          5
+        ],
+        [
+          29,
+          0
+        ],
+        [
+          39,
+          0
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 25,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4612,
+    "fos_char_circular": 1.4612,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.4153,
+    "fos_spencer": 1.4612,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.4612
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -7.0,
+      "xc_max": 44.25,
+      "yc_min": 7.0,
+      "yc_max": 42.0,
+      "r_min": 3.5,
+      "r_max": 44.598206241955516,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -2.341,
+        "cy": 22.909,
+        "r": 32.856
+      },
+      "fos": 1.4612,
+      "passes": true,
+      "span": [
+        -5.00000000069889e-07,
+        23.099819500000002
+      ],
+      "gaps": [
+        16.863495403920645,
+        -0.010413715923959899
+      ],
+      "face_fraction": 0.4372250303249117
+    }
+  },
+  {
+    "case": "stepped_40",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          7
+        ],
+        [
+          14,
+          7
+        ],
+        [
+          16,
+          5
+        ],
+        [
+          30,
+          0
+        ],
+        [
+          40,
+          0
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 25,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.6469,
+    "fos_char_circular": 1.6469,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.6059,
+    "fos_spencer": 1.6469,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.6469
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -7.0,
+      "xc_max": 45.25,
+      "yc_min": 7.0,
+      "yc_max": 42.0,
+      "r_min": 3.5,
+      "r_max": 44.598206241955516,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -2.25,
+        "cy": 29.273,
+        "r": 38.727
+      },
+      "fos": 1.6469,
+      "passes": true,
+      "span": [
+        0.0,
+        25.023245
+      ],
+      "gaps": [
+        16.38858337419718,
+        -0.0010310174892360635
+      ],
+      "face_fraction": 0.4405202043140288
+    }
+  },
+  {
+    "case": "stepped_45",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          7
+        ],
+        [
+          19,
+          7
+        ],
+        [
+          21,
+          5
+        ],
+        [
+          35,
+          0
+        ],
+        [
+          45,
+          0
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 25,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.7698,
+    "fos_char_circular": 1.7698,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.1857,
+    "fos_spencer": 1.7698,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.7698
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -7.0,
+      "xc_max": 50.25,
+      "yc_min": 7.0,
+      "yc_max": 42.0,
+      "r_min": 3.5,
+      "r_max": 57.0,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 50.25,
+        "cy": 16.545,
+        "r": 26.429
+      },
+      "fos": 1.7698,
+      "passes": true,
+      "span": [
+        27.824178500000002,
+        44.9999995
+      ],
+      "gaps": [
+        0.002591248033231963,
+        9.357307537167411
+      ],
+      "face_fraction": 0.4177862298401921
+    }
+  },
+  {
+    "case": "planar_26.4",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 26.4,
+      "c_k": 0
+    },
+    "passes": false,
+    "static_bishop_passes": true,
+    "fos_char": 0.9928,
+    "fos_char_circular": 1.5998,
+    "fos_char_infinite_slope": 0.9928,
+    "fos_ordinary": 1.0363,
+    "fos_spencer": 1.5998,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.5998
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 7.091,
+        "r": 6.821
+      },
+      "fos": 1.5998,
+      "passes": true,
+      "span": [
+        6.5632925,
+        11.4479905
+      ],
+      "gaps": [
+        0.004028016431504078,
+        -0.002827797058921
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "planar_30",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 30,
+      "c_k": 0
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.1547,
+    "fos_char_circular": 1.8607,
+    "fos_char_infinite_slope": 1.1547,
+    "fos_ordinary": 1.2053,
+    "fos_spencer": 1.8607,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.8607
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 7.091,
+        "r": 6.821
+      },
+      "fos": 1.8607,
+      "passes": true,
+      "span": [
+        6.5632925,
+        11.4479905
+      ],
+      "gaps": [
+        0.004028016431504078,
+        -0.002827797058921
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "earthquake_0",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0,
+      "tbdy2018_enabled": true,
+      "ground_class": "ZD",
+      "SDS": 0.85,
+      "FS": 1.2,
+      "kh": 0
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4004,
+    "fos_char_circular": 2.2567,
+    "fos_char_infinite_slope": 1.4004,
+    "fos_ordinary": 1.4618,
+    "fos_spencer": 2.2567,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.2567
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": true,
+        "SDS": 0.85,
+        "FS": 1.2,
+        "ground_class": "ZD",
+        "kh": 0.0,
+        "kv": 0.0,
+        "method": "Bishop Simplified pseudo-static",
+        "fos": 2.2567,
+        "min_fos_required": 1.1,
+        "passes": true,
+        "critical_circle": {
+          "cx": 11.795,
+          "cy": 7.091,
+          "r": 6.821
+        },
+        "note": "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 7.091,
+        "r": 6.821
+      },
+      "fos": 2.2567,
+      "passes": true,
+      "span": [
+        6.5632925,
+        11.4479905
+      ],
+      "gaps": [
+        0.004028016431504078,
+        -0.002827797058921
+      ],
+      "face_fraction": 1.0
+    },
+    "seismic_bishop_tbdy2018": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 7.091,
+        "r": 6.821
+      },
+      "fos": 2.2567,
+      "passes": true,
+      "span": [
+        6.5632925,
+        11.4479905
+      ],
+      "gaps": [
+        0.004028016431504078,
+        -0.002827797058921
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "earthquake_0.1",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0,
+      "tbdy2018_enabled": true,
+      "ground_class": "ZD",
+      "SDS": 0.85,
+      "FS": 1.2,
+      "kh": 0.1
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4004,
+    "fos_char_circular": 2.2567,
+    "fos_char_infinite_slope": 1.4004,
+    "fos_ordinary": 1.4618,
+    "fos_spencer": 2.2567,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "seismic_bishop_tbdy2018",
+      "fos": 1.8935
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": true,
+        "SDS": 0.85,
+        "FS": 1.2,
+        "ground_class": "ZD",
+        "kh": 0.1,
+        "kv": 0.0,
+        "method": "Bishop Simplified pseudo-static",
+        "fos": 1.8935,
+        "min_fos_required": 1.1,
+        "passes": true,
+        "critical_circle": {
+          "cx": -0.886,
+          "cy": 16.636,
+          "r": 20.125
+        },
+        "note": "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 7.091,
+        "r": 6.821
+      },
+      "fos": 2.2567,
+      "passes": true,
+      "span": [
+        6.5632925,
+        11.4479905
+      ],
+      "gaps": [
+        0.004028016431504078,
+        -0.002827797058921
+      ],
+      "face_fraction": 1.0
+    },
+    "seismic_bishop_tbdy2018": {
+      "circle": {
+        "cx": -0.886,
+        "cy": 16.636,
+        "r": 20.125
+      },
+      "fos": 1.8935,
+      "passes": true,
+      "span": [
+        0.0,
+        11.088000000000001
+      ],
+      "gaps": [
+        6.469487534501621,
+        -0.004742691381999009
+      ],
+      "face_fraction": 0.45887445887445893
+    }
+  },
+  {
+    "case": "earthquake_limit",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 26.5,
+      "c_k": 1,
+      "tbdy2018_enabled": true,
+      "ground_class": "ZD",
+      "SDS": 0.85,
+      "FS": 1.2,
+      "kh": 0.1
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.8612,
+    "fos_char_circular": 1.8612,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.3502,
+    "fos_spencer": 1.8612,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "seismic_bishop_tbdy2018",
+      "fos": 1.3827
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": true,
+        "SDS": 0.85,
+        "FS": 1.2,
+        "ground_class": "ZD",
+        "kh": 0.1,
+        "kv": 0.0,
+        "method": "Bishop Simplified pseudo-static",
+        "fos": 1.3827,
+        "min_fos_required": 1.1,
+        "passes": true,
+        "critical_circle": {
+          "cx": -0.886,
+          "cy": 16.636,
+          "r": 20.125
+        },
+        "note": "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.795,
+        "cy": 9.818,
+        "r": 9.482
+      },
+      "fos": 1.8612,
+      "passes": true,
+      "span": [
+        5.207641499999999,
+        11.3096985
+      ],
+      "gaps": [
+        0.0021929585956543818,
+        -0.0032765851910045996
+      ],
+      "face_fraction": 0.8701489514109749
+    },
+    "seismic_bishop_tbdy2018": {
+      "circle": {
+        "cx": -0.886,
+        "cy": 16.636,
+        "r": 20.125
+      },
+      "fos": 1.3827,
+      "passes": true,
+      "span": [
+        0.0,
+        11.088000000000001
+      ],
+      "gaps": [
+        6.469487534501621,
+        -0.004742691381999009
+      ],
+      "face_fraction": 0.45887445887445893
+    },
+    "fixed_seismic": {
+      "circle": [
+        11.9,
+        8.325,
+        8.325600578937234
+      ],
+      "slices": 480,
+      "static": 1.3419397412376186,
+      "signed": 1.0615761300240192,
+      "centroid": 1.0747442415293615
+    }
+  },
+  {
+    "case": "grid_8_20",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 8,
+      "n_cy": 8,
+      "n_r": 5,
+      "num_slices": 20
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.606,
+    "fos_char_circular": 1.606,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.1439,
+    "fos_spencer": 1.606,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.606
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 8,
+      "n_cy": 8,
+      "n_r": 5
+    },
+    "warnings": [
+      "[C1] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "[C2] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 20.25,
+        "cy": 15.857,
+        "r": 20.125
+      },
+      "fos": 1.606,
+      "passes": true,
+      "span": [
+        4.772787500000001,
+        18.0000005
+      ],
+      "gaps": [
+        0.00657330720526339,
+        4.141828090665715
+      ],
+      "face_fraction": 0.4536102956836032
+    }
+  },
+  {
+    "case": "grid_12_20",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "num_slices": 20
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.6766,
+    "fos_char_circular": 1.6766,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.2594,
+    "fos_spencer": 1.6766,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.6766
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 20.25,
+        "cy": 13.909,
+        "r": 17.464
+      },
+      "fos": 1.6766,
+      "passes": true,
+      "span": [
+        7.053561,
+        18.0
+      ],
+      "gaps": [
+        0.0029822704782382914,
+        3.409452471280451
+      ],
+      "face_fraction": 0.45187654176851483
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 1.231829118374633,
+        "circle": [
+          12.018699580428912,
+          7.537399160857823,
+          7.53742235677479
+        ],
+        "span": [
+          6.0,
+          12.0
+        ],
+        "min_y": -8.881784197001252e-16,
+        "trials": 4931,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.23196895026542,
+        "face_fraction": 1.0
+      },
+      {
+        "fos": 1.2178205374640325,
+        "circle": [
+          12.202144317061144,
+          8.979646020299148,
+          8.981921006933563
+        ],
+        "span": [
+          5.5,
+          12.0
+        ],
+        "min_y": 0.0,
+        "trials": 19240,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.217837969494218,
+        "face_fraction": 0.9230769230769231
+      }
+    ]
+  },
+  {
+    "case": "grid_16_20",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 16,
+      "n_cy": 16,
+      "n_r": 12,
+      "num_slices": 20
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4237,
+    "fos_char_circular": 1.4237,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.3869,
+    "fos_spencer": 1.4237,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.4237
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 16,
+      "n_cy": 16,
+      "n_r": 12
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -1.45,
+        "cy": 14.0,
+        "r": 18.431
+      },
+      "fos": 1.4237,
+      "passes": true,
+      "span": [
+        0.0,
+        11.071914999999999
+      ],
+      "gaps": [
+        7.373874414504961,
+        -0.011778939629868646
+      ],
+      "face_fraction": 0.45808832528067633
+    }
+  },
+  {
+    "case": "grid_12_80",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "num_slices": 80
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.6775,
+    "fos_char_circular": 1.6775,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.2608,
+    "fos_spencer": 1.6775,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.6775
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 20.25,
+        "cy": 13.909,
+        "r": 17.464
+      },
+      "fos": 1.6775,
+      "passes": true,
+      "span": [
+        7.053561,
+        18.0
+      ],
+      "gaps": [
+        0.0029822704782382914,
+        3.409452471280451
+      ],
+      "face_fraction": 0.45187654176851483
+    }
+  },
+  {
+    "case": "layered",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "Upper",
+          "gamma": 17,
+          "phi_k": 32,
+          "c_k": 8,
+          "depth_bottom": 1
+        },
+        {
+          "soil_name": "Middle",
+          "gamma": 20,
+          "phi_k": 25,
+          "c_k": 5,
+          "depth_bottom": 2
+        },
+        {
+          "soil_name": "Base",
+          "gamma": 21,
+          "phi_k": 20,
+          "c_k": 3,
+          "depth_bottom": null
+        }
+      ],
+      "phreatic_surface_points": [
+        [
+          0,
+          1.5
+        ],
+        [
+          6,
+          1.5
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "surcharge_kpa": 20,
+      "surcharge_x_start": 4,
+      "surcharge_x_end": 6
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.9986,
+    "fos_char_circular": 0.9986,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.9745,
+    "fos_spencer": 0.9986,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.9986
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -3.0,
+      "xc_max": 20.25,
+      "yc_min": 3.0,
+      "yc_max": 18.0,
+      "r_min": 1.5,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "[C2] Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "Critical circle center and radius are near the search boundary - expand the zone and radius limits to confirm the global minimum.",
+      "Surcharge is included as characteristic vertical load. Permanent/variable action factoring should be reviewed by the engineer."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -0.886,
+        "cy": 16.636,
+        "r": 20.125
+      },
+      "fos": 0.9986,
+      "passes": false,
+      "span": [
+        0.0,
+        11.088000000000001
+      ],
+      "gaps": [
+        6.469487534501621,
+        -0.004742691381999009
+      ],
+      "face_fraction": 0.45887445887445893
+    }
+  },
+  {
+    "case": "acads",
+    "inputs": {
+      "slope_points": [
+        [
+          20,
+          35
+        ],
+        [
+          40,
+          35
+        ],
+        [
+          60,
+          25
+        ],
+        [
+          70,
+          25
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 19.6,
+      "c_k": 3
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.2046,
+    "fos_char_circular": 1.2046,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.6716,
+    "fos_spencer": 1.2046,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.2046
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 10.0,
+      "xc_max": 77.5,
+      "yc_min": 35.0,
+      "yc_max": 85.0,
+      "r_min": 5.0,
+      "r_max": 67.0820393249937,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 77.5,
+        "cy": 44.091,
+        "r": 31.607
+      },
+      "fos": 1.2046,
+      "passes": false,
+      "span": [
+        48.9549485,
+        70.0000005
+      ],
+      "gaps": [
+        0.0029104937300097333,
+        11.613274116155228
+      ],
+      "face_fraction": 0.5248289003990106
+    },
+    "reference": 0.987,
+    "bottom": 20,
+    "independent": [
+      {
+        "fos": 0.9986053925681806,
+        "circle": [
+          60.06233193476304,
+          50.124663869526074,
+          25.1247411892493
+        ],
+        "span": [
+          40.0,
+          60.0
+        ],
+        "min_y": 25.0,
+        "trials": 4123,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 0.9987229413210055,
+        "face_fraction": 1.0
+      },
+      {
+        "fos": 0.9859290325845642,
+        "circle": [
+          60.67381439020382,
+          54.93215340099715,
+          29.93973668977854
+        ],
+        "span": [
+          38.333333333333336,
+          60.0
+        ],
+        "min_y": 24.999999999999996,
+        "trials": 16402,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 0.9859435380074442,
+        "face_fraction": 0.9230769230769231
+      }
+    ]
+  },
+  {
+    "case": "li_lumb",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          15
+        ],
+        [
+          5,
+          15
+        ],
+        [
+          15,
+          5
+        ],
+        [
+          20,
+          5
+        ]
+      ],
+      "gamma": 18,
+      "phi_k": 30,
+      "c_k": 18,
+      "ru": 0.2
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.5981,
+    "fos_char_circular": 0.5981,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.5844,
+    "fos_spencer": 0.5981,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.5981
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -10.0,
+      "xc_max": 27.5,
+      "yc_min": 15.0,
+      "yc_max": 65.0,
+      "r_min": 5.0,
+      "r_max": 42.42640687119285,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -10.0,
+        "cy": 15.0,
+        "r": 21.04
+      },
+      "fos": 0.5981,
+      "passes": false,
+      "span": [
+        -5.000000000143778e-07,
+        10.3498955
+      ],
+      "gaps": [
+        18.511661189639355,
+        -0.00542610266226351
+      ],
+      "face_fraction": 0.5169033099463028
+    },
+    "reference": 1.339,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.3341656983219239,
+        "circle": [
+          15.880956347334998,
+          18.913695434168748,
+          13.941556753846324
+        ],
+        "span": [
+          2.5,
+          15.0
+        ],
+        "min_y": 5.0,
+        "trials": 3204,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.3345577145703762,
+        "face_fraction": 0.8
+      },
+      {
+        "fos": 1.3336531976936818,
+        "circle": [
+          15.865901771406785,
+          19.460470343622653,
+          14.486372507861159
+        ],
+        "span": [
+          2.0833333333333335,
+          15.0
+        ],
+        "min_y": 5.000000000000002,
+        "trials": 11584,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.3336890349786255,
+        "face_fraction": 0.7741935483870969
+      }
+    ]
+  },
+  {
+    "case": "arai",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          35
+        ],
+        [
+          18,
+          35
+        ],
+        [
+          48,
+          15
+        ],
+        [
+          66,
+          15
+        ]
+      ],
+      "gamma": 18.82,
+      "phi_k": 15,
+      "c_k": 41.65,
+      "phreatic_surface_points": [
+        [
+          0,
+          32
+        ],
+        [
+          18,
+          29
+        ],
+        [
+          36,
+          23
+        ],
+        [
+          48,
+          15
+        ],
+        [
+          66,
+          15
+        ]
+      ]
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.3374,
+    "fos_char_circular": 0.3374,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.3336,
+    "fos_spencer": 0.3374,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.3374
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -20.0,
+      "xc_max": 81.0,
+      "yc_min": 35.0,
+      "yc_max": 135.0,
+      "r_min": 10.0,
+      "r_max": 108.16653826391968,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -20.0,
+        "cy": 53.182,
+        "r": 66.095
+      },
+      "fos": 0.3374,
+      "passes": false,
+      "span": [
+        0.0,
+        38.074605999999996
+      ],
+      "gaps": [
+        44.81442073165744,
+        -0.007359042647330227
+      ],
+      "face_fraction": 0.5272439588737963
+    },
+    "reference": 1.117,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.1121824591150533,
+        "circle": [
+          37.859704125610975,
+          43.251423044941404,
+          30.016137401144693
+        ],
+        "span": [
+          9.0,
+          48.0
+        ],
+        "min_y": 13.235285643796711,
+        "trials": 4470,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.112956036208826,
+        "face_fraction": 0.7692307692307693
+      },
+      {
+        "fos": 1.1128874512237639,
+        "circle": [
+          37.859704125610975,
+          43.251423044941404,
+          30.016137401144693
+        ],
+        "span": [
+          9.0,
+          48.0
+        ],
+        "min_y": 13.235285643796711,
+        "trials": 16776,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.112956036208826,
+        "face_fraction": 0.7692307692307693
+      }
+    ]
+  },
+  {
+    "case": "low",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          13.5
+        ],
+        [
+          20,
+          13.5
+        ],
+        [
+          38,
+          7.5
+        ],
+        [
+          60,
+          7.5
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "top",
+          "gamma": 18,
+          "phi_k": 0,
+          "c_k": 30,
+          "depth_bottom": 4.5
+        },
+        {
+          "soil_name": "middle",
+          "gamma": 18,
+          "phi_k": 0,
+          "c_k": 20,
+          "depth_bottom": 9
+        },
+        {
+          "soil_name": "bottom",
+          "gamma": 18,
+          "phi_k": 0,
+          "c_k": 150,
+          "depth_bottom": null
+        }
+      ]
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.6862,
+    "fos_char_circular": 1.6862,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.6862,
+    "fos_spencer": 1.6862,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.6862
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -6.0,
+      "xc_max": 64.5,
+      "yc_min": 13.5,
+      "yc_max": 43.5,
+      "r_min": 3.0,
+      "r_max": 66.0,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 26.045,
+        "cy": 43.5,
+        "r": 39.0
+      },
+      "fos": 1.6862,
+      "passes": true,
+      "span": [
+        1.1400000000000001,
+        41.07
+      ],
+      "gaps": [
+        0.012347042509020412,
+        -0.010426857213211349
+      ],
+      "face_fraction": 0.4507888805409467
+    },
+    "reference": 1.439,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.4557964833179584,
+        "circle": [
+          28.46835681407918,
+          22.0180594949181,
+          17.367391091401508
+        ],
+        "span": [
+          13.333333333333334,
+          38.0
+        ],
+        "min_y": 4.65066840351659,
+        "trials": 4420,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.455551310902538,
+        "face_fraction": 0.7297297297297298
+      },
+      {
+        "fos": 1.456418970959474,
+        "circle": [
+          27.802132522110984,
+          23.529729772968565,
+          18.998650943974454
+        ],
+        "span": [
+          11.666666666666668,
+          38.0
+        ],
+        "min_y": 4.5310788289941115,
+        "trials": 16926,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.4549570997519132,
+        "face_fraction": 0.6835443037974683
+      }
+    ]
+  },
+  {
+    "case": "james_bay",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          36
+        ],
+        [
+          40,
+          36
+        ],
+        [
+          58,
+          30
+        ],
+        [
+          114,
+          30
+        ],
+        [
+          132,
+          24
+        ],
+        [
+          165,
+          24
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "Sand",
+          "gamma": 20,
+          "phi_k": 30,
+          "c_k": 0,
+          "depth_bottom": 12
+        },
+        {
+          "soil_name": "Crust",
+          "gamma": 18.8,
+          "phi_k": 0,
+          "c_k": 43,
+          "depth_bottom": 16
+        },
+        {
+          "soil_name": "Marine",
+          "gamma": 18.8,
+          "phi_k": 0,
+          "c_k": 34.5,
+          "depth_bottom": 24
+        },
+        {
+          "soil_name": "Lacustrine",
+          "gamma": 20.3,
+          "phi_k": 0,
+          "c_k": 31.2,
+          "depth_bottom": 30.5
+        },
+        {
+          "soil_name": "Till",
+          "gamma": 20.6,
+          "phi_k": 29,
+          "c_k": 34,
+          "depth_bottom": null
+        }
+      ]
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.934,
+    "fos_char_circular": 0.934,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.9267,
+    "fos_spencer": 0.934,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.934
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -12.0,
+      "xc_max": 174.0,
+      "yc_min": 36.0,
+      "yc_max": 96.0,
+      "r_min": 6.0,
+      "r_max": 168.0,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [],
+    "static_bishop": {
+      "circle": {
+        "cx": 21.818,
+        "cy": 85.091,
+        "r": 75.429
+      },
+      "fos": 0.934,
+      "passes": false,
+      "span": [
+        0.0,
+        73.372675
+      ],
+      "gaps": [
+        23.11363224059798,
+        -0.030582941605182157
+      ],
+      "face_fraction": 0.2453229352752915
+    },
+    "reference": 1.461,
+    "bottom": 5.5,
+    "independent": [
+      {
+        "fos": 1.4405277447473717,
+        "circle": [
+          85.55083006604424,
+          124.1713849935692,
+          118.30851350137023
+        ],
+        "span": [
+          6.666666666666667,
+          148.5
+        ],
+        "min_y": 5.862871492198977,
+        "trials": 12480,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.4805686286088613,
+        "face_fraction": 0.25381903642773207
+      },
+      {
+        "fos": 1.4671408486568729,
+        "circle": [
+          85.55083006604424,
+          124.1713849935692,
+          118.30851350137023
+        ],
+        "span": [
+          6.666666666666667,
+          148.5
+        ],
+        "min_y": 5.862871492198977,
+        "trials": 47926,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.4805686286088613,
+        "face_fraction": 0.25381903642773207
+      }
+    ]
+  },
+  {
+    "case": "greco",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          70
+        ],
+        [
+          60,
+          100
+        ],
+        [
+          80,
+          100
+        ],
+        [
+          200,
+          40
+        ],
+        [
+          260,
+          40
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "top",
+          "gamma": 20.38,
+          "phi_k": 29,
+          "c_k": 49,
+          "depth_bottom": 60
+        },
+        {
+          "soil_name": "second",
+          "gamma": 17.64,
+          "phi_k": 30,
+          "c_k": 0,
+          "depth_bottom": 65
+        },
+        {
+          "soil_name": "third",
+          "gamma": 20.38,
+          "phi_k": 20,
+          "c_k": 7.84,
+          "depth_bottom": 75
+        },
+        {
+          "soil_name": "bottom",
+          "gamma": 17.64,
+          "phi_k": 30,
+          "c_k": 0,
+          "depth_bottom": null
+        }
+      ]
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.8569,
+    "fos_char_circular": 0.8569,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.8194,
+    "fos_spencer": 0.8569,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.8569
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -60.0,
+      "xc_max": 305.0,
+      "yc_min": 100.0,
+      "yc_max": 400.0,
+      "r_min": 30.0,
+      "r_max": 402.49223594996215,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -60.0,
+        "cy": 154.545,
+        "r": 189.64
+      },
+      "fos": 0.8569,
+      "passes": false,
+      "span": [
+        5.00000000069889e-07,
+        115.3791815
+      ],
+      "gaps": [
+        95.35310902271613,
+        -0.08563166956662371
+      ],
+      "face_fraction": 0.8266585026288235
+    },
+    "reference": 1.412,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.4428730591293992,
+        "circle": [
+          172.40112785818812,
+          127.49528692048642,
+          99.6046076367494
+        ],
+        "span": [
+          76.66666666666667,
+          220.0
+        ],
+        "min_y": 27.890679283737015,
+        "trials": 7131,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.4551064359040582,
+        "face_fraction": 0.8372093023255816
+      },
+      {
+        "fos": 1.447805175360603,
+        "circle": [
+          175.74333911721294,
+          141.60936743619416,
+          115.18788478365799
+        ],
+        "span": [
+          68.33333333333333,
+          230.0
+        ],
+        "min_y": 26.42148265253617,
+        "trials": 27816,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.4506227924664927,
+        "face_fraction": 0.7422680412371133
+      }
+    ]
+  },
+  {
+    "case": "lodalen",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          41.25
+        ],
+        [
+          10,
+          41.25
+        ],
+        [
+          12,
+          40
+        ],
+        [
+          16,
+          40
+        ],
+        [
+          50,
+          20
+        ],
+        [
+          80,
+          20
+        ]
+      ],
+      "gamma": 19.1,
+      "phi_k": 27.1,
+      "c_k": 10.5,
+      "phreatic_surface_points": [
+        [
+          0,
+          34.61
+        ],
+        [
+          13.095,
+          33.367
+        ],
+        [
+          25.929,
+          30.483
+        ],
+        [
+          38.296,
+          26.003
+        ],
+        [
+          50,
+          20
+        ],
+        [
+          80,
+          20
+        ]
+      ]
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.3167,
+    "fos_char_circular": 0.3167,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.28,
+    "fos_spencer": 0.3167,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.3167
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -21.25,
+      "xc_max": 95.9375,
+      "yc_min": 41.25,
+      "yc_max": 147.5,
+      "r_min": 10.625,
+      "r_max": 118.33849753989612,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8
+    },
+    "warnings": [
+      "[C1] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "[C2] Critical circle center is near the search boundary - expand the zone to confirm the global minimum.",
+      "Critical circle center is near the search boundary - expand the zone to confirm the global minimum."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": -21.25,
+        "cy": 50.909,
+        "r": 56.788
+      },
+      "fos": 0.3167,
+      "passes": false,
+      "span": [
+        -4.999999999588667e-07,
+        31.8242145
+      ],
+      "gaps": [
+        43.00326774456261,
+        -0.018235271467894165
+      ],
+      "face_fraction": 0.5600833987578328
+    },
+    "reference": 0.951,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 0.9462677548766194,
+        "circle": [
+          44.90024541743317,
+          52.20154468190971,
+          32.60286761472737
+        ],
+        "span": [
+          14.666666666666666,
+          50.0
+        ],
+        "min_y": 19.598677067182336,
+        "trials": 10885,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 0.9466215183315694,
+        "face_fraction": 0.9622641509433961
+      },
+      {
+        "fos": 0.946378073572345,
+        "circle": [
+          44.68067802778995,
+          52.3166535940032,
+          32.75150814479901
+        ],
+        "span": [
+          14.333333333333332,
+          50.0
+        ],
+        "min_y": 19.565145449204188,
+        "trials": 41138,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 0.9463839053132409,
+        "face_fraction": 0.9532710280373831
+      }
+    ]
+  }
+]

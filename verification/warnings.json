@@ -1,0 +1,296 @@
+{
+  "platform": "Windows",
+  "python": "3.14.3",
+  "numpy": "2.4.3",
+  "pyslope": "1.4.0",
+  "scope": "AI review only. No sign-off or automatic recalibration.",
+  "counts": {
+    "cases": 25,
+    "bench_matrix": 72,
+    "fixed_trials": 36,
+    "layered_trials": 18,
+    "loukidis": 2,
+    "structures": 80,
+    "replays": 5
+  },
+  "holds": 41,
+  "reviews": 28,
+  "findings": [
+    {
+      "level": "REVIEW",
+      "message": "Original low-left slope rejected. See cases.json for reflected inputs."
+    },
+    {
+      "level": "HOLD",
+      "message": "bench_c5/static_bishop: arc misses surface by 6.469 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "bench_c10/static_bishop: arc misses surface by 6.469 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "stepped_39/static_bishop: arc misses surface by 16.863 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "stepped_40/static_bishop: arc misses surface by 16.389 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "stepped_45/static_bishop: arc misses surface by 9.357 m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "planar_30: overall PASS with planar FoS below circular threshold."
+    },
+    {
+      "level": "HOLD",
+      "message": "earthquake_0.1/seismic_bishop_tbdy2018: arc misses surface by 6.469 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "earthquake_limit/seismic_bishop_tbdy2018: arc misses surface by 6.469 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "earthquake_limit: seismic PASS but both adverse trial checks are below 1.10."
+    },
+    {
+      "level": "HOLD",
+      "message": "grid_8_20/static_bishop: arc misses surface by 4.142 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "grid_12_20/static_bishop: arc misses surface by 3.409 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "grid_12_20: static PASS 1.6766 but feasible arc 1.2178 < 1.30."
+    },
+    {
+      "level": "HOLD",
+      "message": "grid_16_20/static_bishop: arc misses surface by 7.374 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "grid_12_80/static_bishop: arc misses surface by 3.409 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "layered/static_bishop: arc misses surface by 6.469 m."
+    },
+    {
+      "level": "HOLD",
+      "message": "acads/static_bishop: arc misses surface by 11.613 m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "acads: API differs from published Bishop by +22.0%."
+    },
+    {
+      "level": "HOLD",
+      "message": "li_lumb/static_bishop: arc misses surface by 18.512 m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "li_lumb: API differs from published Bishop by -55.3%."
+    },
+    {
+      "level": "HOLD",
+      "message": "arai/static_bishop: arc misses surface by 44.814 m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "arai: API differs from published Bishop by -69.8%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low: API differs from published Bishop by +17.2%."
+    },
+    {
+      "level": "HOLD",
+      "message": "james_bay/static_bishop: arc misses surface by 23.114 m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "james_bay: API differs from published Bishop by -36.1%."
+    },
+    {
+      "level": "HOLD",
+      "message": "greco/static_bishop: arc misses surface by 95.353 m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "greco: API differs from published Bishop by -39.3%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "greco: independent differs from published Bishop by +2.7%."
+    },
+    {
+      "level": "HOLD",
+      "message": "lodalen/static_bishop: arc misses surface by 43.003 m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "lodalen: API differs from published Bishop by -66.7%."
+    },
+    {
+      "level": "HOLD",
+      "message": "low-left: 23/36 selected bench arcs miss the surface by > 5 cm."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low-left c=0: circular bench spread (max/min - 1) 65.5%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low-left c=1: circular bench spread (max/min - 1) 77.1%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low-left c=5: circular bench spread (max/min - 1) 113.0%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low-left c=10: circular bench spread (max/min - 1) 118.1%."
+    },
+    {
+      "level": "HOLD",
+      "message": "high-left: 27/36 selected bench arcs miss the surface by > 5 cm."
+    },
+    {
+      "level": "REVIEW",
+      "message": "high-left c=0: circular bench spread (max/min - 1) 165.8%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "high-left c=1: circular bench spread (max/min - 1) 181.7%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "high-left c=5: circular bench spread (max/min - 1) 221.0%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "high-left c=10: circular bench spread (max/min - 1) 214.9%."
+    },
+    {
+      "level": "HOLD",
+      "message": "high_left: fixed-circle Bishop differs from signed replay by > 0.5%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "high_left: Spencer tracks Bishop in every fixed trial. Check independence."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low_left: Spencer tracks Bishop in every fixed trial. Check independence."
+    },
+    {
+      "level": "HOLD",
+      "message": "Loukidis kh=0.432: app trial differs from centroid replay by > 2%."
+    },
+    {
+      "level": "HOLD",
+      "message": "Loukidis kh=0.132: app trial differs from centroid replay by > 2%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "bench_c1/sweep: PySlope used different endpoints. Exclude from parity."
+    },
+    {
+      "level": "REVIEW",
+      "message": "bench_c1/sweep: app used a different arc. Exclude from fixed-arc parity."
+    },
+    {
+      "level": "HOLD",
+      "message": "bench_c5/sweep: app fixed-arc FoS differs by > 0.5%."
+    },
+    {
+      "level": "HOLD",
+      "message": "bench_c10/sweep: app fixed-arc FoS differs by > 0.5%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "grid_12_20/sweep: app used a different arc. Exclude from fixed-arc parity."
+    },
+    {
+      "level": "HOLD",
+      "message": "grid_12_20/two_roots: app fixed-arc FoS differs by > 0.5%."
+    },
+    {
+      "level": "HOLD",
+      "message": "Surcharge resultant differs from exact footprint by > 0.01 kN/m."
+    },
+    {
+      "level": "REVIEW",
+      "message": "t95 label with U=0.5: 0.79 vs 4.516 (label)."
+    },
+    {
+      "level": "REVIEW",
+      "message": "JRC A.3 immediate mm: 4.99 vs 14 (different model)."
+    },
+    {
+      "level": "HOLD",
+      "message": "reject L=0: 0 vs 1 (guard)."
+    },
+    {
+      "level": "HOLD",
+      "message": "unsupported z_w=0 changes Rd or warns: 0 vs 1 (guard)."
+    },
+    {
+      "level": "HOLD",
+      "message": "no contact: pressure should be unavailable: 1 vs 0 (guard)."
+    },
+    {
+      "level": "HOLD",
+      "message": "smooth wall: beta=20 changes thrust or warns: 0 vs 1 (guard)."
+    },
+    {
+      "level": "REVIEW",
+      "message": "JRC A.8.2 shaft kN/m: 190.85 vs 153 (different model)."
+    },
+    {
+      "level": "REVIEW",
+      "message": "tip at 10.001 m Rb vs 10 m kN: 143.14 vs 28.63 (sensitivity)."
+    },
+    {
+      "level": "REVIEW",
+      "message": "tip at 10.001 m verdict vs 10 m: 1 vs 0 (sensitivity)."
+    },
+    {
+      "level": "HOLD",
+      "message": "propped_mid q=0 water=None comb1 M_max: 224.997 vs 30.8693 (analytic)."
+    },
+    {
+      "level": "HOLD",
+      "message": "propped_mid q=0 water=None comb2 M_max: 314.621 vs 50.277 (analytic)."
+    },
+    {
+      "level": "HOLD",
+      "message": "propped_mid q=12 water=None comb1 M_max: 278.162 vs 34.2552 (analytic)."
+    },
+    {
+      "level": "HOLD",
+      "message": "propped_mid q=12 water=None comb2 M_max: 386.681 vs 52.4565 (analytic)."
+    },
+    {
+      "level": "HOLD",
+      "message": "propped_mid q=12 water=2 comb1 M_max: 492.061 vs 99.0427 (analytic)."
+    },
+    {
+      "level": "HOLD",
+      "message": "propped_mid q=12 water=2 comb2 M_max: 635.383 vs 139.472 (analytic)."
+    },
+    {
+      "level": "HOLD",
+      "message": "nonconverged PASS phi=1: 1 vs 0 (guard)."
+    },
+    {
+      "level": "HOLD",
+      "message": "nonconverged PASS phi=3: 1 vs 0 (guard)."
+    }
+  ]
+}

@@ -1,5 +1,12 @@
 # GeoDesignApp v3.0
 
+> **AI verification warning: hold design use.** This branch reproduces a
+> static slope PASS below the specified margin on an independent complete arc,
+> adverse seismic loading acting in the wrong direction, and a sheet-pile PASS
+> without convergence. See the [engineering report](docs/ENGINEERING_VERIFICATION.md)
+> and [machine-readable warnings](verification/warnings.json). Run
+> `python -m verification.audit --strict` separately from pytest.
+
 **Standalone PySide6 desktop geotechnical engineering suite — Eurocode 7 (EN 1997-1:2004) & TBDY 2018**
 
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
