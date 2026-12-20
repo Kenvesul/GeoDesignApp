@@ -321,8 +321,8 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
     EC7 requirement: both DA1 combinations must pass (§2.4.7.3.4(2)P).
     """
     overall   = verification.passes
-    gov_combo = verification.comb2 if verification.comb2.fos_d < verification.comb1.fos_d else verification.comb1
-    gov_label = "C2" if verification.comb2.fos_d < verification.comb1.fos_d else "C1"
+    gov_combo = verification.governing
+    gov_label = gov_combo.label
 
     para = doc.add_paragraph()
     para.paragraph_format.space_before = Pt(4)
@@ -408,6 +408,7 @@ def generate_slope_report_docx(
     checked_by:     str   = "",
     date:           str   = "",
     check_lines:    list[str] | None = None,
+    plot_context: dict | None = None,
 ) -> None:
     """
     Generate an editable Word (.docx) slope stability calculation sheet.
@@ -487,7 +488,7 @@ def generate_slope_report_docx(
         import matplotlib
         matplotlib.use("Agg")
 
-        fig = plot_slope_stability(slope, search_result, title="Critical Slip Circle", ru=ru)
+        fig = plot_slope_stability(slope, search_result, title="Critical Slip Circle", ru=ru, **(plot_context or {}))
 
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
             tmp_path = tmp.name

@@ -30,41 +30,43 @@ from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
-from desktop.workers import AnalysisWorker
+from desktop.workers import AnalysisPage
 
 
 SLOPE_PRESETS = {
     "Dry Dense Sand (1V:2H) — Hand Check": {
         "soil_model": "homogeneous", "gamma": 19.0, "phi_k": 35.0, "c_k": 0.0,
-        "slope_points": "0,3\n6,3\n12,0\n18,0",
+        "slope_points": "0,0\n6,0\n12,3\n18,3",
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 0.0,
         "tbdy2018_enabled": False,
         "n_cx": 14, "n_cy": 14, "n_r": 8, "num_slices": 24,
     },
     "Greco Layered Clay (GeoStudio §2.13)": {
         "soil_model": "layered",
-        "slope_points": "0,10\n20,10\n40,0\n60,0",
+        "slope_points": "0,70\n60,100\n80,100\n200,40\n260,40",
         "layers": [
-            {"soil_name": "Upper Clay", "gamma": 20.0, "phi_k": 29.0, "c_k": 49.0, "depth_bottom": 4.0},
-            {"soil_name": "Weak Clay", "gamma": 19.0, "phi_k": 20.0, "c_k": 6.0, "depth_bottom": None},
+            {"soil_name": "top", "gamma": 20.38, "phi_k": 29, "c_k": 49, "depth_bottom": 60},
+            {"soil_name": "second", "gamma": 17.64, "phi_k": 30, "c_k": 0, "depth_bottom": 65},
+            {"soil_name": "third", "gamma": 20.38, "phi_k": 20, "c_k": 7.84, "depth_bottom": 75},
+            {"soil_name": "bottom", "gamma": 17.64, "phi_k": 30, "c_k": 0, "depth_bottom": None},
         ],
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 0.0,
         "tbdy2018_enabled": False,
-        "n_cx": 14, "n_cy": 12, "n_r": 8, "num_slices": 24,
+        "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
     },
     "Arai-Tagyo Phreatic Slope (GeoStudio §2.12)": {
         "soil_model": "homogeneous", "gamma": 18.82, "phi_k": 15.0, "c_k": 41.65,
-        "slope_points": "0,12\n25,12\n45,0\n70,0",
-        "water_mode": "phreatic", "phreatic_points": "25,12\n35,6\n70,0",
+        "slope_points": "0,35\n18,35\n48,15\n66,15",
+        "water_mode": "phreatic", "phreatic_points": "0,32\n18,29\n36,23\n48,15\n66,15",
         "surcharge_kpa": 0.0, "tbdy2018_enabled": False,
-        "n_cx": 14, "n_cy": 12, "n_r": 8, "num_slices": 24,
+        "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
     },
-    "Cutting in Clay + 35 kPa Surcharge (§2.45)": {
+    "Cutting in Clay + 35 kPa Surcharge (illustrative)": {
         "soil_model": "homogeneous", "gamma": 20.0, "phi_k": 28.0, "c_k": 10.0,
         "slope_points": "0,10\n12,10\n28,0\n40,0",
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 35.0,
         "tbdy2018_enabled": False,
-        "n_cx": 14, "n_cy": 12, "n_r": 8, "num_slices": 24,
+        "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
     },
     "TBDY 2018 Pseudo-Static Seismic (kh=0.10)": {
         "soil_model": "homogeneous", "gamma": 20.0, "phi_k": 32.0, "c_k": 12.0,
@@ -76,7 +78,7 @@ SLOPE_PRESETS = {
 }
 
 
-class SlopePage(QWidget):
+class SlopePage(AnalysisPage):
     """Full PySide6 slope stability module (Bishop/Spencer/Ordinary, layered, phreatic, TBDY 2018)."""
 
     def __init__(self, status_callback=None):
@@ -179,7 +181,7 @@ class SlopePage(QWidget):
         geom_grp = QGroupBox("Slope Geometry & Crest Surcharge")
         g_form = QFormLayout(geom_grp)
         g_form.setSpacing(6)
-        self.points_field = QPlainTextEdit("0,3\n6,3\n12,0\n18,0")
+        self.points_field = QPlainTextEdit("0,0\n6,0\n12,3\n18,3")
         self.points_field.setMaximumHeight(92)
         self.surcharge_field = QLineEdit("0.0")
         self.surcharge_x0_field = QLineEdit("")
@@ -201,7 +203,7 @@ class SlopePage(QWidget):
         self.water_mode_combo.addItem("Phreatic surface polyline (x, y)", "phreatic")
         self.water_mode_combo.currentIndexChanged.connect(self._toggle_water_mode)
         self.ru_field = QLineEdit("0.0")
-        self.phreatic_field = QPlainTextEdit("25,12\n35,6\n70,0")
+        self.phreatic_field = QPlainTextEdit("0,32\n18,29\n36,23\n48,15\n66,15")
         self.phreatic_field.setMaximumHeight(74)
         self.phreatic_field.hide()
         w_form.addRow("Water model", self.water_mode_combo)
@@ -260,6 +262,10 @@ class SlopePage(QWidget):
         z_grid.addWidget(QLabel("n_r / Slices"), 4, 0)
         z_grid.addWidget(self.n_r_field, 4, 1)
         z_grid.addWidget(self.num_slices_field, 4, 2)
+        self.floor_field = QLineEdit()
+        self.floor_field.setPlaceholderText("Auto")
+        z_grid.addWidget(QLabel("Model floor elevation (m)"), 5, 0)
+        z_grid.addWidget(self.floor_field, 5, 1, 1, 2)
         left_layout.addWidget(zone_grp)
 
         # Kept hidden-compat metadata fields synced from Dashboard
@@ -357,6 +363,7 @@ class SlopePage(QWidget):
         splitter.addWidget(right)
         splitter.setSizes([460, 880])
 
+        self._watch_inputs(left_inner)
         self._push_status("Idle", "No slope run yet.", None)
 
     # ── UI toggling & strata helpers ─────────────────────────────────────────
@@ -452,6 +459,7 @@ class SlopePage(QWidget):
             "yc_max": self.yc_max_field.text(),
             "r_min": self.r_min_field.text(),
             "r_max": self.r_max_field.text(),
+            "model_floor": self.floor_field.text(),
             "n_cx": self.n_cx_field.text(),
             "n_cy": self.n_cy_field.text(),
             "n_r": self.n_r_field.text(),
@@ -459,6 +467,7 @@ class SlopePage(QWidget):
         }
 
     def load_state(self, state: dict) -> None:
+        self.invalidate_result()
         sm = state.get("soil_model", "homogeneous")
         idx = self.soil_model_combo.findData(sm)
         if idx >= 0:
@@ -477,8 +486,11 @@ class SlopePage(QWidget):
         if "phreatic_points" in state:
             self.phreatic_field.setPlainText(str(state["phreatic_points"]))
 
-        if "tbdy2018_enabled" in state:
-            self.seismic_grp.setChecked(bool(state["tbdy2018_enabled"]))
+        self.seismic_grp.setChecked(bool(state.get("tbdy2018_enabled", False)))
+        for field in (self.xc_min_field, self.xc_max_field, self.yc_min_field, self.yc_max_field,
+                      self.r_min_field, self.r_max_field, self.surcharge_x0_field, self.surcharge_x1_field):
+            field.clear()
+        self.floor_field.setText("" if state.get("model_floor") is None else str(state["model_floor"]))
         if state.get("ground_class"):
             self.ground_class_combo.setCurrentText(str(state["ground_class"]))
 
@@ -571,6 +583,7 @@ class SlopePage(QWidget):
             ("yc_max", self.yc_max_field),
             ("r_min", self.r_min_field),
             ("r_max", self.r_max_field),
+            ("model_floor", self.floor_field),
         ):
             if field.text().strip():
                 payload[key] = float(field.text())
@@ -587,8 +600,9 @@ class SlopePage(QWidget):
         return result
 
     def run_analysis(self) -> None:
-        # A failed or running attempt must never export the previous result.
+        self.invalidate_result()
         self._clear_result()
+        self.result_badge.set_pass_state(None)
         try:
             payload = self._build_payload()
             errors = api.validate_slope_params(payload)
@@ -607,10 +621,7 @@ class SlopePage(QWidget):
         self.heatmap_canvas.show_message("Computing FoS contour surface…")
         self._push_status("Running", "Slope search in progress.", None)
 
-        worker = AnalysisWorker(self._run_request, payload)
-        worker.signals.finished.connect(self._on_result)
-        worker.signals.failed.connect(self._on_failure)
-        self.thread_pool.start(worker)
+        self._start_worker(payload)
 
     def _on_result(self, result: dict) -> None:
         self.run_button.setEnabled(True)
@@ -691,13 +702,15 @@ class SlopePage(QWidget):
             f"Search Zone     : xc=[{zone.get('xc_min', '-')}, {zone.get('xc_max', '-')}], "
             f"yc=[{zone.get('yc_min', '-')}, {zone.get('yc_max', '-')}], "
             f"r=[{zone.get('r_min', '-')}, {zone.get('r_max', '-')}]",
+            f"Model floor     : {zone.get('model_floor', 'Auto')} m",
             f"Circles Tested  : {diag.get('tested', result.get('n_circles_tested', '-'))}  |  "
             f"Valid: {diag.get('valid', '-')}",
             f"Rejections      : invalid_geom={diag.get('rejected_invalid_geometry', 0)}, "
             f"few_slices={diag.get('rejected_too_few_slices', 0)}, "
             f"tiny_mass={diag.get('rejected_tiny_mass', 0)}, "
             f"low_driving={diag.get('rejected_low_driving', 0)}, "
-            f"nonconv={diag.get('rejected_nonconvergent', 0)}",
+            f"nonconv={diag.get('rejected_nonconvergent', 0)}, "
+            f"open={diag.get('rejected_open_arc', 0)}, below_floor={diag.get('rejected_below_floor', 0)}",
             f"EC7 DA2 / DA3   : DA2 FoS_d={(result.get('da2') or {}).get('fos_d', '-')}, "
             f"DA3 FoS_d={(result.get('da3') or {}).get('fos_d', '-')}",
         ]
@@ -740,7 +753,8 @@ class SlopePage(QWidget):
         self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
-        self.warning_label.setText("None")
+        self.result_badge.setText("NO RESULT")
+        self.warning_label.setText(message)
         self.plot_canvas.show_message("Slope analysis failed.")
         self._push_status("Error", message, False)
         QMessageBox.critical(self, "Slope Analysis Error", message)

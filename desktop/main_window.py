@@ -254,6 +254,8 @@ class MainWindow(QMainWindow):
         }
 
     def load_project_state(self, data: dict) -> None:
+        for page in self._pages.values():
+            page.invalidate_result()
         meta = data.get("metadata") or {}
         if meta:
             self.dashboard_page.set_metadata(meta)
@@ -264,6 +266,8 @@ class MainWindow(QMainWindow):
                 page.load_state(modules[name])
 
     def new_project(self) -> None:
+        for page in self._pages.values():
+            page.invalidate_result()
         self._project_path = None
         self.dashboard_page.set_metadata({
             "project": "Untitled Geotechnical Project",

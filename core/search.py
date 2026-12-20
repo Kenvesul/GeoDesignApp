@@ -61,7 +61,7 @@ class SearchResult:
             f"  ru              : {self.ru:.3f}",
             f"{'-' * 58}",
             f"  EC7 Stable : {'YES' if self.fos_min >= 1.00 else 'NO'}",
-            f"  EC7 Pass   : {'YES' if self.fos_min >= 1.25 else 'NO'}",
+            "  Thresholds   : see separate static and earthquake checks.",
         ]
         if self.boundary_warning:
             lines.append("  Boundary      : critical circle lies near the search edge")
@@ -395,6 +395,8 @@ def grid_search(
     n_cy = int(resolved_zone["n_cy"])
     n_r = int(resolved_zone["n_r"])
 
+    if n_cx < 2 or n_cy < 2 or n_r < 1:
+        raise ValueError("Require n_cx, n_cy >= 2 and n_r >= 1 in the resolved zone.")
     if cx_lo >= cx_hi:
         raise ValueError(f"cx_range: min ({cx_lo}) must be < max ({cx_hi})")
     if cy_lo >= cy_hi:
@@ -427,6 +429,7 @@ def grid_search(
     left, right, height, scale = _slope_profile_metrics(slope)
     direction = _slope_direction(slope)
     floor = resolved_zone.get("model_floor", min(y for _, y in slope.points)-1.5*scale)
+    resolved_zone["model_floor"] = floor
     diagnostics["rejected_open_arc"] = 0
     diagnostics["rejected_below_floor"] = 0
     diagnostics["extra_trials"] = 0
@@ -589,7 +592,7 @@ def refine_search(
         slope=slope,
         soil=soil,
         ru=result.ru,
-        search_zone=result.search_zone if "model_floor" in result.search_zone else None,
+        search_zone={"model_floor": result.search_zone.get("model_floor")},
         cx_range=(cx_best - cx_span, cx_best + cx_span),
         cy_range=(cy_best - cy_span, cy_best + cy_span),
         r_range=(max(0.1, r_best - r_span), r_best + r_span),

@@ -965,9 +965,13 @@ def test_wall_report_fail_case():
         "t_stem_base": 0.3, "t_stem_top": 0.2, "t_base": 0.3,
         "Gk_wall": 20.0,
     }
-    fail_result = run_wall_analysis(fail_params)
+    no_contact = run_wall_analysis(fail_params)
+    assert not no_contact["ok"] and "base contact" in no_contact["errors"][0]
+    # Retain compression under the toe but still fail the stability checks.
+    fail_result = run_wall_analysis(dict(fail_params, B_base=1.8))
     assert fail_result["ok"], f"Wall analysis errored: {fail_result.get('error')}"
 
+    assert fail_result["passes"] is False
     print(f"  Wall passes: {fail_result['passes']}")
 
     with tempfile.TemporaryDirectory() as tmpdir:

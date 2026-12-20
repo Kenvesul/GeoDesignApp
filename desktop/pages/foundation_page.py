@@ -28,7 +28,7 @@ from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
-from desktop.workers import AnalysisWorker
+from desktop.workers import AnalysisPage
 
 
 FOUNDATION_PRESETS = {
@@ -55,7 +55,7 @@ FOUNDATION_PRESETS = {
 }
 
 
-class FoundationPage(QWidget):
+class FoundationPage(AnalysisPage):
     """Full PySide6 desktop page for EC7 §6 spread foundation bearing & settlement."""
 
     def __init__(self, status_callback=None):
@@ -238,6 +238,7 @@ class FoundationPage(QWidget):
         splitter.addWidget(right)
         splitter.setSizes([450, 880])
 
+        self._watch_inputs(left_inner)
         self._push_status("Idle", "No foundation run yet.", None)
 
     def _apply_preset(self) -> None:
@@ -266,6 +267,7 @@ class FoundationPage(QWidget):
         }
 
     def load_state(self, state: dict) -> None:
+        self.invalidate_result()
         if "consol_enabled" in state:
             self.consol_grp.setChecked(bool(state["consol_enabled"]))
         for key, field in (
@@ -334,7 +336,18 @@ class FoundationPage(QWidget):
             result["plot_png"] = api.export_foundation_plot_png(result, dpi=130)
         return result
 
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = None
+        self.export_bar.set_enabled_state(False)
+        self.results_table.clearContents()
+        for label in (self.uls_label, self.sls_label, self.settlement_label, self.t95_label, self.warning_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current result.")
+
     def run_analysis(self) -> None:
+        self.invalidate_result()
+        self._clear_result()
+        self.result_badge.set_pass_state(None)
         try:
             payload = self._build_payload()
             errors = api.validate_foundation_params(payload)
@@ -350,10 +363,7 @@ class FoundationPage(QWidget):
         self.plot_canvas.show_message("Running EC7 bearing & settlement analysis…")
         self._push_status("Running", "Bearing and settlement checks in progress.", None)
 
-        worker = AnalysisWorker(self._run_request, payload)
-        worker.signals.finished.connect(self._on_result)
-        worker.signals.failed.connect(self._on_failure)
-        self.thread_pool.start(worker)
+        self._start_worker(payload)
 
     def _on_result(self, result: dict) -> None:
         self.run_button.setEnabled(True)
@@ -406,8 +416,10 @@ class FoundationPage(QWidget):
         )
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
+        self.result_badge.setText("NO RESULT")
         self.plot_canvas.show_message("Foundation analysis failed.")
         self._push_status("Error", message, False)
         QMessageBox.critical(self, "Foundation Analysis Error", message)

@@ -326,6 +326,7 @@ def generate_slope_report(
     calc_by         : str   = "DesignApp",
     checked_by      : str   = "—",
     check_lines     : list[str] | None = None,
+    plot_context    : dict | None = None,
 ) -> None:
     """
     Generates a single-page PDF calculation sheet for slope stability analysis.
@@ -387,7 +388,7 @@ def generate_slope_report(
     fig = plot_slope_stability(
         slope, search_result,
         title="Critical Slip Circle — Bishop Simplified",
-        ru=ru,
+        ru=ru, **(plot_context or {}),
     )
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=120, bbox_inches="tight")

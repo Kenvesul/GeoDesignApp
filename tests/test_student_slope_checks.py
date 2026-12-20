@@ -132,3 +132,74 @@ def test_student_can_run_dense_sand_from_desktop(qtbot):
     page.output_tabs.setCurrentWidget(page.check_text)
     assert "1.4004" in page.check_text.toPlainText()
     assert page.export_bar.pdf_button.isEnabled()
+
+
+def test_frozen_layered_seismic_reports_and_plots(tmp_path, monkeypatch):
+    import json
+    from docx import Document
+    from pypdf import PdfReader
+    from verification.slopes import case_inputs
+
+    params = dict(dict(case_inputs())["layered"], tbdy2018_enabled=True, SDS=.85,
+                  FS=1.2, ground_class="ZD", kh=.1, model_floor=-12.)
+    out = json.loads(json.dumps(api.run_slope_analysis(params), allow_nan=False))
+    assert out["ok"], out["errors"]
+    def no_search(*args, **kwargs):
+        raise AssertionError("Export must not perform a new analysis")
+    monkeypatch.setattr(api, "grid_search", no_search)
+    monkeypatch.setattr(api, "verify_slope_da1", no_search)
+    monkeypatch.setattr(api, "create_slices", no_search)
+    assert api.export_slope_plot_png(out).startswith(b"\x89PNG")
+    files = [tmp_path / "audit.pdf", tmp_path / "audit.docx"]
+    api.export_pdf(out, str(files[0]))
+    api.export_docx(out, str(files[1]))
+    doc = Document(files[1])
+    assert doc.inline_shapes
+    for contents in (" ".join(p.extract_text() for p in PdfReader(files[0]).pages),
+                     " ".join(p.text for p in doc.paragraphs)):
+        text = " ".join(contents.split())
+        for part in ("SDS=0.85", "FS=1.2", "kh=0.1", "ground_class=ZD", "kv=0.0",
+                     "Layer Middle", "x=4.0 to 6.0", "Phreatic points", "-12.0000",
+                     "kh was supplied", f"{out['standards']['TBDY2018']['fos']:.4f}"):
+            assert part in text
+    del out["engine_revision"]
+    with pytest.raises(ValueError, match="superseded"):
+        api.export_pdf(out, str(files[0]))
+
+
+def test_project_reload_requires_rerun_and_drops_late_results(qapp, qtbot):
+    import json
+    from desktop.main_window import MainWindow
+    from verification.slopes import case_inputs
+
+    window = MainWindow(qapp)
+    qtbot.addWidget(window)
+    page = window.slope_page
+    cases = dict(case_inputs())
+    for name, label in [("greco", "Greco"), ("arai", "Arai")]:
+        page.preset_combo.setCurrentIndex(next(i for i in range(page.preset_combo.count())
+                                               if label in page.preset_combo.itemText(i)))
+        payload = page._build_payload()
+        for key, value in cases[name].items():
+            assert json.loads(json.dumps(payload[key])) == json.loads(json.dumps(value))
+    page.floor_field.setText("-20")
+    page.seismic_grp.setChecked(True)
+    state = json.loads(json.dumps(window.export_project_state()))
+    payload = page._build_payload()
+    page.run_analysis()
+    qtbot.waitUntil(lambda: page.last_result is not None, timeout=45000)
+    previous = page.last_result
+    assert previous["standards"]["TBDY2018"]["enabled"]
+    page.kh_field.setText(".2")
+    assert page.last_result is None and not page.export_bar.pdf_button.isEnabled()
+    revision = page._revision
+    page._running = True
+    window.load_project_state(state)
+    page._receive_result(revision, previous)
+    assert not page.last_result and not page.export_bar.pdf_button.isEnabled()
+    assert page._build_payload() == payload
+    page.run_analysis()
+    qtbot.waitUntil(lambda: page.last_result is not None, timeout=45000)
+    assert page.last_result == previous
+    window.new_project()
+    assert page.last_result is None

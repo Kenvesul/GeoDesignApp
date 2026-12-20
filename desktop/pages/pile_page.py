@@ -28,7 +28,7 @@ import api
 from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
-from desktop.workers import AnalysisWorker
+from desktop.workers import AnalysisPage
 
 
 PILE_PRESETS = {
@@ -59,7 +59,7 @@ PILE_PRESETS = {
 }
 
 
-class PilePage(QWidget):
+class PilePage(AnalysisPage):
     """Full PySide6 desktop module for EC7 §7 axial pile capacity."""
 
     def __init__(self, status_callback=None):
@@ -235,6 +235,7 @@ class PilePage(QWidget):
         splitter.addWidget(right)
         splitter.setSizes([470, 860])
 
+        self._watch_inputs(left_inner)
         self._push_status("Idle", "Ready for EC7 §7 axial pile analysis.", None)
 
     # ── Strata helpers ───────────────────────────────────────────────────────
@@ -259,6 +260,7 @@ class PilePage(QWidget):
         type_combo.addItem("sand", "sand")
         idx = 0 if str(ld.get("soil_type", "sand")).lower() == "clay" else 1
         type_combo.setCurrentIndex(idx)
+        type_combo.currentIndexChanged.connect(self.invalidate_result)
         self.layers_table.setCellWidget(row, 1, type_combo)
 
         self.layers_table.setItem(row, 2, QTableWidgetItem(str(ld.get("thickness", 5.0))))
@@ -349,6 +351,7 @@ class PilePage(QWidget):
         }
 
     def load_state(self, state: dict) -> None:
+        self.invalidate_result()
         pt = state.get("pile_type")
         if pt:
             idx = self.pile_type_combo.findData(pt)
@@ -396,7 +399,19 @@ class PilePage(QWidget):
             result["plot_png"] = api.export_pile_plot_png(result, dpi=130)
         return result
 
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = None
+        self.export_bar.set_enabled_state(False)
+        self.results_table.clearContents()
+        self.layer_results_table.setRowCount(0)
+        for label in (self.rc_label, self.rb_rs_label, self.gov_label, self.warning_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current result.")
+
     def run_analysis(self) -> None:
+        self.invalidate_result()
+        self._clear_result()
+        self.result_badge.set_pass_state(None)
         try:
             payload = self._build_payload()
             errors = api.validate_pile_params(payload)
@@ -412,10 +427,7 @@ class PilePage(QWidget):
         self.plot_canvas.show_message("Running EC7 §7 pile capacity analysis…")
         self._push_status("Running", "Axial pile capacity check in progress.", None)
 
-        worker = AnalysisWorker(self._run_request, payload)
-        worker.signals.finished.connect(self._on_result)
-        worker.signals.failed.connect(self._on_failure)
-        self.thread_pool.start(worker)
+        self._start_worker(payload)
 
     def _on_result(self, result: dict) -> None:
         self.run_button.setEnabled(True)
@@ -484,8 +496,10 @@ class PilePage(QWidget):
         )
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
+        self.result_badge.setText("NO RESULT")
         self.plot_canvas.show_message("Pile analysis failed.")
         self._push_status("Error", message, False)
         QMessageBox.critical(self, "Pile Analysis Error", message)
