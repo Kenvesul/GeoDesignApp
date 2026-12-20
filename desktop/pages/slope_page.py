@@ -34,7 +34,7 @@ from desktop.workers import AnalysisWorker
 
 
 SLOPE_PRESETS = {
-    "Craig Ex. 9.1 — Dense Sand 1:2": {
+    "Dry Dense Sand (1V:2H) — Hand Check": {
         "soil_model": "homogeneous", "gamma": 19.0, "phi_k": 35.0, "c_k": 0.0,
         "slope_points": "0,3\n6,3\n12,0\n18,0",
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 0.0,
@@ -112,12 +112,15 @@ class SlopePage(QWidget):
         preset_row = QHBoxLayout()
         preset_row.addWidget(QLabel("Benchmark"))
         self.preset_combo = QComboBox()
-        self.preset_combo.addItem("Select verified preset…", None)
+        self.preset_combo.addItem("Select an example…", None)
         for name, data in SLOPE_PRESETS.items():
             self.preset_combo.addItem(name, data)
         self.preset_combo.currentIndexChanged.connect(self._apply_preset)
         preset_row.addWidget(self.preset_combo, 1)
         left_layout.addLayout(preset_row)
+        example_note = QLabel("Dense sand: hand-check case. Other presets are illustrative, not verified reproductions.")
+        example_note.setWordWrap(True)
+        left_layout.addWidget(example_note)
 
         # 1. Soil model group
         soil_grp = QGroupBox("Soil Model")
@@ -295,11 +298,11 @@ class SlopePage(QWidget):
 
         summary_layout.addWidget(QLabel("Status"), 0, 0)
         summary_layout.addWidget(self.result_badge, 0, 1)
-        summary_layout.addWidget(QLabel("Characteristic FoS"), 0, 2)
+        summary_layout.addWidget(QLabel("Lowest modelled static FoS"), 0, 2)
         summary_layout.addWidget(self.fos_label, 0, 3)
         summary_layout.addWidget(QLabel("Method / Mechanism"), 1, 0)
         summary_layout.addWidget(self.method_label, 1, 1)
-        summary_layout.addWidget(QLabel("Governing EC7"), 1, 2)
+        summary_layout.addWidget(QLabel("Governing EC7 DA1 (circle)"), 1, 2)
         summary_layout.addWidget(self.governing_label, 1, 3)
         summary_layout.addWidget(QLabel("Ordinary / Spencer"), 2, 0)
         summary_layout.addWidget(self.crosscheck_label, 2, 1)
@@ -326,6 +329,10 @@ class SlopePage(QWidget):
         self.diag_text = QPlainTextEdit()
         self.diag_text.setReadOnly(True)
         self.output_tabs.addTab(self.diag_text, "Search Diagnostics")
+        self.check_text = QPlainTextEdit()
+        self.check_text.setReadOnly(True)
+        self.check_text.setPlainText("Run the dense-sand example to compare a hand calculation.")
+        self.output_tabs.addTab(self.check_text, "Check this result")
         right_layout.addWidget(self.output_tabs, 1)
 
         self.results_table = QTableWidget(2, 4)
@@ -580,12 +587,16 @@ class SlopePage(QWidget):
         return result
 
     def run_analysis(self) -> None:
+        # A failed or running attempt must never export the previous result.
+        self._clear_result()
         try:
             payload = self._build_payload()
             errors = api.validate_slope_params(payload)
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
+            self.result_badge.set_pass_state(False)
+            self.result_badge.setText("INPUT ERROR")
             self._push_status("Input Error", str(exc), False)
             QMessageBox.warning(self, "Invalid Slope Input", str(exc))
             return
@@ -610,16 +621,26 @@ class SlopePage(QWidget):
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
         self.last_heatmap_png = self.last_result.pop("heatmap_png", None)
-        self.result_badge.set_pass_state(result.get("passes"))
+        needs_review = (
+            result.get("passes") is not True
+            or result.get("ec7_da_passes") is False
+            or bool(result.get("boundary_warning") or result.get("warnings"))
+        )
+        status = "Review checks" if needs_review else "Calculated"
+        self.result_badge.set_pass_state(None)
+        self.result_badge.setText(status)
+        self.check_text.setPlainText("\n\n".join(api.slope_check_lines(result)))
 
         fos_char = result.get("fos_char", "-")
         mech = result.get("governing_mechanism", "circular")
         self.fos_label.setText(f"{fos_char}  (circ={result.get('fos_char_circular', fos_char)})")
-        self.method_label.setText(f"{result.get('method', '-')} / {mech}")
+        self.method_label.setText("Dry planar" if mech == "infinite_slope" else result.get("method", "-"))
         self.governing_label.setText(str(result.get("governing_combination", "-")))
 
         ord_v = result.get("fos_ordinary")
         sp_v = result.get("fos_spencer")
+        if sp_v is not None and not (result.get("methods") or {}).get("spencer", {}).get("converged"):
+            sp_v = "not converged"
         self.crosscheck_label.setText(
             f"Ord={ord_v if ord_v is not None else '-'}  |  Sp={sp_v if sp_v is not None else '-'}"
         )
@@ -700,13 +721,23 @@ class SlopePage(QWidget):
         summary = f"FoS={fos_char}, gov={result.get('governing_combination', '-')}"
         if bw:
             summary += " [boundary warn]"
-        self._push_status(
-            "PASS" if result.get("passes") else "FAIL",
-            summary,
-            result.get("passes"),
-        )
+        self._push_status(status, summary, None)
+
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = self.last_heatmap_png = None
+        self.export_bar.set_enabled_state(False)
+        for label in (self.fos_label, self.method_label, self.governing_label,
+                      self.crosscheck_label, self.seismic_label, self.warning_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current slope result.")
+        self.heatmap_canvas.show_message("No current slope result.")
+        self.slice_table.setRowCount(0)
+        self.results_table.clearContents()
+        self.diag_text.clear()
+        self.check_text.setPlainText("No current slope result.")
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
         self.warning_label.setText("None")

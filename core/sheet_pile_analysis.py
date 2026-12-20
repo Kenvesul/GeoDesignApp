@@ -737,7 +737,7 @@ def analyse_sheet_pile_da1(
         Craig §12.2 — free-earth support method.
         EC7 EN 1997-1:2004, §9.7, Tables A.4/A.13.
 
-    :param pile:    SheetPile model. Must have support='propped' or 'free'.
+    :param pile:    SheetPile model. Must have support='propped'.
     :param soil:    Soil with phi_k (degrees) and gamma (kN/m³).
     :param q:       Uniform surcharge on retained surface (kPa). Default 0.
     :param z_w:     Depth to water table from top of retained soil (m).
@@ -752,17 +752,16 @@ def analyse_sheet_pile_da1(
             f"Free-earth support requires cohesionless soil (φ'_k > 0), "
             f"got φ'_k={soil.phi_k}"
         )
-    if pile.support not in ("propped", "free"):
-        raise ValueError(
-            f"analyse_sheet_pile_da1 handles 'propped' or 'free' support, "
-            f"got {pile.support!r}. Use 'propped' for a propped wall."
-        )
+    if pile.support != "propped":
+        raise ValueError("Only propped sheet piles are assessed. Cantilever calculations are not implemented.")
     if q < 0.0:
         raise ValueError(f"Surcharge q must be ≥ 0, got {q}")
     if z_w is not None and z_w < 0.0:
         raise ValueError(f"z_w must be ≥ 0, got {z_w}")
 
     h       = pile.h_retained
+    if z_w is not None and z_w >= h:
+        raise ValueError("Water at or below excavation level is not assessed by this model.")
     # z_prop in SheetPile uses the dredge-level datum (z=0 at excavation).
     # The analysis engine measures prop depth from the TOP of the retained soil.
     # Conversion: z_prop_from_top = z_prop_dredge + h_retained

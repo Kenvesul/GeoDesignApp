@@ -325,70 +325,63 @@ def _serialise_slice_data(slice_data: list[dict]) -> list[dict]:
     return serialised
 
 
-def _infinite_slope_fos(slope: SlopeGeometry, soil: Soil, ru: float = 0.0) -> float | None:
-    """
-    Compute the infinite-slope (planar) Factor of Safety for every slope
-    segment and return the minimum.
+def _dry_planar_check(slope, soil, stratigraphy, phreatic_surface, ru, surcharge):
+    """Narrow educational check; never substitutes for an EC7 design check."""
+    result = dict(fos=None, beta_deg=None, phi_deg=None, reason=None)
+    if stratigraphy is not None or soil.c_k != 0:
+        result["reason"] = "Only homogeneous, cohesionless ground is covered."
+    elif phreatic_surface is not None or ru != 0:
+        result["reason"] = "Only dry ground is covered; the circular search uses the specified water model."
+    elif surcharge["surcharge_kpa"] != 0:
+        result["reason"] = "Only zero surcharge is covered."
+    else:
+        gradient = max(
+            abs((y2 - y1) / (x2 - x1))
+            for (x1, y1), (x2, y2) in zip(slope.points, slope.points[1:])
+            if x2 != x1
+        )
+        if gradient > 0:
+            result.update(
+                beta_deg=math.degrees(math.atan(gradient)),
+                phi_deg=soil.phi_k,
+                fos=math.tan(math.radians(soil.phi_k)) / gradient,
+            )
+        else:
+            result["reason"] = "No inclined segment."
+    return result
 
-    For a slope segment inclined at angle β:
 
-        FoS_inf = [c' + (γ·z·cos²β − u) · tan φ'] / (γ·z · cos β · sin β)
-
-    As z → ∞ (purely frictional, c'=0):
-        FoS_inf = tan(φ') / tan(β)
-
-    When c' > 0 the formula depends on failure depth z.  For finite slopes
-    with cohesion the circular Bishop search governs, so we only compute the
-    infinite-slope FoS for c'=0 (or very small cohesion < 0.5 kPa) to avoid
-    spurious over-conservative results.
-
-    The check is applied to the *steepest* segment of the slope polyline,
-    consistent with the definition of the critical planar failure plane
-    (Taylor 1937; Craig §9.2; Duncan & Wright 2005 §4.1).
-
-    Reference:
-        Taylor, D.W. (1937). Stability of Earth Slopes. J. Boston Soc. Civil
-        Engineers 24(3), 197–246.
-        Craig's Soil Mechanics, 9th ed., §9.2 (infinite slope analysis).
-        EC7 EN 1997-1:2004, §11.5 — planar failure check for drained slopes.
-
-    Returns None if the slope has no inclined segment or if c' > 0.5 kPa
-    (cohesive soils: circular failure governs; planar check not applicable).
-    """
-    if soil.c_k > 0.5:
-        # Cohesion shifts the critical mechanism to circular — skip.
-        return None
-
-    phi_rad = math.radians(soil.phi_k)
-
-    steepest_beta = 0.0
-    for i in range(len(slope.points) - 1):
-        x1, y1 = slope.points[i]
-        x2, y2 = slope.points[i + 1]
-        dx = abs(x2 - x1)
-        if dx < 1e-9:
-            continue
-        beta = abs(math.atan2(abs(y2 - y1), dx))
-        if beta > steepest_beta:
-            steepest_beta = beta
-
-    if steepest_beta < 1e-6:
-        return None   # flat slope — no planar failure
-
-    # tan β = 0 guard already handled by < 1e-6 above
-    fos_inf = math.tan(phi_rad) / math.tan(steepest_beta)
-
-    # Apply pore pressure reduction (Bishop & Morgenstern, 1960):
-    #   FoS_inf(ru) = (tan φ' - ru / cos²β · tan φ') / tan β
-    #              = (1 - ru / cos²β) · tan φ' / tan β
-    #              ≈ (1 - ru) · tan φ' / tan β   (conservative approximation)
-    # Use the exact form:
-    if ru > 0.0:
-        cos_b = math.cos(steepest_beta)
-        reduction = 1.0 - ru / (cos_b ** 2)
-        fos_inf = max(0.0, reduction * math.tan(phi_rad) / math.tan(steepest_beta))
-
-    return fos_inf
+def slope_check_lines(analysis: dict) -> list[str]:
+    """Same check explanation for the slope page and both report formats."""
+    lines = ["Educational calculation only. No overall design approval is inferred."]
+    planar = analysis.get("planar_check") or {}
+    fos = planar.get("fos")
+    if fos is None:
+        lines.append("Dry planar hand check: not assessed. " +
+                     (planar.get("reason") or "The saved result does not include this check."))
+    else:
+        lines.append(
+            f"Dry planar hand check: tan({planar['phi_deg']:g}°) / "
+            f"tan({planar['beta_deg']:.3f}°) = {fos:.4f}. "
+            f"Unity check: {'BELOW 1.0' if fos < 1 else 'at or above 1.0'}; not a design criterion."
+        )
+    for key, label in (("static_bishop", "Static Bishop circular"),
+                       ("seismic_bishop_tbdy2018", "Pseudo-static Bishop circular")):
+        check = (analysis.get("methods") or {}).get(key) or {}
+        if check.get("enabled"):
+            lines.append(f"{label}: FoS {check['fos']:.4f}; "
+                         f"app threshold {check['min_fos_required']:.2f}: "
+                         f"{'met' if check['passes'] else 'not met'}.")
+        elif key == "seismic_bishop_tbdy2018":
+            lines.append(f"{label}: not run.")
+    if "ec7_da_passes" in analysis:
+        lines.append("EC7 DA1 circular checks: " +
+                     ("both combinations met the numerical criterion."
+                      if analysis["ec7_da_passes"] else "one or both combinations did not meet the numerical criterion."))
+    lines.append("Ordinary and Spencer use the Bishop-selected circle, not independent searches.")
+    if analysis.get("boundary_warning"):
+        lines.append("Search warning: " + analysis["boundary_warning"])
+    return lines
 
 
 # ── 1. Library helpers ────────────────────────────────────────────────────────
@@ -670,11 +663,15 @@ def run_wall_analysis(params: dict) -> dict:
                         float(params["gamma"]),
                         float(params["phi_k"]),
                         float(params.get("c_k", 0.0)))
-        # B-06 FIX (applied in Sprint 1): foundation soil read from dedicated fields.
+        # Falling back on truthiness would replace a valid zero strength input.
+        def foundation_value(key, fallback):
+            value = params.get(key)
+            return float(fallback if value in (None, "") else value)
+
         found_s = Soil("Foundation",
-                       float(params.get("gamma_found") or params["gamma"]),
-                       float(params.get("phi_k_found") or params["phi_k"]),
-                       float(params.get("c_k_found")   or params.get("c_k", 0.0)))
+                       foundation_value("gamma_found", params["gamma"]),
+                       foundation_value("phi_k_found", params["phi_k"]),
+                       foundation_value("c_k_found", params.get("c_k", 0.0)))
         # Sprint 6: wall_type, shear key, counterfort geometry
         wall = RetainingWall(
             h_wall               = float(params["H_wall"]),
@@ -1357,6 +1354,9 @@ def validate_sheet_pile_params(params: dict) -> list:
     """
     params = _normalise_sheet_pile_params(params)
     errs = []
+    if params.get("support", "propped") != "propped":
+        errs.append("Only propped sheet piles are assessed. Cantilever calculations are not implemented.")
+    h = None
     for f in ("h_retained", "phi_k", "gamma"):
         if params.get(f) is None or params.get(f) == "":
             errs.append(f"'{f}' is required.")
@@ -1388,8 +1388,10 @@ def validate_sheet_pile_params(params: dict) -> list:
     if z_w_raw is not None and z_w_raw != "":
         try:
             z_w = float(z_w_raw)
-            if z_w < 0:
-                errs.append("z_w must be >= 0.")
+            if not math.isfinite(z_w) or z_w < 0:
+                errs.append("z_w must be finite and >= 0.")
+            elif h is not None and h > 0 and z_w >= h:
+                errs.append("Water at or below excavation level is not assessed by this model.")
         except (TypeError, ValueError):
             errs.append("z_w must be a number.")
     return errs
@@ -1606,7 +1608,8 @@ def run_slope_analysis(params: dict) -> dict:
         )
         circ = sr.critical_circle
 
-        fos_inf = None if stratigraphy is not None else _infinite_slope_fos(slope, representative_soil, ru=ru)
+        planar_check = _dry_planar_check(slope, representative_soil, stratigraphy, phreatic_surface, ru, surcharge)
+        fos_inf = planar_check["fos"]
         fos_char_circular = sr.fos_min
         if fos_inf is not None and fos_inf < fos_char_circular:
             fos_char = fos_inf
@@ -1651,7 +1654,8 @@ def run_slope_analysis(params: dict) -> dict:
             if seismic_sr is None
             else seismic_sr.fos_min >= EARTHQUAKE_BISHOP_MIN_FOS
         )
-        overall_passes = static_passes and seismic_passes
+        # Compatibility flag for these numerical screens only, not compliance.
+        overall_passes = static_passes and seismic_passes and (fos_inf is None or fos_inf >= 1.0)
 
         static_circle = dict(cx=round(circ.cx, 3), cy=round(circ.cy, 3), r=round(circ.r, 3))
         static_method = dict(
@@ -1747,6 +1751,7 @@ def run_slope_analysis(params: dict) -> dict:
             fos_ordinary=ordinary_fos,
             fos_spencer=spencer_fos,
             governing_mechanism=governing_mechanism,
+            planar_check=planar_check,
             fos_d=round(ver.fos_d_min, 4),
             passes=overall_passes,
             static_bishop_passes=static_passes,
@@ -1946,6 +1951,7 @@ def export_pdf(analysis: dict, out_path: str,
         soil=soil,
         ru=ru,
         search_zone=_search_zone_from_analysis(analysis),
+        num_slices=int(analysis.get("num_slices", 20)),
         stratigraphy=stratigraphy,
         phreatic_surface=phreatic_surface,
         surcharge_kpa=surcharge["surcharge_kpa"],
@@ -1975,6 +1981,7 @@ def export_pdf(analysis: dict, out_path: str,
         job_ref=job_ref,
         calc_by=calc_by,
         checked_by=checked_by,
+        check_lines=slope_check_lines(analysis),
     )
     return out_path
 
@@ -1993,6 +2000,7 @@ def export_docx(analysis: dict, out_path: str,
         soil=soil,
         ru=ru,
         search_zone=_search_zone_from_analysis(analysis),
+        num_slices=int(analysis.get("num_slices", 20)),
         stratigraphy=stratigraphy,
         phreatic_surface=phreatic_surface,
         surcharge_kpa=surcharge["surcharge_kpa"],
@@ -2022,5 +2030,6 @@ def export_docx(analysis: dict, out_path: str,
         job_ref=job_ref,
         calc_by=calc_by,
         checked_by=checked_by,
+        check_lines=slope_check_lines(analysis),
     )
     return out_path

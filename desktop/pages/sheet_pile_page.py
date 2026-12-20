@@ -113,7 +113,7 @@ class SheetPilePage(QWidget):
         self.support_combo = QComboBox()
         self.support_combo.addItem("Propped at top", "propped_top")
         self.support_combo.addItem("Propped at mid-height", "propped_mid")
-        self.support_combo.addItem("Cantilever", "cantilever")
+        self.support_combo.addItem("Cantilever (not assessed)", "cantilever")
         self.z_prop_field = QLineEdit("")
         self.z_prop_field.setPlaceholderText("Auto from support (m, neg=above dredge)")
 
@@ -269,13 +269,25 @@ class SheetPilePage(QWidget):
             result["plot_png"] = api.export_sheet_pile_plot_png(result, dpi=130)
         return result
 
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = None
+        self.export_bar.set_enabled_state(False)
+        self.results_table.clearContents()
+        for label in (self.governing_label, self.d_label, self.length_label,
+                      self.t_label, self.m_max_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current sheet pile result.")
+
     def run_analysis(self) -> None:
+        self._clear_result()
         try:
             payload = self._build_payload()
             errors = api.validate_sheet_pile_params(payload)
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
+            self.result_badge.set_pass_state(False)
+            self.result_badge.setText("INPUT ERROR")
             self._push_status("Input Error", str(exc), False)
             QMessageBox.warning(self, "Invalid Sheet Pile Input", str(exc))
             return
@@ -334,6 +346,7 @@ class SheetPilePage(QWidget):
         )
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
         self.plot_canvas.show_message("Sheet pile analysis failed.")

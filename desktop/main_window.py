@@ -209,7 +209,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Running: {running_list}…")
         else:
             self.progress_bar.hide()
-            if status in ("PASS", "FAIL"):
+            if status in ("PASS", "FAIL", "Calculated", "Review checks"):
                 self.statusBar().showMessage(f"{name}: {status} — {state.get('summary', '')}")
             elif status in ("Error", "Input Error"):
                 self.statusBar().showMessage(f"{name}: {status}")

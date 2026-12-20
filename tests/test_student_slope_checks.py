@@ -1,0 +1,134 @@
+"""Independent hand check and regression checks for the student slope workflow."""
+
+import math
+from copy import deepcopy
+
+import pytest
+
+import api
+
+DRY = {
+    "gamma": 19, "phi_k": 35, "c_k": 0,
+    "slope_points": [[0, 3], [6, 3], [12, 0], [18, 0]],
+    "ru": 0, "n_cx": 14, "n_cy": 14, "n_r": 8, "num_slices": 24,
+}
+
+
+@pytest.fixture(scope="module")
+def dense_sand():
+    result = api.run_slope_analysis(DRY)
+    assert result["ok"], result
+    return result
+
+
+@pytest.fixture(scope="module")
+def below_unity():
+    result = api.run_slope_analysis({**DRY, "phi_k": 26.4})
+    assert result["ok"], result
+    return result
+
+
+def test_dry_sand_matches_hand_calculation(dense_sand):
+    # Geometry sets rise/run = 3/6; expected is independent of grid and slices.
+    expected = math.tan(math.radians(35)) / (3 / 6)
+    assert expected == pytest.approx(1.4004150764, abs=1e-9)
+    assert dense_sand["planar_check"]["beta_deg"] == pytest.approx(26.565051, abs=1e-6)
+    assert dense_sand["planar_check"]["fos"] == pytest.approx(expected, abs=1e-9)
+    assert dense_sand["fos_char"] == pytest.approx(expected, abs=0.00005)
+    assert dense_sand["governing_mechanism"] == "infinite_slope"
+
+
+def test_circular_pass_cannot_hide_planar_below_unity(below_unity):
+    assert below_unity["fos_char"] == pytest.approx(0.9928, abs=0.00005)
+    assert below_unity["static_bishop_passes"] is True
+    assert below_unity["ec7_da_passes"] is True
+    assert below_unity["passes"] is False
+    assert any("BELOW 1.0" in line for line in api.slope_check_lines(below_unity))
+
+
+@pytest.mark.parametrize("extra,word", [
+    ({"phreatic_surface_points": [[0, 1], [18, 0]]}, "dry"),
+    ({"surcharge_kpa": 10}, "surcharge"),
+    ({"ru": 0.1}, "dry"),
+    ({"c_k": 0.2}, "cohesionless"),
+])
+def test_dry_planar_scope(extra, word):
+    result = api.run_slope_analysis({**DRY, **extra, "n_cx": 8, "n_cy": 8, "n_r": 5})
+    assert result["ok"], result
+    assert result["fos_char_infinite_slope"] is None
+    assert result["governing_mechanism"] == "circular"
+    assert word in result["planar_check"]["reason"]
+
+
+def test_reports_match_recorded_numerical_checks(tmp_path, below_unity):
+    from pypdf import PdfReader
+    from docx import Document
+
+    pdf = tmp_path / "slope.pdf"
+    docx = tmp_path / "slope.docx"
+    api.export_pdf(below_unity, str(pdf))
+    api.export_docx(below_unity, str(docx))
+    doc = Document(docx)
+    outputs = [
+        "\n".join(page.extract_text() or "" for page in PdfReader(pdf).pages),
+        "\n".join([p.text for p in doc.paragraphs] +
+                  [c.text for table in doc.tables for row in table.rows for c in row.cells]),
+    ]
+    for output in outputs:
+        assert "DA1 circular numerical check only" in output
+        assert "BELOW 1.0" in output
+        assert "0.9928" in output
+        for combination in ("comb1", "comb2"):
+            assert f"{below_unity[combination]['fos_d']:.4f}" in output
+
+
+def test_desktop_exposes_conflict_and_clears_failed_result(qapp, monkeypatch, below_unity):
+    from PySide6.QtWidgets import QMessageBox
+    from desktop.pages.slope_page import SlopePage
+
+    states = []
+    page = SlopePage(lambda _, state: states.append(state))
+    page._on_result(deepcopy(below_unity))
+    assert page.result_badge.text() == "Review checks"
+    assert states[-1]["passes"] is None
+    assert "0.9928" in page.check_text.toPlainText()
+    assert "BELOW 1.0" in page.check_text.toPlainText()
+    assert page.export_bar.pdf_button.isEnabled()
+
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
+    page.gamma_field.setText("not a number")
+    page.run_analysis()
+    assert page.last_result is None
+    assert not page.export_bar.pdf_button.isEnabled()
+    assert not page.export_bar.docx_button.isEnabled()
+    assert page.fos_label.text() == "-"
+
+
+@pytest.mark.parametrize("status", ["Calculated", "Review checks"])
+def test_slope_completion_replaces_running_status(qapp, qtbot, status):
+    from desktop.main_window import MainWindow
+
+    window = MainWindow(qapp)
+    qtbot.addWidget(window)
+    window._on_module_status("Slope", {"status": "Running"})
+    assert "Running" in window.statusBar().currentMessage()
+    window._on_module_status("Slope", {"status": status, "passes": None})
+    assert window.statusBar().currentMessage().startswith(f"Slope: {status}")
+    assert window.dashboard_page.cards["Slope"]["completed"]
+
+
+def test_student_can_run_dense_sand_from_desktop(qtbot):
+    from PySide6.QtCore import Qt
+    from desktop.pages.slope_page import SlopePage
+
+    page = SlopePage()
+    qtbot.addWidget(page)
+    page.show()
+    index = page.preset_combo.findText("Dry Dense Sand (1V:2H) — Hand Check")
+    assert index > 0
+    page.preset_combo.setCurrentIndex(index)
+    qtbot.mouseClick(page.run_button, Qt.LeftButton)
+    qtbot.waitUntil(lambda: page.last_result is not None, timeout=45000)
+    page.output_tabs.setCurrentWidget(page.check_text)
+    assert "1.4004" in page.check_text.toPlainText()
+    assert page.export_bar.pdf_button.isEnabled()

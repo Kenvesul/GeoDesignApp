@@ -24,6 +24,7 @@ import io
 import os
 import math
 import tempfile
+from xml.sax.saxutils import escape
 from datetime import date
 
 import matplotlib
@@ -324,6 +325,7 @@ def generate_slope_report(
     job_ref         : str   = "—",
     calc_by         : str   = "DesignApp",
     checked_by      : str   = "—",
+    check_lines     : list[str] | None = None,
 ) -> None:
     """
     Generates a single-page PDF calculation sheet for slope stability analysis.
@@ -368,8 +370,10 @@ def generate_slope_report(
     story.append(Spacer(1, 4 * mm))
 
     # ── 4. Verdict ────────────────────────────────────────────────────────
-    story.append(Paragraph("3. Verdict", st["h2"]))
+    story.append(Paragraph("3. DA1 circular numerical check only", st["h2"]))
     story.append(_verdict_block(verification, st))
+    for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
+        story.append(Paragraph(escape(line), st["body"]))
     story.append(Spacer(1, 4 * mm))
 
     # ── 5. Slice table ────────────────────────────────────────────────────
@@ -1153,6 +1157,9 @@ def generate_project_report(
         passes = a.get("passes", False)
         status = "PASS ✓" if passes else "FAIL ✗"
         s_col  = _PASS_GREEN if passes else _FAIL_RED
+        if a.get("analysis_type") == "slope":
+            status = "See separate checks"
+            s_col = _DARK_BLUE
         sum_rows.append([
             Paragraph(str(i),            st["cell"]),
             Paragraph(_analysis_label(a), st["cell"]),

@@ -222,7 +222,7 @@ class ProjectDashboard(QWidget):
         card["status"].setText(status_text)
         card["summary"].setText(summary_text)
         card["passes"] = passes
-        card["completed"] = status_text in ("PASS", "FAIL")
+        card["completed"] = status_text in ("PASS", "FAIL", "Calculated", "Review checks")
 
         if passes is True:
             colour = "#16a34a"

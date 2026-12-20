@@ -293,7 +293,7 @@ def _da1_table(doc: Document, verification: "VerificationResult") -> None:
             f"{combo.gamma_phi:.2f}",
             f"{combo.phi_d:.1f}",
             f"{combo.c_d:.2f}",
-            f"{combo.fos_d:.3f}",
+            f"{combo.fos_d:.4f}",
             txt,
         ]
         for j, val in enumerate(row_data):
@@ -342,7 +342,7 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
     )
 
     suffix_run = para.add_run(
-        f"    (Governing: {gov_label}, FoS_d = {gov_combo.fos_d:.3f})"
+        f"    (Governing: {gov_label}, FoS_d = {gov_combo.fos_d:.4f})"
     )
     suffix_run.font.size = Pt(10)
 
@@ -407,6 +407,7 @@ def generate_slope_report_docx(
     calc_by:        str   = "",
     checked_by:     str   = "",
     date:           str   = "",
+    check_lines:    list[str] | None = None,
 ) -> None:
     """
     Generate an editable Word (.docx) slope stability calculation sheet.
@@ -470,7 +471,10 @@ def generate_slope_report_docx(
     # ── 3. EC7 DA1 verification ──────────────────────────────────────────────
     _section_heading(doc, "2.  EC7 DA1 Verification  (EN 1997-1:2004 §2.4.7.3)")
     _da1_table(doc, verification)
+    doc.add_paragraph("DA1 circular numerical check only")
     _verdict_paragraph(doc, verification)
+    for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
+        doc.add_paragraph(line)
 
     # ── 4. Slice summary ─────────────────────────────────────────────────────
     _section_heading(doc, "3.  Slice Summary  (Bishop 1955 — first 12 slices)")
