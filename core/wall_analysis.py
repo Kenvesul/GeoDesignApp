@@ -516,20 +516,25 @@ def _design_c(c_k: float, g_c: float) -> float:
 
 
 def _select_ka(wall: RetainingWall, phi_d: float) -> float:
-    """
-    Selects Ka using Coulomb if wall friction is non-zero, Rankine otherwise.
-
-    Coulomb is used when delta_wall > 0 (wall friction mobilised).
-    For a smooth or conservative design, Rankine (delta=0) is appropriate.
-    """
-    if wall.delta_wall > 0.0:
-        return ka_coulomb(
-            phi_d  = phi_d,
-            delta  = min(wall.delta_wall, phi_d),  # delta <= phi_d always
-            beta   = wall.beta_backfill,
-            alpha  = wall.alpha_wall,
-        )
+    """Resultant coefficient on the vertical pressure plane."""
+    if wall.alpha_wall != 90:
+        raise ValueError("Battered back faces are not assessed; alpha_wall must be 90.")
+    if wall.delta_wall or wall.beta_backfill:
+        return ka_coulomb(phi_d, wall.delta_wall, wall.beta_backfill, wall.alpha_wall)
     return ka_rankine(phi_d)
+
+
+def _heel_fill(wall: RetainingWall, gamma: float) -> tuple[float, float, float]:
+    """Height at rear edge of footing, soil weight and first moment about toe."""
+    width = wall.b_heel
+    rise = width * math.tan(math.radians(wall.beta_backfill))
+    height = wall.h_wall + rise
+    if height <= 0:
+        raise ValueError("Backfill must cover the heel.")
+    block = gamma * width * wall.h_wall
+    wedge = gamma * width * rise / 2
+    moment = block * wall.x_heel_soil_centroid + wedge * (wall.b_base - width/3)
+    return height, block + wedge, moment
 
 
 def _base_friction_angle(wall: RetainingWall, phi_d_foundation: float) -> float:
@@ -580,84 +585,28 @@ def _assemble_forces(
     c_d_found   = _design_c(  foundation.c_k,   g_c)
 
     ka = _select_ka(wall, phi_d_back)
+    height, heel_weight, heel_moment = _heel_fill(wall, backfill.gamma)
+    Pa_char, y_a = active_thrust(h=height, gamma=backfill.gamma, ka=ka, c_d=c_d_back)
+    q = surcharge.q if surcharge is not None else 0.
+    Pa_q_char = ka * q * height
+    delta = math.radians(wall.delta_wall)
+    horizontal, vertical = math.cos(delta), math.sin(delta)
 
-    # ── Active thrust on stem (retained height = h_wall) ─────────────────
-    Pa_char, y_a = active_thrust(
-        h    = wall.h_wall,
-        gamma= backfill.gamma,
-        ka   = ka,
-        c_d  = c_d_back,
-    )
-    y_Pa_from_toe = y_a + wall.t_base
+    # The components of each inclined thrust carry the same action factor.
+    H_drive = horizontal * (gG_unfav*Pa_char + gQ*Pa_q_char)
+    MO_perm_char = horizontal * Pa_char * (y_a + wall.t_base)
+    MO_var_char = horizontal * Pa_q_char * (height/2 + wall.t_base)
+    MO = gG_unfav * MO_perm_char + gQ * MO_var_char
 
-    H_soil_factored = gG_unfav * Pa_char
-
-    # ── Surcharge contribution ────────────────────────────────────────────
-    Pa_q_char           = 0.0
-    y_Pa_q_from_toe     = (wall.h_wall / 2.0) + wall.t_base
-    V_surcharge_on_heel = 0.0
-
-    if surcharge is not None:
-        Pa_q_char           = ka * surcharge.q * wall.h_wall
-        V_surcharge_on_heel = surcharge.q * wall.b_heel
-
-    H_q_factored = gQ * Pa_q_char
-
-    # ── Total factored horizontal driving ─────────────────────────────────
-    H_drive = H_soil_factored + H_q_factored
-
-    # ── Vertical component of active thrust (wall friction δ > 0) ─────────
-    delta_r       = math.radians(wall.delta_wall)
-    V_active_char = Pa_char * math.tan(delta_r)   # stabilising
-
-    # ── Counterfort weight (counterfort wall type only) ────────────────────
-    # Counterforts are permanent concrete, treated as favourable (stabilising).
-    W_cf_char = wall.w_counterforts   # characteristic (kN/m run)
-
-    # ── Factored vertical forces (stabilising) ─────────────────────────────
-    W_stem_f      = gG_fav * wall.w_stem
-    W_base_f      = gG_fav * wall.w_base
-    W_soil_heel_f = gG_fav * backfill.gamma * wall.b_heel * wall.h_wall
-    W_cf_f        = gG_fav * W_cf_char
-    V_active_f    = gG_fav * V_active_char
-    V_surcharge_f = gQ     * V_surcharge_on_heel
-
-    N_total = W_stem_f + W_base_f + W_soil_heel_f + W_cf_f + V_active_f + V_surcharge_f
-
-    # ── Restoring moments about toe ────────────────────────────────────────
-    MR = (
-        W_stem_f      * wall.x_stem_centroid         +
-        W_base_f      * wall.x_base_centroid          +
-        W_soil_heel_f * wall.x_heel_soil_centroid     +
-        W_cf_f        * wall.x_heel_soil_centroid     +  # centerforts above heel
-        V_active_f    * wall.b_base                   +  # at back face of wall
-        gQ * V_surcharge_on_heel * wall.x_heel_soil_centroid
-    )
-
-    # ── Overturning moments about toe ──────────────────────────────────────
-    MO = (
-        H_soil_factored * y_Pa_from_toe   +
-        H_q_factored    * y_Pa_q_from_toe
-    )
-
-    # ── Characteristic (unfactored) moment components for EQU check ────────
-    # These use the CHARACTERISTIC material strengths (phi_k, not phi_d)
-    # via the factored forces assembled above — when called with g_phi=1.0
-    # they give the M1/EQU characteristic values directly.
-    N_perm_char  = (wall.w_stem + wall.w_base +
-                    backfill.gamma * wall.b_heel * wall.h_wall +
-                    W_cf_char + V_active_char)
-
-    MR_perm_char = (wall.w_stem      * wall.x_stem_centroid         +
-                    wall.w_base      * wall.x_base_centroid          +
-                    backfill.gamma * wall.b_heel * wall.h_wall *
-                                      wall.x_heel_soil_centroid      +
-                    W_cf_char        * wall.x_heel_soil_centroid     +
-                    V_active_char    * wall.b_base)
-
-    MR_var_char  = V_surcharge_on_heel * wall.x_heel_soil_centroid
-    MO_perm_char = Pa_char   * y_Pa_from_toe
-    MO_var_char  = Pa_q_char * y_Pa_q_from_toe
+    dead = wall.w_stem + wall.w_base + heel_weight + wall.w_counterforts
+    dead_moment = (wall.w_stem * wall.x_stem_centroid + wall.w_base * wall.x_base_centroid
+                   + heel_moment + wall.w_counterforts * wall.x_heel_soil_centroid)
+    V_q = q * wall.b_heel
+    N_perm_char = dead + vertical * Pa_char
+    MR_perm_char = dead_moment + vertical * Pa_char * wall.b_base
+    MR_var_char = V_q * wall.x_heel_soil_centroid + vertical * Pa_q_char * wall.b_base
+    N_total = gG_fav*dead + gG_unfav*vertical*Pa_char + gQ*(V_q + vertical*Pa_q_char)
+    MR = gG_fav*dead_moment + gG_unfav*vertical*Pa_char*wall.b_base + gQ*MR_var_char
 
     return dict(
         phi_d_back   = phi_d_back,
@@ -775,7 +724,11 @@ def _check_base_pressure(
     MO  = f["MO"]
     B   = wall.b_base
 
-    x_res = (MR - MO) / max(N, 1e-9)
+    if not N > 0:
+        raise ValueError("No compressive base contact: nonpositive normal force.")
+    x_res = (MR - MO) / N
+    if not 0 < x_res < B:
+        raise ValueError("No compressive base contact: resultant outside footing; pressures withheld.")
     e     = abs(B / 2.0 - x_res)
     B_eff = B - 2.0 * e
 
@@ -785,9 +738,8 @@ def _check_base_pressure(
         q_max = (N / B) * (1.0 + 6.0 * e / B)
         q_min = (N / B) * (1.0 - 6.0 * e / B)
     else:
-        q_max = (2.0 * N) / (3.0 * max(B / 2.0 - e, 1e-9))
+        q_max = (2.0 * N) / (3.0 * (B / 2.0 - e))
         q_min = 0.0
-        B_eff = max(B_eff, 0.01)
 
     return BasePressureResult(
         N_total      = N,
@@ -842,11 +794,9 @@ def _check_bearing_capacity(
 
     # Effective base as strip foundation; clamp e_B to safe range
     B_base  = wall.b_base
-    e_raw   = base_press.e
-    e_safe  = min(e_raw, B_base / 2.0 - 1e-4)   # prevent Foundation ValueError
     Df      = wall.t_base                         # conservative embedment
 
-    fdn = Foundation(B=B_base, Df=Df, L=None, e_B=e_safe)   # strip (L=None)
+    fdn = Foundation(B=B_base, Df=Df, L=None, e_B=base_press.e)   # strip (L=None)
 
     N_total = f["N_total"]
     H_drive = f["H_drive"]
@@ -861,7 +811,7 @@ def _check_bearing_capacity(
         beta_ground = 0.0,
     )
 
-    q_applied   = N_total / max(base_press.B_eff, 1e-4)
+    q_applied   = N_total / base_press.B_eff
     utilisation = q_applied / max(br.q_ult, 1e-9)
     passes      = utilisation <= 1.0
 
@@ -925,48 +875,22 @@ def _check_equ_overturning(
     # ── Characteristic Ka (M1: unfactored phi_k) ──────────────────────────
     # For Coulomb: use phi_k directly (not phi_d).  For Rankine: same.
     ka_char = _select_ka(wall, backfill.phi_k)
-
-    # ── Characteristic active thrust ──────────────────────────────────────
-    Pa_char, y_a  = active_thrust(
-        h    = wall.h_wall,
-        gamma= backfill.gamma,
-        ka   = ka_char,
-        c_d  = 0.0,  # cohesion excluded for EQU (conservative for overturning)
-    )
-    y_Pa_from_toe = y_a + wall.t_base
-
-    # ── Surcharge lateral ─────────────────────────────────────────────────
-    Pa_q_char       = 0.0
-    y_Pa_q_from_toe = (wall.h_wall / 2.0) + wall.t_base
-
-    if surcharge is not None:
-        Pa_q_char = ka_char * surcharge.q * wall.h_wall
-    # Variable restoring (surcharge on heel) = 0 for EQU — conservative.
-
-    # ── Vertical component of active thrust (wall friction) ───────────────
-    V_active_char = Pa_char * math.tan(math.radians(wall.delta_wall))
-
-    # ── Characteristic permanent verticals ────────────────────────────────
-    W_cf_char    = wall.w_counterforts
-    N_perm_char  = (wall.w_stem + wall.w_base +
-                    backfill.gamma * wall.b_heel * wall.h_wall +
-                    W_cf_char + V_active_char)
-
-    # ── Characteristic permanent restoring moment about toe ───────────────
+    height, heel_weight, heel_moment = _heel_fill(wall, backfill.gamma)
+    Pa_char, y_a = active_thrust(h=height, gamma=backfill.gamma, ka=ka_char, c_d=0.)
+    Pa_q_char = ka_char * surcharge.q * height if surcharge is not None else 0.
+    delta = math.radians(wall.delta_wall)
+    V_active_char = Pa_char * math.sin(delta)
+    N_perm_char = (wall.w_stem + wall.w_base + heel_weight
+                   + wall.w_counterforts + V_active_char)
     MR_perm_char = (
-        wall.w_stem     * wall.x_stem_centroid      +
-        wall.w_base     * wall.x_base_centroid       +
-        backfill.gamma * wall.b_heel * wall.h_wall *
-                          wall.x_heel_soil_centroid  +
-        W_cf_char       * wall.x_heel_soil_centroid  +
-        V_active_char   * wall.b_base
+        wall.w_stem * wall.x_stem_centroid + wall.w_base * wall.x_base_centroid
+        + heel_moment + wall.w_counterforts * wall.x_heel_soil_centroid
+        + V_active_char * wall.b_base
     )
+    # No credit for stabilising variable loads in the EQU check.
+    MO_perm_char = Pa_char * math.cos(delta) * (y_a + wall.t_base)
+    MO_var_char = Pa_q_char * math.cos(delta) * (height/2 + wall.t_base)
 
-    # ── Characteristic overturning moments ────────────────────────────────
-    MO_perm_char = Pa_char   * y_Pa_from_toe
-    MO_var_char  = Pa_q_char * y_Pa_q_from_toe
-
-    # ── Apply EQU factors (Table A.2) ─────────────────────────────────────
     MR_equ = EQU_G_FAV   * MR_perm_char
     MO_equ = EQU_G_UNFAV * MO_perm_char + EQU_Q * MO_var_char
     N_equ  = EQU_G_FAV   * N_perm_char
@@ -1001,23 +925,9 @@ def _compute_stem_structural(
 ) -> StemStructuralResult:
     """
     Computes the bending moment and shear force distribution along the
-    cantilever stem under the governing ULS factored loading.
-
-    The stem is treated as a vertical cantilever of height h_wall, fixed
-    at the base–stem junction.  The horizontal distributed load is the
-    ULS active pressure profile:
-
-        p(z) = Ka · γ · z + Ka · q_sur        [kPa]
-
-    Integrating from the free top (z=0) downward:
-
-        V(z) = Ka·γ·z²/2 + Ka·q_sur·z           [kN/m]
-        M(z) = Ka·γ·z³/6 + Ka·q_sur·z²/2        [kN·m/m]
-
-    The factored loads (gG_unfav · Ka · γ or gQ · Ka · q) should be used
-    for structural design.  Here Ka is already computed from the factored
-    soil strength (phi_d), and the load factors gG/gQ are accounted for
-    in the surcharge magnitude passed in from _assemble_forces.
+    cantilever stem under the horizontal component of the active pressure.
+    Use design strength but unfactored actions, excluding cohesion. This is
+    a load diagram, not a factored structural design envelope.
 
     Reference:
         Craig's Soil Mechanics, 9th ed., §11.2.
@@ -1031,6 +941,7 @@ def _compute_stem_structural(
     :param n_points:  Number of diagram nodes (default 20).
     :return:          StemStructuralResult with M_max, V_max and full diagram.
     """
+    ka *= math.cos(math.radians(wall.delta_wall))
     h   = wall.h_wall
     gam = backfill.gamma
     q   = surcharge.q if surcharge is not None else 0.0
@@ -1152,6 +1063,11 @@ def analyse_wall_da1(
     """
     warnings: list[str] = []
 
+    if wall.beta_backfill or wall.delta_wall:
+        warnings.append(
+            "Vertical pressure plane at rear of heel down to slab top; thrust inclined "
+            "by delta_wall. Verify virtual-plane angle and height for this project."
+        )
     if wall.b_heel <= 0:
         warnings.append(
             f"Heel b_heel = {wall.b_heel:.3f} m ≤ 0. "

@@ -110,7 +110,7 @@ def test_warning_rules_distinguish_clipped_arc_and_decision_flip():
 
 def test_matched_published_components():
     rows = [r for r in structures.comparisons() if r["kind"] == "published component"]
-    assert len(rows) == 10
+    assert len(rows) == 12
     assert not [r["label"] for r in rows if not r["within"]]
 
 

@@ -86,12 +86,9 @@ def walls():
     yield check("stem M kNm/m unfactored pressures C2 phi", wall["stem"]["M_max"],
                 ka*(18*125/6+10*25/2), .001)
     narrow = api.run_wall_analysis(dict(p, B_base=2, B_toe=.3))
-    if narrow["ok"]:
-        base = narrow["comb1"]["base_press"]
-        if base["e"] >= 1:
-            # There is no reference pressure when equilibrium is impossible.
-            yield dict(check("no contact: pressure should be unavailable",
-                             int(base.get("q_max") is not None), 0, 0, kind="guard"), reported=base)
+    blocked = not narrow["ok"] and any("base contact" in e for e in narrow["errors"])
+    yield check("no contact: pressure should be unavailable",
+                int(not blocked), 0, 0, kind="guard")
     jrc = dict(gamma=19, phi_k=32.5, H_wall=6, B_base=3.9, B_toe=.95, t_stem_base=.7,
                t_stem_top=.7, t_base=.8, beta_backfill=20, surcharge_kpa=5)
     inclined = calculate(api.run_wall_analysis, dict(jrc, delta_wall=20))
@@ -100,6 +97,9 @@ def walls():
     for key, target in (("comb1", .365), ("comb2", .486)):
         yield check(f"JRC A.4 Ka resultant {key}", inclined[key]["ka"], target, .00055,
                     kind="published component")
+    for key, target in (("comb1", .343), ("comb2", .457)):
+        yield check(f"JRC A.4 horizontal Ka {key}", inclined[key]["ka_horizontal"],
+                    target, .00055, kind="published component")
     smooth = calculate(api.run_wall_analysis, jrc)
     level = calculate(api.run_wall_analysis, dict(jrc, beta_backfill=0))
     yield check("smooth wall: beta=20 changes thrust or warns",

@@ -641,7 +641,7 @@ def run_foundation_analysis(params: dict) -> dict:
         )
 
     r = _safe(_run)
-    if "error" in r and "ok" not in r:
+    if "error" in r and not r.get("ok"):
         r.update(ok=False, version=_VERSION,
                  analysis_type="foundation",
                  errors=[r.get("error", "Unknown error")])
@@ -705,6 +705,8 @@ def run_wall_analysis(params: dict) -> dict:
             counterfort_thickness= float(params.get("counterfort_thickness", 0.0)),
         )
         q         = float(params.get("surcharge_kpa", 0.0))
+        if not math.isfinite(q) or q < 0:
+            raise ValueError("Wall surcharge must be finite and nonnegative.")
         surcharge = UniformSurcharge(q=q) if q > 0 else None
 
         res = analyse_wall_da1(wall, backfill, found_s, surcharge=surcharge)
@@ -739,6 +741,7 @@ def run_wall_analysis(params: dict) -> dict:
         def _c(c):
             return dict(label=c.label,
                         ka=round(c.ka, 4), Pa=round(c.Pa, 2),
+                        ka_horizontal=round(c.ka * math.cos(math.radians(wall.delta_wall)), 6),
                         sliding=_sl(c.sliding),
                         overturn=_ov(c.overturn),
                         base_press=_bp(c.base_press),
@@ -777,7 +780,7 @@ def run_wall_analysis(params: dict) -> dict:
                                  wall_type=wall.wall_type,
                                  shear_key_depth=wall.shear_key_depth,
                                  counterfort_spacing=wall.counterfort_spacing),
-            Ka            = round(ka_rankine(backfill.phi_k), 4),
+            Ka            = round(res.comb1.ka, 4),
             Kp            = round(kp_rankine(backfill.phi_k), 4),
             comb1         = _c(res.comb1),
             comb2         = _c(res.comb2),
@@ -799,7 +802,7 @@ def run_wall_analysis(params: dict) -> dict:
         )
 
     r = _safe(_run)
-    if "error" in r and "ok" not in r:
+    if "error" in r and not r.get("ok"):
         r.update(ok=False, version=_VERSION,
                  analysis_type="wall",
                  errors=[r.get("error", "Unknown error")])
@@ -1148,7 +1151,7 @@ def run_pile_analysis(params: dict) -> dict:
         )
 
     r = _safe(_run)
-    if "error" in r and "ok" not in r:
+    if "error" in r and not r.get("ok"):
         r.update(ok=False, version=_VERSION, analysis_type="pile",
                  errors=[r.get("error", "Unknown error")])
     return r
@@ -1852,7 +1855,7 @@ def run_slope_analysis(params: dict) -> dict:
         )
 
     r = _safe(_run)
-    if "error" in r and "ok" not in r:
+    if "error" in r and not r.get("ok"):
         r["ok"] = False
         r["version"] = _VERSION
         r["analysis_type"] = "slope"

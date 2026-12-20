@@ -157,3 +157,20 @@ def test_requested_time_is_not_t95(layered):
     out = api.run_foundation_analysis(dict(B=2, L=4, Df=1, gamma=18, phi_k=30,
                                            Gk=800, t_target_U=.5, **soil))
     assert (out["t_target_U"], out["t_target_years"], out["t_95_years"]) == (.5, .79, 4.52)
+
+
+def test_wall_pressure_plane_and_loss_of_contact():
+    p = dict(gamma=18, phi_k=30, H_wall=5, B_base=3, B_toe=.8, surcharge_kpa=10)
+    narrow = api.run_wall_analysis(dict(p, B_base=2, B_toe=.3))
+    assert not narrow["ok"] and "base contact" in narrow["errors"][0]
+    assert "comb1" not in narrow
+    assert not api.run_wall_analysis(dict(p, alpha_wall=80))["ok"]
+    level = api.run_wall_analysis(p)
+    inclined = api.run_wall_analysis(dict(p, beta_backfill=12))
+    assert inclined["comb1"]["Pa"] > level["comb1"]["Pa"]
+    out = api.run_wall_analysis(dict(p, beta_backfill=12, delta_wall=15))
+    h = 5 + out["wall"]["b_heel"] * math.tan(math.radians(12))
+    comb = out["comb1"]
+    expected = comb["ka_horizontal"] * (1.35*18*h*h/2 + 1.5*10*h)
+    assert comb["sliding"]["H_drive"] == pytest.approx(expected, abs=.006)
+    assert out["Ka"] == comb["ka"]
