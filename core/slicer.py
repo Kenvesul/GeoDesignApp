@@ -89,69 +89,49 @@ class Slice:
 # Intersection helper
 # ---------------------------------------------------------------------------
 
-def _find_circle_slope_intersections(
-    slope: SlopeGeometry,
-    circle: SlipCircle,
-    n_scan: int = 2000,
-) -> tuple[float, float] | None:
+def closed_arcs(slope: SlopeGeometry, circle: SlipCircle) -> list[tuple[float, float]]:
+    """Intersect each terrain segment with the lower semicircle.
+
+    Adjacent roots delimit separate masses. A model edge is never a root
+    unless it actually lies on the circle. Retain tangencies at vertices.
     """
-    Numerically locates the x-range where the slip circle lies BELOW the
-    ground surface (i.e., where a valid sliding mass exists).
-
-    Strategy: scan the circle's horizontal extent and detect sign changes of
-        f(x) = y_surface(x) − y_circle(x)
-    The slip mass exists where f(x) > 0.
-
-    :param slope:   SlopeGeometry instance.
-    :param circle:  SlipCircle instance.
-    :param n_scan:  Number of scan points (higher → more accurate).
-    :return:        (x_start, x_end) of the valid mass, or None if not found.
-    """
-    # Scan within the overlap of circle and slope extents
-    x_lo = max(circle.x_left,  slope.x_min)
-    x_hi = min(circle.x_right, slope.x_max)
-
-    if x_lo >= x_hi:
-        return None
-
-    dx    = (x_hi - x_lo) / n_scan
-    x_arr = [x_lo + i * dx for i in range(n_scan + 1)]
-
-    def gap(x: float) -> float | None:
-        y_s = slope.get_y_at_x(x)
-        y_c = circle.get_y_at_x(x)
-        if y_s is None or y_c is None:
-            return None
-        return y_s - y_c
-
-    # Find leftmost entry (gap transitions from ≤0 to >0)
-    x_start = x_end = None
-    prev = gap(x_arr[0])
-
-    # Edge case: sliding mass begins exactly at the scan boundary
-    if prev is not None and prev > 0:
-        x_start = x_arr[0]
-
-    for x in x_arr[1:]:
-        curr = gap(x)
-        if curr is None:
-            prev = curr
+    roots = []
+    eps = 1e-9 * max(1.0, circle.r)
+    for (x, y), (end, top) in zip(slope.points, slope.points[1:]):
+        dx, dy = end-x, top-y
+        length = math.hypot(dx, dy)
+        tx, ty = dx/length, dy/length
+        along = (circle.cx-x)*tx + (circle.cy-y)*ty
+        normal = (circle.cy-y)*tx - (circle.cx-x)*ty
+        delta = circle.r**2 - normal**2
+        if delta < -1e-12 * circle.r**2:
             continue
-        if prev is not None:
-            if prev <= 0 and curr > 0:          # entering the mass
-                x_start = x
-            elif prev > 0 and curr <= 0:        # leaving the mass
-                x_end = x
-        prev = curr
+        half = math.sqrt(delta) if delta > 1e-12 * circle.r**2 else 0.0
+        for distance in (along-half, along+half):
+            if -eps <= distance <= length+eps and y+distance*ty <= circle.cy+eps:
+                at = min(end, max(x, x+distance*tx))
+                if not roots or at-roots[-1] > eps:
+                    roots.append(at)
+    spans = []
+    for a, b in zip(roots, roots[1:]):
+        mid = (a+b)/2
+        base = circle.get_y_at_x(mid)
+        if base is not None and slope.get_y_at_x(mid) > base+eps:
+            spans.append((a, b))
+    return spans
 
-    # Handle case where scan ends while still inside the mass
-    if x_start is not None and x_end is None:
-        x_end = x_arr[-1]
 
-    if x_start is None or x_end is None or x_start >= x_end:
+def _find_circle_slope_intersections(slope: SlopeGeometry, circle: SlipCircle):
+    spans = closed_arcs(slope, circle)
+    if circle.span is not None:
+        for span in spans:
+            if all(math.isclose(x, y, rel_tol=0, abs_tol=1e-7) for x, y in zip(span, circle.span)):
+                return span
         return None
-
-    return x_start, x_end
+    # Standalone circle calls select the largest elevation change. Grid
+    # search evaluates every disconnected arc and records its chosen span.
+    return max(spans, default=None,
+               key=lambda p: abs(slope.get_y_at_x(p[0])-slope.get_y_at_x(p[1])))
 
 
 def _default_crest_interval(slope: SlopeGeometry) -> tuple[float, float] | None:

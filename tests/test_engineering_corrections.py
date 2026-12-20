@@ -35,3 +35,34 @@ def test_invalid_inertial_inputs_fail_closed(field, value):
                             SDS=.85, FS=1.2, kh=.1, ground_class="ZD")
     params[field] = value
     assert not api.run_slope_analysis(params)["ok"]
+
+
+def test_arc_closure_floor_and_separate_masses():
+    ground = SlopeGeometry(slopes.profile())
+    with pytest.raises(ValueError):
+        create_slices(ground, SlipCircle(20.25, 13.909, 17.464), Soil("test", 19, 24, 1))
+    circle = SlipCircle(12.202144317061144, 8.979646020299148, 8.981921006933563)
+    ss = create_slices(ground, circle, Soil("test", 19, 24, 1))
+    assert ss[-1].x+ss[-1].b/2 == pytest.approx(12)
+    result = api.run_slope_analysis(slopes.request(slopes.profile(), (19, 35, 10), model_floor=0))
+    assert result["ok"] and result["search_diagnostics"]["rejected_below_floor"]
+    assert min(s["height"] for s in result["slices"]) >= 0
+
+
+def test_static_and_seismic_counterexamples_are_not_passes():
+    cases = dict(slopes.case_inputs())
+    for name, method in [("grid_12_20", "static_bishop"),
+                         ("earthquake_limit", "seismic_bishop_tbdy2018")]:
+        result = api.run_slope_analysis(cases[name])
+        assert result["ok"] and not result["passes"]
+        assert not result["methods"][method]["passes"]
+        assert result["governing"]["method"] == method
+
+
+def test_external_benches_do_not_set_bounds_or_change_interior_failure():
+    results = [slopes.snapshot(slopes.request(slopes.profile(t, c), (19, 35, 1)))
+               for t, c in [(2, 6), (6, 6), (9, 6), (6, 2), (6, 9)]]
+    assert len({r["search_zone"]["r_max"] for r in results}) == 1
+    factors = [r["fos_char_circular"] for r in results]
+    assert max(factors)/min(factors) <= 1.005
+    assert all(max(map(abs, r["static_bishop"]["gaps"])) < 1e-4 for r in results)

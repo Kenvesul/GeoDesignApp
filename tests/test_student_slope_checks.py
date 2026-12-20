@@ -38,10 +38,10 @@ def test_dry_sand_matches_hand_calculation(dense_sand):
     assert dense_sand["governing_mechanism"] == "infinite_slope"
 
 
-def test_circular_pass_cannot_hide_planar_below_unity(below_unity):
+def test_below_unity_case_fails_all_margins(below_unity):
     assert below_unity["fos_char"] == pytest.approx(0.9928, abs=0.00005)
-    assert below_unity["static_bishop_passes"] is True
-    assert below_unity["ec7_da_passes"] is True
+    assert below_unity["static_bishop_passes"] is False
+    assert below_unity["ec7_da_passes"] is False
     assert below_unity["passes"] is False
     assert any("BELOW 1.0" in line for line in api.slope_check_lines(below_unity))
 

@@ -73,8 +73,8 @@ TBDY2018_NOTE = (
     "project-specific TBDY 2018 seismic design data."
 )
 SLOPE_DIRECTION_MESSAGE = (
-    "Slope points must be entered from high side to low side, left to right. "
-    "Reverse the point order and run again."
+    "Preferred input is low side to high side, left to right. "
+    "This high-left profile was analyzed in its original coordinates."
 )
 TBDY2018_GROUND_CLASSES = {"ZA", "ZB", "ZC", "ZD", "ZE"}
 
@@ -111,6 +111,8 @@ def _search_zone_from_params(params: dict, slope: SlopeGeometry) -> dict:
     """Build the explicit search-zone payload accepted by core/search.py."""
     auto = _auto_bounds(slope)["search_zone"]
     zone = dict(auto)
+    if params.get('model_floor') not in (None, ''):
+        zone['model_floor'] = float(params['model_floor'])
 
     alias_pairs = (
         ("xc_min", "cx_min"),
@@ -232,10 +234,10 @@ def _resolve_surcharge_payload(params: dict) -> dict:
 
 
 def _slope_direction_warning(points: list[tuple[float, float]]) -> str | None:
-    """Return a warning when the profile is not high-to-low left-to-right."""
+    """Return a warning when the profile is not low-to-high left-to-right."""
     if len(points) < 2:
         return None
-    if points[-1][1] > points[0][1]:
+    if points[-1][1] < points[0][1]:
         return SLOPE_DIRECTION_MESSAGE
     return None
 
@@ -367,6 +369,9 @@ def slope_check_lines(analysis: dict) -> list[str]:
             f"tan({planar['beta_deg']:.3f}°) = {fos:.4f}. "
             f"Unity check: {'BELOW 1.0' if fos < 1 else 'at or above 1.0'}; not a design criterion."
         )
+        if "min_fos_required" in planar:
+            lines.append(f"Dry planar app threshold {planar['min_fos_required']:.2f}: "
+                         f"{'met' if planar['passes'] else 'not met'}.")
     for key, label in (("static_bishop", "Static Bishop circular"),
                        ("seismic_bishop_tbdy2018", "Pseudo-static Bishop circular")):
         check = (analysis.get("methods") or {}).get(key) or {}
@@ -1466,7 +1471,7 @@ def _rebuild_context(analysis: dict):
     representative_soil = _representative_soil(soil, stratigraphy)
     slope = SlopeGeometry([tuple(p) for p in analysis["slope_points"]])
     cc = analysis["critical_circle"]
-    circle = SlipCircle(cc["cx"], cc["cy"], cc["r"])
+    circle = SlipCircle(cc["cx"], cc["cy"], cc["r"], span=cc.get("span"))
     return representative_soil, slope, circle, soil, stratigraphy, phreatic_surface, surcharge
 
 
@@ -1479,7 +1484,7 @@ def _rebuild_search_result(
     slope = slope_obj
     soil = representative_soil
     cc_d = analysis["critical_circle"]
-    circ = SlipCircle(cc_d["cx"], cc_d["cy"], cc_d["r"])
+    circ = SlipCircle(cc_d["cx"], cc_d["cy"], cc_d["r"], span=cc_d.get("span"))
     ru = analysis.get("ru", 0.0)
     cache = analysis.get("search_cache", {})
     search_zone = _search_zone_from_analysis(analysis) or {}
@@ -1536,8 +1541,6 @@ def run_slope_analysis(params: dict) -> dict:
         representative_soil = _representative_soil(soil, stratigraphy)
         pts = [(float(p[0]), float(p[1])) for p in params["slope_points"]]
         direction_warning = _slope_direction_warning(pts)
-        if direction_warning:
-            raise ValueError(direction_warning)
         slope = SlopeGeometry(pts)
         ru = float(params.get("ru", 0.0))
         ns = int(params.get("num_slices", 20))
@@ -1657,9 +1660,12 @@ def run_slope_analysis(params: dict) -> dict:
             else seismic_sr.fos_min >= EARTHQUAKE_BISHOP_MIN_FOS
         )
         # Compatibility flag for these numerical screens only, not compliance.
-        overall_passes = static_passes and seismic_passes and (fos_inf is None or fos_inf >= 1.0)
+        if fos_inf is not None:
+            planar_check.update(min_fos_required=STATIC_BISHOP_MIN_FOS,
+                                passes=fos_inf >= STATIC_BISHOP_MIN_FOS)
+        overall_passes = static_passes and seismic_passes and planar_check.get("passes", True)
 
-        static_circle = dict(cx=round(circ.cx, 3), cy=round(circ.cy, 3), r=round(circ.r, 3))
+        static_circle = dict(cx=circ.cx, cy=circ.cy, r=circ.r, span=list(circ.span))
         static_method = dict(
             enabled=True,
             method="Bishop Simplified",
@@ -1674,11 +1680,8 @@ def run_slope_analysis(params: dict) -> dict:
         seismic_method = dict(enabled=False)
         tbdy_standard = dict(enabled=False)
         if seismic_sr is not None:
-            seismic_circle = dict(
-                cx=round(seismic_sr.critical_circle.cx, 3),
-                cy=round(seismic_sr.critical_circle.cy, 3),
-                r=round(seismic_sr.critical_circle.r, 3),
-            )
+            sc = seismic_sr.critical_circle
+            seismic_circle = dict(cx=sc.cx, cy=sc.cy, r=sc.r, span=list(sc.span))
             seismic_method = dict(
                 enabled=True,
                 method="Bishop Simplified pseudo-static, TBDY 2018 check",
@@ -1705,17 +1708,19 @@ def run_slope_analysis(params: dict) -> dict:
                 inertia_model="Downslope kh at soil centroid; upward kv. Surcharge is vertical only.",
             )
 
-        governing = {
-            "method": "static_bishop",
-            "fos": round(fos_char_circular, 4),
-        }
-        if seismic_sr is not None and seismic_sr.fos_min < fos_char_circular:
-            governing = {
-                "method": "seismic_bishop_tbdy2018",
-                "fos": round(seismic_sr.fos_min, 4),
-            }
+        checks = [("static_bishop", fos_char_circular, STATIC_BISHOP_MIN_FOS)]
+        if fos_inf is not None:
+            checks.append(("infinite_slope", fos_inf, STATIC_BISHOP_MIN_FOS))
+        if seismic_sr is not None:
+            checks.append(("seismic_bishop_tbdy2018", seismic_sr.fos_min, EARTHQUAKE_BISHOP_MIN_FOS))
+        name, value, limit = min(checks, key=lambda row: row[1]/row[2])
+        governing = dict(method=name, fos=round(value, 4), min_fos_required=limit, passes=value >= limit)
 
         warnings = list(dict.fromkeys(list(ver.warnings) + list(sr.warnings)))
+        if direction_warning:
+            warnings.append(direction_warning)
+        if seismic_sr:
+            warnings.extend("Seismic: " + message for message in seismic_sr.warnings)
         if surcharge["surcharge_kpa"] > 0.0:
             warnings.append(
                 "Surcharge is included as characteristic vertical load. "
@@ -1730,7 +1735,7 @@ def run_slope_analysis(params: dict) -> dict:
             analysis_type="slope",
             errors=[],
             slope_direction_valid=True,
-            slope_direction_warning=None,
+            slope_direction_warning=direction_warning,
             soil=dict(
                 name=representative_soil.name,
                 gamma=representative_soil.gamma,
@@ -1782,7 +1787,7 @@ def run_slope_analysis(params: dict) -> dict:
             search_surface=dict(
                 cx_values=sr.cx_values,
                 cy_values=sr.cy_values,
-                fos_grid=sr.fos_grid,
+                fos_grid=[[v if math.isfinite(v) else None for v in row] for row in sr.fos_grid],
             ),
             slices=[
                 dict(
@@ -1873,9 +1878,7 @@ def validate_slope_params(params: dict) -> list:
     if isinstance(pts, list) and len(pts) >= 2:
         try:
             parsed_pts = [(float(p[0]), float(p[1])) for p in pts]
-            direction_warning = _slope_direction_warning(parsed_pts)
-            if direction_warning:
-                errs.append(direction_warning)
+            SlopeGeometry(parsed_pts)
         except Exception:
             errs.append("slope_points must be numeric [x, y] pairs.")
     if isinstance(pts, list) and len(pts) < 2:
@@ -1912,31 +1915,10 @@ def validate_slope_params(params: dict) -> list:
             errs.append("Surcharge x-range must be numeric.")
 
     if _tbdy2018_enabled(params):
-        for key in ("SDS", "FS", "ground_class", "kh"):
-            if params.get(key) in (None, ""):
-                errs.append(f"TBDY 2018 earthquake check requires '{key}'.")
-
-        ground_class = params.get("ground_class")
-        if ground_class not in (None, ""):
-            if str(ground_class).strip().upper() not in TBDY2018_GROUND_CLASSES:
-                errs.append("ground_class must be one of ZA, ZB, ZC, ZD, ZE.")
-
-        for key in ("SDS", "FS"):
-            if params.get(key) not in (None, ""):
-                try:
-                    if float(params[key]) <= 0.0:
-                        errs.append(f"{key} must be > 0.")
-                except Exception:
-                    errs.append(f"{key} must be numeric.")
-
-        for key in ("kh", "kv"):
-            if params.get(key) not in (None, ""):
-                try:
-                    if float(params[key]) < 0.0:
-                        errs.append(f"{key} must be >= 0.")
-                except Exception:
-                    errs.append(f"{key} must be numeric.")
-
+        try:
+            _parse_tbdy2018_payload(params)
+        except (ValueError, TypeError) as exc:
+            errs.append(str(exc))
     return errs
 
 

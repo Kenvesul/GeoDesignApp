@@ -14,7 +14,11 @@ class SlopeGeometry:
         """
         if len(points) < 2:
             raise ValueError("SlopeGeometry requires at least two points.")
-        self.points = sorted(points, key=lambda p: p[0])
+        if not all(math.isfinite(x) and math.isfinite(y) for x, y in points):
+            raise ValueError("Slope coordinates must be finite.")
+        if any(a[0] >= b[0] for a, b in zip(points, points[1:])):
+            raise ValueError("Slope x coordinates must increase strictly from left to right.")
+        self.points = list(points)
 
     def get_y_at_x(self, x: float) -> float | None:
         """
@@ -44,17 +48,18 @@ class SlipCircle:
     Convention: the slip arc is the LOWER arc of the circle (y = cy - sqrt(...)).
     """
 
-    def __init__(self, center_x: float, center_y: float, radius: float):
+    def __init__(self, center_x: float, center_y: float, radius: float, *, span=None):
         """
         :param center_x: x-coordinate of the circle centre (m).
         :param center_y: y-coordinate of the circle centre (m).
         :param radius:   Circle radius R (m).
         """
-        if radius <= 0:
+        if not all(map(math.isfinite, (center_x, center_y, radius))) or radius <= 0:
             raise ValueError(f"Radius must be positive, got {radius}")
         self.cx = center_x
         self.cy = center_y
         self.r  = radius
+        self.span = tuple(span) if span is not None else None
 
     def get_y_at_x(self, x: float) -> float | None:
         """

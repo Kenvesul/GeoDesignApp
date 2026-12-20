@@ -243,7 +243,7 @@ def plot_slope_stability(
     # ── 2b. Optional seismic critical circle (TBDY 2018) ──────────────────
     if seismic_circle:
         scx, scy, sr_rad = seismic_circle["cx"], seismic_circle["cy"], seismic_circle["r"]
-        s_circ_obj = SlipCircle(scx, scy, sr_rad)
+        s_circ_obj = SlipCircle(scx, scy, sr_rad, span=seismic_circle.get("span"))
         s_bounds = _find_circle_slope_intersections(slope, s_circ_obj)
         if s_bounds is not None:
             sx_e, sx_x = s_bounds

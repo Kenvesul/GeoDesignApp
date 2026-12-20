@@ -186,7 +186,7 @@ class SlopePage(QWidget):
         self.surcharge_x0_field.setPlaceholderText("Auto crest start")
         self.surcharge_x1_field = QLineEdit("")
         self.surcharge_x1_field.setPlaceholderText("Auto crest end")
-        g_form.addRow("Points (x, y high→low)", self.points_field)
+        g_form.addRow("Points (x, y low to high)", self.points_field)
         g_form.addRow("Crest surcharge q (kPa)", self.surcharge_field)
         g_form.addRow("Surcharge x_start (m)", self.surcharge_x0_field)
         g_form.addRow("Surcharge x_end (m)", self.surcharge_x1_field)
