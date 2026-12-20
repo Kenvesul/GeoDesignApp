@@ -1627,7 +1627,8 @@ def run_slope_analysis(params: dict) -> dict:
         _ru_eval = 0.0 if phreatic_surface is not None else ru
         ordinary_fos = None
         spencer_fos = None
-        spencer_converged = None
+        sp_res = None
+        spencer_warning = ""
         try:
             ord_res = ordinary_method(slices, ru=_ru_eval)
             if math.isfinite(ord_res.fos) and ord_res.fos > 0:
@@ -1636,12 +1637,11 @@ def run_slope_analysis(params: dict) -> dict:
             ordinary_fos = None
         try:
             sp_res = spencer_method(slices, ru=_ru_eval)
-            if math.isfinite(sp_res.fos) and sp_res.fos > 0:
+            spencer_warning = sp_res.warning
+            if sp_res.converged and math.isfinite(sp_res.fos) and sp_res.fos > 0:
                 spencer_fos = round(sp_res.fos, 4)
-                spencer_converged = bool(sp_res.converged)
-        except Exception:
-            spencer_fos = None
-            spencer_converged = None
+        except (ValueError, ArithmeticError) as exc:
+            spencer_warning = f"Spencer unavailable: {exc}"
 
         def _c(c):
             return dict(
@@ -1717,6 +1717,8 @@ def run_slope_analysis(params: dict) -> dict:
         governing = dict(method=name, fos=round(value, 4), min_fos_required=limit, passes=value >= limit)
 
         warnings = list(dict.fromkeys(list(ver.warnings) + list(sr.warnings)))
+        if spencer_warning:
+            warnings.append(spencer_warning)
         if direction_warning:
             warnings.append(direction_warning)
         if seismic_sr:
@@ -1814,7 +1816,11 @@ def run_slope_analysis(params: dict) -> dict:
                     enabled=spencer_fos is not None,
                     method="Spencer (1967)",
                     fos=spencer_fos,
-                    converged=spencer_converged,
+                    converged=spencer_fos is not None,
+                    theta_deg=sp_res.theta_deg if sp_res else None,
+                    force_residual=sp_res.force_residual if sp_res else None,
+                    moment_residual=sp_res.moment_residual if sp_res else None,
+                    warning=spencer_warning,
                 ),
                 seismic_bishop_tbdy2018=seismic_method,
             ),

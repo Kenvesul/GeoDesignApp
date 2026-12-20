@@ -54,6 +54,12 @@ def warnings(data):
         fixed = data["fixed_trials"]
         if any(not r[side]["converged"] for r in fixed):
             yield "HOLD", f"{side}: fixed Bishop iteration failed."
+        if any(not r[side]["spencer_converged"] or
+               max(abs(r[side][field]) for field in ("force_residual", "moment_residual")) > 1e-7
+               for r in fixed):
+            yield "HOLD", f"{side}: Spencer force or moment residual above tolerance."
+        if any(r[side]["contact_warning"] for r in fixed):
+            yield "REVIEW", f"{side}: tensile effective normal force on some Spencer slices."
         if any(abs(r[side]["fos"]/r["centroid"]-1) > .005 for r in fixed):
             yield "HOLD", f"{side}: fixed-circle Bishop differs from centroid replay by > 0.5%."
         if fixed and all(abs(r[side]["fos"]-r[side]["spencer"]) < 1e-5 for r in fixed):

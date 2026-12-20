@@ -92,3 +92,27 @@ def test_thin_seam_and_centroid_are_not_midpoint_aliases():
             moment += (z + seg["height"]/2)*seg["weight"]
             z += seg["height"]
         assert s.inertia_arm == pytest.approx((7.5-moment/s.weight_soil)/slopes.CIRCLE[2])
+
+
+@pytest.mark.parametrize("kh,kv", [(0, 0), (.1, .05)])
+def test_spencer_closes_both_forces_and_moments_without_bishop(monkeypatch, kh, kv):
+    import core.limit_equilibrium as le
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Spencer must not call Bishop")
+
+    monkeypatch.setattr(le, "bishop_simplified", forbidden)
+    ss = create_slices(SlopeGeometry(slopes.profile()), SlipCircle(*slopes.CIRCLE),
+                       Soil("audit", 19, 35, 1), num_slices=60)
+    result = le.spencer_method(ss, kh=kh, kv=kv, ru=.1)
+    h = v = moment = 0
+    for s, row in zip(ss, result.slice_data):
+        n, t = row["normal"], row["shear"]
+        sn, cs = math.sin(s.alpha), math.cos(s.alpha)
+        assert t*result.fos == pytest.approx(s.b/cs + row["normal_effective"]*math.tan(math.radians(35)))
+        h += n*sn - t*cs + kh*s.weight
+        v += n*cs + t*sn - (1-kv)*s.weight
+        moment += t - s.weight*((1-kv)*sn + kh*s.inertia_arm)
+    assert max(abs(h), abs(v), abs(moment)) < sum(s.weight for s in ss)*1e-6
+    with pytest.raises(ValueError, match="did not converge"):
+        le.spencer_method(ss, max_iter=1, tol=1e-14, theta_tol=1e-14)

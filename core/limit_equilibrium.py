@@ -17,7 +17,7 @@ References:
         of slopes. Géotechnique 5(1), 7–17.
     Spencer, E. (1967). A method of analysis of the stability of embankments
         assuming parallel inter-slice forces. Géotechnique 17(1), 11–26.
-    Craig's Soil Mechanics, 9th ed., Chapter 9 (Knappett & Craig).
+    USACE EM 1110-2-1902, Appendices C and F.
     Duncan, J.M. & Wright, S.G. (2005). Soil Strength and Slope Stability.
         Wiley. (Spencer implementation reference.)
     Eurocode 7 – EN 1997-1:2004, §11.5 (Overall Stability).
@@ -86,6 +86,9 @@ class FoSResult:
     ec7_stable:    bool = False
     ec7_pass:      bool = False
     warning:       str  = ""
+    theta_deg: float | None = None
+    force_residual: float | None = None
+    moment_residual: float | None = None
 
     def __post_init__(self):
         self.ec7_stable = self.fos >= 1.00
@@ -375,312 +378,97 @@ def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) ->
     )
 
 
-def spencer_method(
-    slices,
-    ru:        float = 0.0,
-    max_iter:  int   = 300,
-    tol:       float = 1e-6,
-    theta_tol: float = 1e-5,
-    kh:        float = 0.0,
-    kv:        float = 0.0,
-) -> FoSResult:
+def spencer_method(slices, ru=0.0, max_iter=100, tol=1e-7, theta_tol=1e-7,
+                   kh=0.0, kv=0.0) -> FoSResult:
+    """Parallel interslice forces on a specified circular surface.
+
+    Positive x is downslope, y upwards. The interslice imbalance is
+    X*(1, -lambda), lambda=tan(theta). Eliminate X between the horizontal
+    and vertical slice equations to obtain N. Solve global horizontal force
+    and moment about the centre simultaneously, independently of Bishop.
     """
-    Spencer's Method (Spencer, 1967) with optional pseudo-static seismic forces.
+    if max_iter < 1 or min(tol, theta_tol) <= 0:
+        raise ValueError("Positive iteration limit and tolerances required.")
+    actions = _actions(slices, ru, kh, kv)
+    drive = sum(row[2] for row in actions)
+    scale = sum(row[0] for row in actions)
+    terms = []
+    for s, (vertical, horizontal, _, u) in zip(slices, actions):
+        sn, cs = math.sin(s.alpha), math.cos(s.alpha)
+        if cs <= 1e-9:
+            raise ValueError("Spencer: near-vertical slice base.")
+        length = s.b/cs
+        t = math.tan(math.radians(s.soil.phi_k))
+        terms.append((sn, cs, vertical, horizontal, t, (s.soil.c_k-u*t)*length))
 
-    Satisfies BOTH overall moment equilibrium AND overall horizontal force
-    equilibrium. Pseudo-static seismic forces (EC8 §4.1.3.3) are applied
-    identically to the Bishop seismic implementation:
-        W_eff = W·(1 − kv)       (vertical: conservative worst-case)
-        Extra driving moment: kh·W·cosα per slice
+    def balance(f, lam, detail=None):
+        force = moment = 0.0
+        for sn, cs, vertical, horizontal, t, strength in terms:
+            # N*(cos + lambda*sin) + T*(sin - lambda*cos) = V - lambda*H
+            # T = (c*l + (N-u*l)*tan(phi)) / F
+            arm = sn-lam*cs
+            denominator = cs+lam*sn + arm*t/f
+            if denominator <= 1e-9:
+                return None
+            normal = (vertical-lam*horizontal-arm*strength/f)/denominator
+            shear = (strength+normal*t)/f
+            force += horizontal+normal*sn-shear*cs
+            moment += shear
+            if detail is not None:
+                detail.append((normal, shear))
+        return force/scale, (moment-drive)/drive
 
-    Reference:
-        Spencer (1967) Géotechnique 17(1), 11–26.
-        EC8 – EN 1998-5:2004, §4.1.3.3.
-        Kramer, S.L. (1996). Geotechnical Earthquake Engineering, §11.4.
-
-    :param slices:     List of Slice objects from core.slicer.create_slices().
-    :param ru:         Pore pressure ratio rᵤ (0 = drained, default 0.0).
-    :param max_iter:   Max iterations per inner loop (default 300).
-    :param tol:        FoS convergence tolerance (default 1e-6).
-    :param theta_tol:  θ convergence tolerance on moment FoS (default 1e-5).
-    :param kh:         Horizontal seismic coefficient (default 0.0).
-    :param kv:         Vertical seismic coefficient (default 0.0).
-    :return:           FoSResult with method = 'Spencer' or 'Spencer (seismic)'.
-    :raises ValueError: If slices list is empty or analysis is degenerate.
-    """
-    """
-    Spencer's Method (Spencer, 1967).
-
-    Satisfies BOTH overall moment equilibrium AND overall horizontal force
-    equilibrium by iterating simultaneously on:
-        F   – the Factor of Safety applied to shear strength
-        θ   – the constant inclination of inter-slice forces (radians)
-
-    This makes Spencer's method more rigorous than Bishop (which satisfies
-    only moment equilibrium) and produces FoS values within ~1–3% of Bishop
-    for most circular surfaces (Whitman & Bailey, 1967).
-
-    Formulation (Duncan & Wright, 2005 / Craig §9.3):
-    ──────────────────────────────────────────────────────
-    For each slice i, define:
-        Sᵢ = c'·b + (W − u·b)·tanφ'    (available shear resistance numerator,
-                                          before F and mα)
-        mα = cosα·(1 + tanα·tanθ) + sinα·tanφ'/F
-
-    The available inter-slice shear force Tᵢ from the Spencer side-force
-    equilibrium is:
-
-        Eᵢ·tanθ = (Sᵢ/F − W·sinα + Eᵢ·tanθ·cosα/mα·...)
-
-    In practice the standard double-sweep is used:
-    ──────────────────────────────────────────────────────
-    Outer loop: θ (inter-slice inclination)
-        Inner loop: F (FoS)
-            1. Given F and θ, compute mα(F, θ) for each slice.
-            2. Moment equation (about circle centre, like Bishop):
-                F_m = Σ[ Sᵢ/mα ] / Σ[ W·sinα ]
-            3. Force equation (horizontal equilibrium):
-                F_f = Σ[ Sᵢ·cosθ/mα ] / Σ[ W·sinα·cosθ − W·cosα·sinθ ]
-                    (simplification for circular surface: Janbu-style force eqn)
-
-            Convergence on F when |F_m − F_f| < tol.
-        Convergence on θ when |ΔF_m| < theta_tol between θ iterations.
-
-    For circular surfaces the moment equation is:
-
-        F_m = Σ[ Sᵢ / mα_m ]    / Σ[ W·sinα ]
-
-    where  mα_m = cosα + sinα·tanφ'/F   (moment form, equivalent to Bishop)
-
-    The force equation (horizontal):
-
-        F_f = Σ[ Sᵢ·cos(α−θ) / (cosα·cos(α−θ)·(1 + tanφ'·tanα/F) + sinα·sin(α−θ)) ]
-              ────────────────────────────────────────────────────────────────────────
-              Σ[ W·sin(α−θ) ]
-
-    Spencer's convergence criterion: F_m = F_f (force-moment consistency).
-    The value of θ at convergence gives both FoS and the inter-slice force
-    geometry simultaneously.
-
-    Reference:
-        Spencer (1967) Géotechnique 17(1), 11–26. Equations (2), (6), (9).
-        Duncan & Wright (2005) Soil Strength and Slope Stability, §6.4.
-        Craig §9.3 (notation consistent with this codebase).
-
-    :param slices:     List of Slice objects from core.slicer.create_slices().
-    :param ru:         Pore pressure ratio rᵤ (0 = drained, default 0.0).
-    :param max_iter:   Max iterations per inner loop (default 300).
-    :param tol:        FoS convergence tolerance (default 1e-6).
-    :param theta_tol:  θ convergence tolerance on moment FoS (default 1e-5).
-    :return:           FoSResult with method = 'Spencer'.
-    :raises ValueError: If slices list is empty or analysis is degenerate.
-    """
-    if not slices:
-        raise ValueError("slices list is empty — cannot compute FoS.")
-    _has_per_slice_u = any(getattr(s, "u", None) is not None for s in slices)
-    if not _has_per_slice_u and not (0.0 <= ru < 1.0):
-        raise ValueError(f"rᵤ must be in [0, 1), got {ru}")
-    if kh < 0:
-        raise ValueError(f"kh must be ≥ 0, got {kh}")
-    if kv < 0:
-        raise ValueError(f"kv must be ≥ 0, got {kv}")
-
-    # ── Pre-compute slice constants ───────────────────────────────────────
-    S_vals    = []
-    alpha_rad = []
-    weights   = []
-    tan_phi   = []
-    u_vals    = _resolve_u_vals(slices, ru)
-    w_eff     = [s.weight * (1.0 - kv) for s in slices]   # EC8 worst-case
-
-    for s, u, we in zip(slices, u_vals, w_eff):
-        phi = math.radians(s.soil.phi_k)
-        S_i = s.soil.c_k * s.b + (we - u * s.b) * math.tan(phi)
-        S_vals.append(S_i)
-        alpha_rad.append(s.alpha)
-        weights.append(s.weight)
-        tan_phi.append(math.tan(phi))
-
-    # Seismic driving sum: Σ[W·sinα + kh·W·cosα]
-    sum_W_sina = sum(
-        w * math.sin(a) + kh * w * math.cos(a)
-        for w, a in zip(weights, alpha_rad)
-    )
-    total_weight = sum(abs(w) for w in weights)
-    _validate_driving_sum(sum_W_sina, total_weight, "Σ(W·sinα + kh·W·cosα)")
-
-    # Use magnitude throughout — negative sum_W_sina is valid for a mirrored slope.
-    abs_W_sina = abs(sum_W_sina)
-
-    # ── Seed F from Bishop (with same kh/kv) ─────────────────────────────
-    _seed_ru = 0.0 if _has_per_slice_u else ru
-    try:
-        F = bishop_simplified(slices, ru=_seed_ru, kh=kh, kv=kv).fos
-    except ValueError:
-        F = 1.0
-
-    # ── Outer loop: sweep θ until F_moment = F_force ──────────────────────
-    # Background (Spencer 1967 / Duncan & Wright 2005 §6.4):
-    #   g(θ) = F_m(θ) − F_f(θ)  →  find θ* where g = 0.
-    #
-    # For CIRCULAR surfaces, both the moment and force equations share the
-    # same mα = cosα + sinα·tanφ'/F, so at θ=0:
-    #     F_f(0) = Σ[S_i·cos(α)/mα] / Σ[W·sin(α)] = F_m
-    # i.e. g(0) ≡ 0 exactly.  This means g(θ) has a TANGENTIAL zero at
-    # θ=0 rather than a sign-crossing, making naive bisection blind to it.
-    # Strategy: check θ=0 first; if |g(0)| < tolerance, accept immediately.
-    # This is physically correct — θ=0 (horizontal inter-slice forces) is
-    # the Spencer solution for circular surfaces, and FoS = Bishop FoS.
-
-    phi_avg = sum(math.radians(s.soil.phi_k) for s in slices) / len(slices)
-
-    warning    = ""
-    converged  = False
-    iterations = 0
-    theta      = 0.0
-
-    def _compute_F_moment(F_in: float) -> float:
-        """
-        Moment-equation FoS — identical to Bishop's Simplified.
-        Spencer (1967) Eq.(2): moment about circle centre.
-            F_m = Σ[ S_i / mα ] / |Σ[ W·sinα ]|
-            mα  = cosα + sinα·tanφ'/F    (θ-independent for circular surfaces)
-        """
-        num = 0.0
-        for S_i, a, tp in zip(S_vals, alpha_rad, tan_phi):
-            m_alpha = math.cos(a) + math.sin(a) * tp / F_in
-            if abs(m_alpha) < 1e-9:
+    # Start from ordinary resistance, keeping away from the initial poles.
+    estimate = sum(a + t*(v*cs-h*sn) for sn, cs, v, h, t, a in terms)/drive
+    f = max(.1, estimate, max(-sn*t/cs for sn, cs, _, _, t, _ in terms)+.05)
+    lam = 0.0
+    for iteration in range(1, max_iter+1):
+        residual = balance(f, lam)
+        if residual is None:
+            break
+        fx, mx = residual
+        if abs(fx) <= theta_tol and abs(mx) <= tol:
+            break
+        df, dl = f*1e-6, 1e-6
+        rf, rl = balance(f+df, lam), balance(f, lam+dl)
+        if rf is None or rl is None:
+            break
+        a, b = (rf[0]-fx)/df, (rl[0]-fx)/dl
+        c, d = (rf[1]-mx)/df, (rl[1]-mx)/dl
+        det = a*d-b*c
+        if abs(det) < 1e-14:
+            break
+        step_f, step_l = (b*mx-d*fx)/det, (c*fx-a*mx)/det
+        for j in range(24):
+            trial_f, trial_l = f+step_f/2**j, lam+step_l/2**j
+            if trial_f <= 0 or not math.isfinite(trial_f+trial_l):
                 continue
-            num += S_i / m_alpha
-        return num / abs_W_sina
-
-    def _compute_F_force(F_in: float, theta_in: float) -> float:
-        """
-        Force-equation FoS — horizontal equilibrium.
-        Spencer (1967) Eq.(6):
-            F_f = Σ[ S_i · cos(α−θ) / mα ] / Σ[ W · sin(α−θ) ]
-        where mα = cosα + sinα·tanφ'/F  (same mα as moment equation).
-
-        At θ=0:  cos(α−0)=cosα, sin(α−0)=sinα  →  F_f(0) = F_m  exactly.
-        """
-        num = 0.0
-        den = 0.0
-        for S_i, a, w, tp in zip(S_vals, alpha_rad, weights, tan_phi):
-            m_alpha   = math.cos(a) + math.sin(a) * tp / F_in
-            if abs(m_alpha) < 1e-9:
-                continue
-            a_minus_t = a - theta_in
-            num += S_i * math.cos(a_minus_t) / m_alpha
-            den += w   * math.sin(a_minus_t)
-        if abs(den) < 1e-9:
-            return F_in
-        # Use abs(den) — force equation denominator can be negative for
-        # mirrored slopes; we want FoS > 0 regardless of sliding direction.
-        return num / abs(den)
-
-    def _converge_F_moment(F_seed: float) -> float:
-        """Iterate F_m to convergence (θ-independent for circular surfaces)."""
-        F_loc = F_seed
-        for _ in range(max_iter):
-            F_new = _compute_F_moment(F_loc)
-            if abs(F_new - F_loc) < tol:
-                return F_new
-            F_loc = F_new
-        return F_loc
-
-    # ── Step 1: check θ = 0 (always valid for circular surfaces) ─────────
-    F_conv    = _converge_F_moment(F)
-    g_theta0  = F_conv - _compute_F_force(F_conv, 0.0)
-    iterations = 1
-
-    if abs(g_theta0) < theta_tol * 100:
-        # θ=0 satisfies force-moment consistency — this IS the Spencer solution
-        # for circular failure surfaces.  FoS equals Bishop's Simplified.
-        theta     = 0.0
-        F         = F_conv
-        converged = True
-    else:
-        # ── Step 2: bisect θ in [-φ_avg/2, φ_avg] ────────────────────────
-        theta_lo = -phi_avg * 0.5
-        theta_hi =  phi_avg
-
-        g_lo = F_conv - _compute_F_force(F_conv, theta_lo)
-        g_hi = F_conv - _compute_F_force(F_conv, theta_hi)
-
-        if g_lo * g_hi > 0:
-            # No sign change found — θ=0 is the best available answer.
-            # This is physically consistent for circular surfaces.
-            theta     = 0.0
-            F         = F_conv
-            converged = True
-            warning   = (
-                "Spencer: no sign change in g(θ) found in search range. "
-                "Used θ=0 (horizontal inter-slice forces), which satisfies "
-                "force-moment consistency for circular failure surfaces. "
-                "FoS is equivalent to Bishop's Simplified — correct for circles."
-            )
+            next_pair = balance(trial_f, trial_l)
+            if next_pair is not None and math.hypot(*next_pair) < math.hypot(fx, mx):
+                f, lam = trial_f, trial_l
+                break
         else:
-            g_mid = g_lo  # initial value
-            for outer in range(200):
-                iterations += 1
-                theta_mid = (theta_lo + theta_hi) / 2.0
-                g_mid     = F_conv - _compute_F_force(F_conv, theta_mid)
+            break
 
-                if abs(g_mid) < theta_tol or (theta_hi - theta_lo) < 1e-9:
-                    theta     = theta_mid
-                    F         = F_conv
-                    converged = True
-                    break
-
-                if g_lo * g_mid <= 0:
-                    theta_hi = theta_mid
-                    g_hi     = g_mid
-                else:
-                    theta_lo = theta_mid
-                    g_lo     = g_mid
-
-            if not converged:
-                theta = (theta_lo + theta_hi) / 2.0
-                F     = F_conv
-                warning += (
-                    f"Spencer: θ bisection did not converge after 200 iterations "
-                    f"(|g| = {abs(g_mid):.2e}).  θ ≈ {math.degrees(theta):.2f}°. "
-                    f"Result may be slightly inaccurate."
-                )
-
-    fos = F
-
-    # ── Build per-slice result table ──────────────────────────────────────
-    slice_results: list[SliceResult] = []
-    slice_data: list[dict] = []
-    for s, u, S_i, a, tp in zip(slices, u_vals, S_vals, alpha_rad, tan_phi):
-        m_alpha = math.cos(a) + math.sin(a) * tp / fos
-        if abs(m_alpha) < 1e-9:
-            continue
-        numerator   = S_i / m_alpha
-        denominator = s.weight * math.sin(a)
-        slice_results.append(SliceResult(
-            x             = s.x,
-            alpha_deg     = math.degrees(a),
-            weight        = s.weight,
-            pore_pressure = u,
-            numerator     = numerator,
-            denominator   = denominator,
-        ))
-        slice_data.append(_slice_data_entry(s, u, numerator, denominator))
-
-    sum_resist_final = sum(sr.numerator for sr in slice_results)
-    method_label = "Spencer" if kh == 0.0 else f"Spencer (seismic kh={kh:.3f})"
-
+    detail = []
+    residual = balance(f, lam, detail)
+    if (residual is None or not all(map(math.isfinite, residual))
+            or abs(residual[0]) > theta_tol or abs(residual[1]) > tol):
+        raise ValueError("Spencer force and moment residuals did not converge.")
+    results, data = [], []
+    tension = False
+    for s, (_, _, driving, u), (normal, shear) in zip(slices, actions, detail):
+        resistance = f*shear
+        effective = normal-u*s.b/math.cos(s.alpha)
+        tension |= effective < -1e-8
+        results.append(SliceResult(s.x, math.degrees(s.alpha), s.weight, u, resistance, driving))
+        row = _slice_data_entry(s, u, resistance, driving)
+        row.update(normal=normal, shear=shear, normal_effective=effective)
+        data.append(row)
     return FoSResult(
-        method        = method_label,
-        fos           = fos,
-        converged     = converged,
-        iterations    = iterations,
-        sum_resist    = sum_resist_final,
-        sum_driving   = sum_W_sina,
-        ru            = ru,
-        slice_results = slice_results,
-        slice_data    = slice_data,
-        warning       = warning,
+        method="Spencer", fos=f, converged=True, iterations=iteration,
+        sum_resist=sum(r.numerator for r in results), sum_driving=drive, ru=ru,
+        slice_results=results, slice_data=data, theta_deg=math.degrees(math.atan(lam)),
+        force_residual=residual[0], moment_residual=residual[1],
+        warning="Spencer: tensile effective normal force; review contact." if tension else "",
     )

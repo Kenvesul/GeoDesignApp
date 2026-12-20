@@ -249,7 +249,9 @@ def fixed_trials():
             b = bishop_simplified(slices, kh=kh, kv=kv)
             sp = spencer_method(slices, kh=kh, kv=kv)
             row[key] = dict(fos=b.fos, converged=b.converged, spencer=sp.fos,
-                            spencer_converged=sp.converged)
+                            spencer_converged=sp.converged, theta_deg=sp.theta_deg,
+                            force_residual=sp.force_residual, moment_residual=sp.moment_residual,
+                            contact_warning=sp.warning)
         yield row
 
 
