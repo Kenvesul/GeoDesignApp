@@ -192,3 +192,38 @@ def test_pile_toe_screen_and_explicit_adhesion():
     override = run(dict(p, length=1, layers=[dict(clay, thickness=1, c_k=270, alpha=.4)]))
     assert override["R_s_k"] == pytest.approx(153, abs=.5)
     assert override["layer_results"][0]["alpha_supplied"]
+
+
+def test_bishop_contact_screen_is_traceable_to_vertical_balance():
+    out = api.run_slope_analysis(dict(slopes.case_inputs())["arai"])
+    m = out["methods"]["static_bishop"]
+    tensile = []
+    for i, row in enumerate(m["slice_data"], 1):
+        dip = math.radians(row["alpha"])
+        vertical = row["weight_total"] - row["u"] * row["width"]
+        if vertical - row["resisting_force"] / m["fos"] * math.sin(dip) < -1e-6:
+            tensile.append(i)
+    assert tensile == m["tensile_slices"] == [1]
+    assert any("review effective contact" in line for line in api.slope_check_lines(out))
+
+
+@pytest.mark.parametrize("changes", [
+    dict(kh=.1), dict(model_floor=float("nan")), dict(surcharge_x_start=2),
+    dict(phreatic_surface_points=[[0, 0], [18, float("nan")]]),
+    dict(stratigraphy=[dict(gamma=20, phi_k=25, depth_bottom=float("nan")),
+                       dict(gamma=20, phi_k=25)]),
+])
+def test_no_silent_invalid_or_unapplied_input(changes):
+    params = dict(dict(slopes.case_inputs())["original"], **changes)
+    out = api.run_slope_analysis(params)
+    assert not out["ok"] and "passes" not in out
+
+
+def test_refinement_preserves_floor_but_not_grid_size():
+    from core.search import grid_search, refine_search
+    ground = SlopeGeometry(slopes.profile())
+    soil = Soil("audit", 19, 35, 5)
+    first = grid_search(ground, soil, search_zone={"model_floor": -2})
+    new = refine_search(first, ground, soil, n_cx=7, n_cy=8, n_r=4)
+    assert new.search_zone["model_floor"] == -2
+    assert (len(new.cx_values), len(new.cy_values), len(new.r_values)) == (7, 8, 4)

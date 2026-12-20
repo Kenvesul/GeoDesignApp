@@ -228,6 +228,14 @@ def _resolve_surcharge_payload(params: dict) -> dict:
     q = float(params.get("surcharge_kpa", 0.0) or 0.0)
     x_start_raw = params.get("surcharge_x_start")
     x_end_raw = params.get("surcharge_x_end")
+    if not math.isfinite(q) or q < 0:
+        raise ValueError("Surcharge must be finite and nonnegative.")
+    if (x_start_raw in (None, "")) != (x_end_raw in (None, "")):
+        raise ValueError("Specify both surcharge limits or neither.")
+    if x_start_raw not in (None, ""):
+        left, right = float(x_start_raw), float(x_end_raw)
+        if not math.isfinite(left) or not math.isfinite(right) or left >= right:
+            raise ValueError("Surcharge limits must be finite with start < end.")
     return {
         "surcharge_kpa": q,
         "surcharge_x_start": None if x_start_raw in (None, "") else float(x_start_raw),
@@ -381,6 +389,8 @@ def slope_check_lines(analysis: dict) -> list[str]:
             lines.append(f"{label}: FoS {check['fos']:.4f}; "
                          f"app threshold {check['min_fos_required']:.2f}: "
                          f"{'met' if check['passes'] else 'not met'}.")
+            if check.get("tensile_slices"):
+                lines.append(f"{label}: review effective contact at slices {check['tensile_slices']} (1-based).")
         elif key == "seismic_bishop_tbdy2018":
             lines.append(f"{label}: not run.")
     if "ec7_da_passes" in analysis:
@@ -1565,8 +1575,12 @@ def run_slope_analysis(params: dict) -> dict:
         ru = float(params.get("ru", 0.0))
         ns = int(params.get("num_slices", 20))
         tbdy2018 = _parse_tbdy2018_payload(params)
-        kh = float(tbdy2018.get("kh", params.get("kh", 0.0)) or 0.0)
-        kv = float(tbdy2018.get("kv", params.get("kv", 0.0)) or 0.0)
+        kh = tbdy2018.get("kh", 0.0)
+        kv = tbdy2018.get("kv", 0.0)
+        if not tbdy2018["enabled"] and any(float(params.get(k) or 0) for k in ("kh", "kv")):
+            raise ValueError("Nonzero kh/kv requires enabling the TBDY 2018 check and providing seismic data.")
+        if not math.isfinite(ru):
+            raise ValueError("ru must be finite.")
         phreatic_surface = _parse_phreatic_surface(params)
         surcharge = _resolve_surcharge_payload(params)
 
@@ -1694,6 +1708,7 @@ def run_slope_analysis(params: dict) -> dict:
             passes=static_passes,
             min_fos_required=STATIC_BISHOP_MIN_FOS,
             critical_circle=static_circle,
+            tensile_slices=sr.best_fos_result.tensile_slices,
             search_diagnostics=dict(sr.search_diagnostics),
             slice_data=_serialise_slice_data(sr.best_fos_result.slice_data),
         )
@@ -1709,6 +1724,7 @@ def run_slope_analysis(params: dict) -> dict:
                 passes=seismic_passes,
                 min_fos_required=EARTHQUAKE_BISHOP_MIN_FOS,
                 critical_circle=seismic_circle,
+                tensile_slices=seismic_sr.best_fos_result.tensile_slices,
                 search_diagnostics=dict(seismic_sr.search_diagnostics),
                 slice_data=_serialise_slice_data(seismic_sr.best_fos_result.slice_data),
             )

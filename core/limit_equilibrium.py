@@ -71,7 +71,7 @@ class FoSResult:
     ru            : Pore pressure ratio used
     slice_results : Per-slice breakdown (list[SliceResult])
     ec7_stable    : True if FoS ≥ 1.00 (no collapse)
-    ec7_pass      : True if FoS ≥ 1.25 (EC7 DA1/C1 minimum for overall stability)
+    ec7_pass      : Legacy 1.25 comparison, not a code verdict or an app threshold
     warning       : Non-empty string if convergence or geometry issues were detected
     """
     method:        str
@@ -86,13 +86,14 @@ class FoSResult:
     ec7_stable:    bool = False
     ec7_pass:      bool = False
     warning:       str  = ""
+    tensile_slices: list[int] = field(default_factory=list)
     theta_deg: float | None = None
     force_residual: float | None = None
     moment_residual: float | None = None
 
     def __post_init__(self):
-        self.ec7_stable = self.fos >= 1.00
-        self.ec7_pass   = self.fos >= 1.25
+        self.ec7_stable = self.converged and self.fos >= 1.00
+        self.ec7_pass   = self.converged and self.fos >= 1.25
 
     def summary(self) -> str:
         """Returns a human-readable summary string."""
@@ -105,8 +106,7 @@ class FoSResult:
             f"  Σ Driving    : {self.sum_driving:.2f} kN/m",
             f"  rᵤ           : {self.ru:.3f}",
             f"{'─'*52}",
-            f"  EC7 Stable   : {'✅ YES  (FoS ≥ 1.00)' if self.ec7_stable else '❌ NO   (FoS < 1.00 — COLLAPSE)'}",
-            f"  EC7 Pass     : {'✅ YES  (FoS ≥ 1.25)' if self.ec7_pass   else '⚠️  NO   (FoS < 1.25 — BELOW EC7 THRESHOLD)'}",
+            "  Criteria     : see the separate static, seismic and DA1 checks.",
         ]
         if self.warning:
             lines.append(f"  ⚠️  Warning    : {self.warning}")
@@ -245,8 +245,8 @@ def ordinary_method(
         sin_a = math.sin(s.alpha)
 
         # Guard against near-vertical slice (cos_a ≈ 0)
-        if abs(cos_a) < 1e-9:
-            continue
+        if cos_a < 1e-9:
+            raise ValueError("Ordinary: invalid slice inclination.")
 
         # Design strength values (characteristic — no EC7 partial factors here;
         # FoS is computed from characteristic strength per traditional approach)
@@ -362,9 +362,13 @@ def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) ->
         else:
             hi = fos
 
-    results, data = [], []
-    for s, (_, _, d, u), (a, offset) in zip(slices, actions, terms):
+    results, data, tensile = [], [], []
+    for s, (vertical, _, d, u), (a, offset) in zip(slices, actions, terms):
         resistance = fos * a / (fos + offset)
+        # Vertical equilibrium: N' cos(alpha) = V - u*b - T sin(alpha).
+        effective = (vertical - u*s.b - resistance/fos*math.sin(s.alpha)) / math.cos(s.alpha)
+        if effective < -1e-8:
+            tensile.append(len(results) + 1)
         results.append(SliceResult(s.x, math.degrees(s.alpha), s.weight, u, resistance, d))
         data.append(_slice_data_entry(s, u, resistance, d))
     label = "Bishop's Simplified"
@@ -374,7 +378,9 @@ def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) ->
         method=label, fos=fos, converged=converged, iterations=iteration,
         sum_resist=sum(r.numerator for r in results), sum_driving=drive, ru=ru,
         slice_results=results, slice_data=data,
-        warning="" if converged else f"Bishop not converged; residual={error:.6g}",
+        tensile_slices=tensile,
+        warning=(f"Bishop not converged; residual={error:.6g}" if not converged else
+                 "Bishop: tensile effective normal force; review contact." if tensile else ""),
     )
 
 

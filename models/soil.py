@@ -20,6 +20,8 @@ class Soil:
         :param cohesion:       Characteristic effective cohesion c'_k (kN/m²).
         :param gamma_s:        Specific gravity of soil particles Gs (-). Default 2.65.
         """
+        if not all(map(math.isfinite, (unit_weight, friction_angle, cohesion, gamma_s))):
+            raise ValueError("Soil properties must be finite.")
         if unit_weight <= 0:
             raise ValueError(f"unit_weight must be positive, got {unit_weight}")
         if not (0 <= friction_angle < 90):

@@ -71,6 +71,7 @@ def snapshot(params):
             end = slices[-1]["x"] + slices[-1]["width"]/2
             circle = SlipCircle(cc["cx"], cc["cy"], cc["r"])
             out[method] = dict(circle=cc, fos=m["fos"], passes=m["passes"],
+                               tensile_slices=m["tensile_slices"],
                                **arc(params["slope_points"], circle, start, end))
     return dict(inputs=params, **out)
 

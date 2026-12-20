@@ -47,7 +47,7 @@ class SoilLayer:
     depth_bottom : float
 
     def __post_init__(self):
-        if self.depth_bottom <= 0:
+        if not self.depth_bottom > 0:
             raise ValueError(
                 f"depth_bottom must be > 0, got {self.depth_bottom}.  "
                 "Layers are defined top-down; the first layer starts at z=0."

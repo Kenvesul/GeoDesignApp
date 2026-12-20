@@ -86,8 +86,7 @@ class CircleEvaluation:
 
 def _slope_direction(slope: SlopeGeometry) -> int:
     """
-    Return +1 if slope descends left→right (standard),
-    -1 if slope descends right→left (mirrored).
+    Return +1 if ground falls left to right, -1 for the preferred low-left profile.
     Uses the signed elevation change from first to last point.
     """
     dy = slope.points[-1][1] - slope.points[0][1]
@@ -518,6 +517,8 @@ def grid_search(
         )
 
     assert best_fos_result is not None
+    if best_fos_result.warning:
+        warnings.append(best_fos_result.warning)
     a, b = best_circle.span
     overlap = sum(max(0, min(b, end[0])-max(a, start[0])) for start, end in _faces(slope))
     if overlap < .5*(b-a):

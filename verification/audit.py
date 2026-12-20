@@ -21,6 +21,8 @@ def warnings(data):
         for method in ("static_bishop", "seismic_bishop_tbdy2018"):
             if method not in row:
                 continue
+            if row[method].get("tensile_slices"):
+                yield "REVIEW", f"{name}/{method}: tensile effective normal force at slices {row[method]['tensile_slices']}."
             gap = max(map(abs, row[method]["gaps"]))
             if gap > .05:
                 yield "HOLD", f"{name}/{method}: arc misses surface by {gap:.3f} m."

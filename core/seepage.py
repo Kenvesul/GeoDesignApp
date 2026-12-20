@@ -286,6 +286,8 @@ class PhreaticSurface:
             raise ValueError(
                 f"PhreaticSurface requires ≥ 2 points, got {len(self.points)}"
             )
+        if not all(math.isfinite(x) and math.isfinite(y) for x, y in self.points):
+            raise ValueError("Phreatic surface coordinates must be finite.")
         xs = [p[0] for p in self.points]
         for i in range(len(xs) - 1):
             if xs[i + 1] <= xs[i]:
@@ -293,7 +295,7 @@ class PhreaticSurface:
                     f"PhreaticSurface x-values must be strictly increasing; "
                     f"got {xs[i]:.4f} then {xs[i+1]:.4f} at index {i}"
                 )
-        if self.gamma_w <= 0.0:
+        if not math.isfinite(self.gamma_w) or self.gamma_w <= 0.0:
             raise ValueError(f"gamma_w must be > 0, got {self.gamma_w}")
 
     # ── Geometry ─────────────────────────────────────────────────────────
