@@ -72,13 +72,9 @@ def test_slicer_geometry():
             f"FAIL: α={math.degrees(s.alpha):.1f}° out of valid range for slice at x={s.x:.2f}"
         )
 
-    # Left-half slices should have negative α, right-half positive α
-    mid_x = circle.cx
+    # For this rightward slide the left arc dips downslope.
     for s in slices:
-        if s.x < mid_x:
-            assert s.alpha < 0, f"FAIL: Left slice at x={s.x:.2f} should have α < 0"
-        elif s.x > mid_x:
-            assert s.alpha > 0, f"FAIL: Right slice at x={s.x:.2f} should have α > 0"
+        assert math.isclose(math.sin(s.alpha), (circle.cx-s.x)/circle.r, abs_tol=1e-12)
 
     # ---- Report -----------------------------------------------------------
     print(f"\n{'─'*55}")

@@ -70,6 +70,7 @@ class Slice:
 
         # Base inclination α (radians) – set by create_slices
         self.alpha  = 0.0
+        self.inertia_arm = None
         self.soil   = soil
 
         # Per-slice pore pressure u (kPa) at the slip surface.
@@ -292,8 +293,8 @@ def create_slices(
        are assigned to the material at the failure surface.
 
     The base angle α of each slice is derived from the circle geometry:
-        tan(α) = (x_mid − cx) / (cy − y_circle)
-    A positive α means the base dips in the direction of sliding (right side).
+        tan(alpha) = direction * (cx - x_mid) / (cy - y_circle)
+    A positive α means the base dips in the direction of sliding.
 
     Reference (multi-layer):
         Craig §9.4 — layered slope stability; soil assigned at slice base.
@@ -337,6 +338,7 @@ def create_slices(
         surcharge_x_end=surcharge_x_end,
     )
 
+    direction = 1 if slope.points[0][1] > slope.points[-1][1] else -1
     for i in range(num_slices):
         x_mid  = x_start + (i + 0.5) * slice_width
         y_surf = slope.get_y_at_x(x_mid)
@@ -379,7 +381,9 @@ def create_slices(
         # Base angle α from circle geometry
         dx      = x_mid - circle.cx
         dy      = circle.cy - y_circ          # always > 0 for lower arc
-        s.alpha = math.atan2(dx, dy)
+        s.alpha = math.atan2(-direction * dx, dy)
+        # Moment arm of horizontal inertia / radius, not the base ordinate.
+        s.inertia_arm = (circle.cy - (y_circ + y_surf) / 2) / circle.r
 
         # ── Per-slice pore pressure (Sprint 9) ────────────────────────────
         # If a PhreaticSurface is provided, compute u at the slip circle base.

@@ -4,12 +4,8 @@ tests/test_limit_equilibrium.py
 Validates Bishop's Simplified and Ordinary Method implementations against
 known geometric checks and monotonicity properties.
 
-Circle positioning note (important):
-    For a right-descending slope, the failure mass rotates CLOCKWISE.
-    The circle centre must be above and to the LEFT of the mass centroid
-    so that Σ(W·sinα) > 0 (driving sum positive, sliding rightward).
-    A centre to the RIGHT of the mass gives counter-clockwise rotation and
-    a negative driving sum — geometrically invalid for slope stability.
+For a slope descending to the right, positive base angles occur left of
+the center. Both ends of the trial arc must intersect the terrain.
 
 Run from the DesignApp root:
     python -m pytest tests/
@@ -33,12 +29,9 @@ from core.limit_equilibrium import bishop_simplified, ordinary_method
 # ---------------------------------------------------------------------------
 # Shared geometry
 #   Slope  : flat crest → 1:1 slope face → flat toe
-#   Circle : centre (5, 18), R=14 — placed upper-left so the mass
-#            centroid (x ≈ 7–13) lies mostly to the RIGHT of cx=5.
-#            This ensures Σ(W·sinα) > 0 (clockwise / rightward sliding).
-# ---------------------------------------------------------------------------
+#   Closed arc between the crest bench and the face.
 SLOPE  = SlopeGeometry([(0, 10), (10, 10), (20, 0), (30, 0)])
-CIRCLE = SlipCircle(center_x=5, center_y=18, radius=14)
+CIRCLE = SlipCircle(center_x=15, center_y=15, radius=10)
 
 
 def _make_slices(soil, n=20):

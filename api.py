@@ -275,14 +275,16 @@ def _parse_tbdy2018_payload(params: dict) -> dict:
     fs = float(params["FS"])
     kh = float(params["kh"])
     kv = float(params.get("kv", 0.0) or 0.0)
+    if not all(map(math.isfinite, (sds, fs, kh, kv))):
+        raise ValueError("SDS, FS, kh and kv must be finite.")
     if sds <= 0.0:
         raise ValueError("SDS must be > 0 for TBDY 2018 earthquake check.")
     if fs <= 0.0:
         raise ValueError("FS must be > 0 for TBDY 2018 earthquake check.")
     if kh < 0.0:
         raise ValueError("kh must be >= 0 for TBDY 2018 earthquake check.")
-    if kv < 0.0:
-        raise ValueError("kv must be >= 0 for TBDY 2018 earthquake check.")
+    if not 0 <= kv < 1:
+        raise ValueError("kv must be >= 0 and < 1 for TBDY 2018 earthquake check.")
 
     return {
         "enabled": True,
@@ -1700,6 +1702,7 @@ def run_slope_analysis(params: dict) -> dict:
                 passes=seismic_passes,
                 critical_circle=seismic_circle,
                 note=TBDY2018_NOTE,
+                inertia_model="Downslope kh at soil centroid; upward kv. Surcharge is vertical only.",
             )
 
         governing = {

@@ -22,11 +22,8 @@ References:
         Wiley. (Spencer implementation reference.)
     Eurocode 7 – EN 1997-1:2004, §11.5 (Overall Stability).
 
-Sign convention (consistent with slicer.py):
-    α > 0  →  slice base dips away from slope crest  (right half of circle)
-    α < 0  →  slice base dips toward slope crest     (left half of circle)
-    Driving moment arm = R · sin(α)  (positive for right-dipping bases)
-    θ (Spencer inter-slice inclination) > 0 → forces inclined upward to right
+Sign convention: positive alpha dips downslope in either orientation.
+Opposing base inclinations make negative contributions to the driving sum.
 
 Pore pressure:
     Represented by the dimensionless pore pressure ratio rᵤ (Bishop & Morgenstern 1960):
@@ -164,31 +161,10 @@ def _resolve_u_vals(slices, ru: float) -> list[float]:
 
 
 def _validate_driving_sum(sum_driving: float, total_weight: float, label: str) -> None:
-    """
-    Reject circles whose driving term magnitude is numerically negligible.
-
-    Uses |sum_driving| so that BOTH slope orientations are accepted:
-        Standard  (descends left→right): Σ(W·sinα) > 0  (clockwise rotation)
-        Mirrored  (descends right→left): Σ(W·sinα) < 0  (counter-clockwise)
-
-    Bishop's FoS = Σ(resist) / |Σ(W·sinα)|; the sign encodes sliding
-    direction only — it does not affect the stability ratio.
-    Rejecting negative sums was the root cause of mirrored-slope failures.
-    """
-    abs_driving = abs(sum_driving)
-
-    if abs_driving <= _MIN_DRIVING_SUM_ABS:
-        raise ValueError(
-            f"|{label}| = {abs_driving:.6f} is too small for a meaningful "
-            "sliding mass."
-        )
-
-    ratio = abs_driving / max(total_weight, 1e-9)
-    if ratio <= _MIN_DRIVING_WEIGHT_RATIO:
-        raise ValueError(
-            f"|{label}| / total_weight = {ratio:.6f} is too small for a "
-            "meaningful sliding mass."
-        )
+    """Only positive net moments drive the specified sliding direction."""
+    if (not math.isfinite(sum_driving) or sum_driving <= _MIN_DRIVING_SUM_ABS
+            or sum_driving <= _MIN_DRIVING_WEIGHT_RATIO * total_weight):
+        raise ValueError(f"{label} = {sum_driving:.6f} is too small for a meaningful sliding mass.")
 
 
 def _slice_data_entry(
@@ -301,10 +277,7 @@ def ordinary_method(
 
     _validate_driving_sum(sum_driving, total_weight, "Σ(W·sinα)")
 
-    # Use abs(sum_driving) so both slope orientations give FoS > 0.
-    # For a mirrored (right→left descending) slope, sum_driving is negative
-    # because all α are negative; the magnitude is still the correct denominator.
-    fos = sum_resist / abs(sum_driving)
+    fos = sum_resist / sum_driving
 
     return FoSResult(
         method        = "Ordinary (Fellenius)",
@@ -323,203 +296,84 @@ def ordinary_method(
 #  Method 2 – Bishop's Simplified Method
 # ============================================================
 
-def bishop_simplified(
-    slices,
-    ru:       float = 0.0,
-    max_iter: int   = 200,
-    tol:      float = 1e-6,
-    kh:       float = 0.0,
-    kv:       float = 0.0,
-) -> FoSResult:
-    """
-    Bishop's Simplified Method (Bishop, 1955) with optional pseudo-static
-    seismic forces (EC8 §4.1.3.3 / Kramer 1996).
+def _actions(slices, ru, kh, kv):
+    """Vertical load, horizontal inertia and external moment divided by R.
 
-    Satisfies vertical force equilibrium for each slice and overall moment
-    equilibrium about the circle centre. Inter-slice shear forces are
-    neglected (hence "simplified"); inter-slice normal forces are implicitly
-    included in the mα term.
-
-    Static formula (Craig §9.3 / EC7 Commentary C.3):
-
-        FoS = Σ [ (c'·b + (W − u·b) · tanφ') / mα ]
-              ─────────────────────────────────────────
-                         Σ [ W · sinα ]
-
-        where:
-            mα = cosα + (sinα · tanφ') / FoS
-            u  = rᵤ · W / b   (pore pressure, kPa)
-
-    Pseudo-static seismic modification (EC8 §4.1.3.3 / Kramer 1996 §11.4):
-        Horizontal seismic coefficient kh adds a destabilising inertia force
-        kh·W acting horizontally through the slice centroid (always adverse).
-        Vertical seismic coefficient kv modifies the effective slice weight:
-            W_eff = W · (1 ± kv)   — worst case uses (1 − kv) per EC8.
-
-        Modified moment equation:
-            Numerator (resistance):
-                (c'·b + (W_eff − u·b)·tanφ') / mα_s
-            Denominator (driving):
-                Σ [ W·sinα + kh·W·cosα ]
-            where mα_s uses W_eff in the denominator:
-                mα_s = cosα + sinα·tanφ'/FoS
-
-        The kh·W·cosα term accounts for the horizontal force's moment arm
-        about the circle centre (Seed & Martin 1966; Das §12.4).
-
-    Reference:
-        EC8 – EN 1998-5:2004, §4.1.3.3 (pseudo-static slope stability).
-        Kramer, S.L. (1996). Geotechnical Earthquake Engineering, §11.4.
-        Bishop, A.W. (1955). Géotechnique 5(1), 7–17.
-        Craig's Soil Mechanics, 9th ed., §9.3.
-
-    :param slices:    List of Slice objects from core.slicer.create_slices().
-    :param ru:        Pore pressure ratio rᵤ (0 = drained, default 0.0).
-    :param max_iter:  Maximum iteration count (default 200).
-    :param tol:       Convergence tolerance on FoS (default 1e-6).
-    :param kh:        Horizontal seismic coefficient (0 = static, default 0.0).
-                      Typical range: 0.05–0.20 for moderate seismicity.
-    :param kv:        Vertical seismic coefficient (default 0.0).
-                      EC8 allows kv = ±0.5·kh; use worst case (positive kv
-                      reduces effective weight and resistance).
-    :param slices:    List of Slice objects from core.slicer.create_slices().
-    :param ru:        Pore pressure ratio rᵤ (0 = drained, default 0.0).
-                      Ignored for slices whose ``.u`` attribute is set directly
-                      by a PhreaticSurface (Sprint 9 — Bishop & Morgenstern 1960).
-    :param max_iter:  Maximum iterations (default 200).
-    :param tol:       Convergence tolerance on FoS (default 1e-6).
-    :param kh:        Horizontal seismic coefficient (default 0.0).
-    :param kv:        Vertical seismic coefficient (default 0.0).
-    :return:          FoSResult with method = 'Bishop' or 'Bishop (seismic)'.
-    :raises ValueError: If slices list is empty or driving sum ≤ 0.
+    Surcharge is a vertical surface force, not an attached seismic mass.
+    Positive kv is upward. Water pressures are unchanged by the inertial load.
     """
     if not slices:
-        raise ValueError("slices list is empty — cannot compute FoS.")
-    _has_per_slice_u = any(getattr(s, "u", None) is not None for s in slices)
-    if not _has_per_slice_u and not (0.0 <= ru < 1.0):
-        raise ValueError(f"rᵤ must be in [0, 1), got {ru}")
-    if kh < 0:
-        raise ValueError(f"kh must be ≥ 0 (unsigned magnitude), got {kh}")
-    if kv < 0:
-        raise ValueError(f"kv must be ≥ 0 (unsigned magnitude), got {kv}")
+        raise ValueError("At least one slice is required.")
+    if not math.isfinite(kh) or kh < 0 or not 0 <= kv < 1:
+        raise ValueError("Require finite kh >= 0 and 0 <= kv < 1.")
+    if not 0 <= ru < 1 and any(s.u is None for s in slices):
+        raise ValueError("ru must be in [0, 1).")
+    rows = []
+    for s, u in zip(slices, _resolve_u_vals(slices, ru)):
+        if kh and s.inertia_arm is None:
+            raise ValueError("Seismic action requires a slice centroid and circle radius.")
+        vertical = s.weight - kv * s.weight_soil
+        horizontal = kh * s.weight_soil
+        drive = vertical * math.sin(s.alpha) + horizontal * (s.inertia_arm or 0)
+        rows.append((vertical, horizontal, drive, u))
+    _validate_driving_sum(sum(row[2] for row in rows), sum(s.weight for s in slices),
+                          "Net driving moment / radius")
+    return rows
 
-    # ── Pre-compute slice constants (independent of FoS) ─────────────────
-    phi_rads = [math.radians(s.soil.phi_k) for s in slices]
-    u_vals   = _resolve_u_vals(slices, ru)
 
-    # Pseudo-static: effective weight W_eff = W·(1 − kv)  (EC8 worst case)
-    # kv reduces effective weight → reduces resistance; conservative.
-    w_eff = [s.weight * (1.0 - kv) for s in slices]
+def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) -> FoSResult:
+    """Simplified Bishop with signed base angles and centroid seismic moments.
 
-    # Seismic driving sum: Σ[W·sinα + kh·W·cosα]
-    # The kh·W·cosα term is the moment of the horizontal inertia force
-    # about the circle centre (Seed & Martin 1966).
-    sum_driving = sum(
-        s.weight * math.sin(s.alpha) + kh * s.weight * math.cos(s.alpha)
-        for s in slices
-    )
-    total_weight = sum(abs(s.weight) for s in slices)
-    _validate_driving_sum(sum_driving, total_weight, "Σ(W·sinα + kh·W·cosα)")
+    Solve sum(A / (F cos(alpha) + sin(alpha) tan(phi))) = M_drive/R
+    on the positive branch above every denominator pole. No dropped slices.
+    """
+    if max_iter < 1 or not math.isfinite(tol) or tol <= 0:
+        raise ValueError("Positive iteration limit and tolerance required.")
+    actions = _actions(slices, ru, kh, kv)
+    drive = sum(row[2] for row in actions)
+    terms = []
+    for s, (vertical, _, _, u) in zip(slices, actions):
+        t = math.tan(math.radians(s.soil.phi_k))
+        a = s.soil.c_k * s.b + (vertical - u * s.b) * t
+        cosine = math.cos(s.alpha)
+        if not math.isfinite(a) or a < 0 or cosine <= 1e-9:
+            raise ValueError("Invalid effective strength or base inclination.")
+        terms.append((a / cosine, math.tan(s.alpha) * t))
 
-    # abs_driving is used as the denominator throughout iteration.
-    # For mirrored (right→left descending) slopes sum_driving is negative;
-    # using its magnitude gives the correct FoS (ratio of resistance to driving).
-    abs_driving = abs(sum_driving)
+    def residual(f):
+        return sum(a / (f + offset) for a, offset in terms) - drive
 
-    # ── Seed value ────────────────────────────────────────────────────────
-    # When slices carry per-slice u values, pass ru=0.0 so ordinary_method
-    # uses _resolve_u_vals(slices, 0.0) which still picks up slice.u.
-    _seed_ru = 0.0 if _has_per_slice_u else ru
-    try:
-        fos = ordinary_method(slices, _seed_ru).fos
-    except ValueError:
-        fos = 1.0
-
-    # ── Iteration ─────────────────────────────────────────────────────────
-    warning    = ""
-    converged  = False
-    iterations = 0
-
+    lo = max(0.0, -min(offset for _, offset in terms)) + 1e-12
+    hi = lo + sum(a for a, _ in terms) / drive + 1
+    if not math.isfinite(hi) or residual(lo) <= 0:
+        raise ValueError("No positive physical Bishop root.")
+    converged = False
     for iteration in range(1, max_iter + 1):
-        iterations = iteration
-        sum_resist = 0.0
-
-        for s, phi_rad, u, we in zip(slices, phi_rads, u_vals, w_eff):
-            cos_a    = math.cos(s.alpha)
-            sin_a    = math.sin(s.alpha)
-            tan_phi  = math.tan(phi_rad)
-
-            m_alpha = cos_a + (sin_a * tan_phi) / fos
-
-            if abs(m_alpha) < 1e-9:
-                warning = (f"mα ≈ 0 encountered at slice x={s.x:.2f} m; "
-                           "slice skipped.")
-                continue
-
-            # Resistance uses effective weight (W_eff reduces pore-pressure term)
-            effective_term = (we - u * s.b) * tan_phi
-            numerator = (s.soil.c_k * s.b + effective_term) / m_alpha
-            sum_resist += numerator
-
-        fos_new = sum_resist / abs_driving
-
-        if abs(fos_new - fos) < tol:
-            fos       = fos_new
+        fos = (lo + hi) / 2
+        error = residual(fos)
+        if abs(error) <= tol * drive and hi - lo <= tol:
             converged = True
             break
+        if error > 0:
+            lo = fos
+        else:
+            hi = fos
 
-        fos = fos_new
-
-    if not converged:
-        warning = (f"Bishop iteration did not converge after {max_iter} "
-                   f"iterations (last Δ = {abs(fos_new - fos):.2e}). "
-                   "Result may be unreliable — check circle geometry.")
-
-    # ── Build per-slice result table ───────────────────────────────────────
-    slice_results: list[SliceResult] = []
-    slice_data: list[dict] = []
-    for s, phi_rad, u, we in zip(slices, phi_rads, u_vals, w_eff):
-        cos_a   = math.cos(s.alpha)
-        sin_a   = math.sin(s.alpha)
-        tan_phi = math.tan(phi_rad)
-        m_alpha = cos_a + (sin_a * tan_phi) / fos
-
-        if abs(m_alpha) < 1e-9:
-            continue
-
-        numerator   = (s.soil.c_k * s.b + (we - u * s.b) * tan_phi) / m_alpha
-        denominator = s.weight * math.sin(s.alpha) + kh * s.weight * cos_a
-
-        slice_results.append(SliceResult(
-            x             = s.x,
-            alpha_deg     = math.degrees(s.alpha),
-            weight        = s.weight,
-            pore_pressure = u,
-            numerator     = numerator,
-            denominator   = denominator,
-        ))
-        slice_data.append(_slice_data_entry(s, u, numerator, denominator))
-
-    sum_resist_final = sum(sr.numerator for sr in slice_results)
-    method_label = "Bishop's Simplified" if kh == 0.0 else f"Bishop's Simplified (seismic kh={kh:.3f})"
-
+    results, data = [], []
+    for s, (_, _, d, u), (a, offset) in zip(slices, actions, terms):
+        resistance = fos * a / (fos + offset)
+        results.append(SliceResult(s.x, math.degrees(s.alpha), s.weight, u, resistance, d))
+        data.append(_slice_data_entry(s, u, resistance, d))
+    label = "Bishop's Simplified"
+    if kh or kv:
+        label += f" (seismic kh={kh:.3f}, kv={kv:.3f})"
     return FoSResult(
-        method        = method_label,
-        fos           = fos,
-        converged     = converged,
-        iterations    = iterations,
-        sum_resist    = sum_resist_final,
-        sum_driving   = sum_driving,
-        ru            = ru,
-        slice_results = slice_results,
-        slice_data    = slice_data,
-        warning       = warning,
+        method=label, fos=fos, converged=converged, iterations=iteration,
+        sum_resist=sum(r.numerator for r in results), sum_driving=drive, ru=ru,
+        slice_results=results, slice_data=data,
+        warning="" if converged else f"Bishop not converged; residual={error:.6g}",
     )
 
-
-# ============================================================
-#  Method 3 – Spencer's Method (1967)
-# ============================================================
 
 def spencer_method(
     slices,

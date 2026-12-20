@@ -54,8 +54,8 @@ def warnings(data):
         fixed = data["fixed_trials"]
         if any(not r[side]["converged"] for r in fixed):
             yield "HOLD", f"{side}: fixed Bishop iteration failed."
-        if any(abs(r[side]["fos"]/r["signed"]-1) > .005 for r in fixed):
-            yield "HOLD", f"{side}: fixed-circle Bishop differs from signed replay by > 0.5%."
+        if any(abs(r[side]["fos"]/r["centroid"]-1) > .005 for r in fixed):
+            yield "HOLD", f"{side}: fixed-circle Bishop differs from centroid replay by > 0.5%."
         if fixed and all(abs(r[side]["fos"]-r[side]["spencer"]) < 1e-5 for r in fixed):
             yield "REVIEW", f"{side}: Spencer tracks Bishop in every fixed trial. Check independence."
     for r in data["loukidis"]:
