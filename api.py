@@ -49,6 +49,7 @@ from core.settlement        import (
     immediate_settlement,
     consolidation_settlement,
     time_to_consolidation,
+    time_factor,
 )
 from core.foundation_check  import check_foundation_da1
 from core.rankine_coulomb   import ka_rankine, kp_rankine
@@ -496,10 +497,14 @@ def run_foundation_analysis(params: dict) -> dict:
                     float(params["gamma"]),
                     float(params["phi_k"]),
                     float(params.get("c_k", 0.0)))
+        if params.get("z_w") not in (None, ""):
+            raise ValueError("Foundation groundwater is not assessed; z_w cannot be ignored.")
+        U_tgt = float(params.get("t_target_U", .95))
+        target_scale = time_factor(U_tgt) / time_factor(.95)
         fdn  = Foundation(
             B   = float(params["B"]),
             Df  = float(params["Df"]),
-            L   = float(params["L"]) if params.get("L") else None,
+            L   = float(params["L"]) if params.get("L") not in (None, "") else None,
             e_B = float(params.get("e_B", 0.0)),
             e_L = float(params.get("e_L", 0.0)),
         )
@@ -512,9 +517,11 @@ def run_foundation_analysis(params: dict) -> dict:
 
         # B-03 FIX: SLS stress uses characteristic (unfactored) loads per EC7 §6.6.1.
         # q_net includes Qk — previously only Gk was used, under-predicting settlement.
-        A_ref     = fdn.A_eff if fdn.A_eff else fdn.B
+        if not all(math.isfinite(x) for x in (fdn.B, fdn.Df, fdn.A_eff, Gk, Qk, Hk, Es, s_lim)):
+            raise ValueError("Foundation dimensions, loads and stiffness must be finite.")
+        A_ref = fdn.A_eff
         q_net_sls = (Gk + Qk) / A_ref
-        imm = immediate_settlement(q_net=q_net_sls, B=fdn.B, E_s=Es, nu=nu)
+        imm = immediate_settlement(q_net=q_net_sls, B=fdn.B_eff, L=fdn.L_eff, E_s=Es, nu=nu)
 
         # ── Settlement path selection ──────────────────────────────────────
         # Path A (Sprint 5): multi-layer clay_layers list
@@ -565,10 +572,8 @@ def run_foundation_analysis(params: dict) -> dict:
             )
             if params.get("cv") not in (None, ""):
                 cv    = float(params["cv"])
-                U_tgt = float(params.get("t_target_U", 0.95))
                 H_dr  = H_lay / 2.0
-                t_res = time_to_consolidation(U=U_tgt, H_dr=H_dr, cv=cv)
-                t_95  = round(t_res.t, 2)
+                t_95 = time_to_consolidation(U=.95, H_dr=H_dr, cv=cv).t
 
         res = check_foundation_da1(
             fdn, soil, Gk=Gk, Qk=Qk, Hk=Hk,
@@ -627,6 +632,9 @@ def run_foundation_analysis(params: dict) -> dict:
             s_lim_mm          = round(res.s_lim * 1000, 1),
             sls_passes        = res.sls_passes,
             t_95_years        = round(t_95, 2) if t_95 is not None else None,
+            t_target_U        = U_tgt,
+            t_target_years    = round(t_95 * target_scale, 2) if t_95 is not None else None,
+            immediate_method  = imm.formula,
             layer_breakdown   = layer_breakdown,
             passes            = res.passes,
             warnings          = list(res.warnings),

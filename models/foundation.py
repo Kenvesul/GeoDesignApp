@@ -16,7 +16,7 @@ Sign conventions:
         L = None denotes an infinite strip (all results per unit run, kN/m).
     e_B, e_L = load eccentricities from foundation centreline (m).
         Positive eccentricity shifts resultant toward the +B or +L edge.
-    B_eff = B - 2*e_B,  L_eff = L - 2*e_L  (EC7 Annex D, effective dimensions).
+    B_eff = B - 2*abs(e_B),  L_eff = L - 2*abs(e_L)  (EC7 Annex D, effective dimensions).
     Df = depth of embedment below the lowest adjacent ground level (m).
     alpha = base inclination from horizontal (degrees, positive tilts downward
             toward +B direction).
@@ -51,8 +51,8 @@ class Foundation:
 
     Derived properties (computed, not stored)
     ------------------------------------------
-    B_eff      : Effective width  = B - 2*e_B  (EC7 Annex D §D.3).
-    L_eff      : Effective length = L - 2*e_L  (None for strip).
+    B_eff      : Effective width  = B - 2*abs(e_B)  (EC7 Annex D §D.3).
+    L_eff      : Effective length = L - 2*abs(e_L)  (None for strip).
     A_eff      : Effective area per unit run (strip) or total area (pad/raft).
     aspect     : B_eff / L_eff.  0 for strip (used in shape factor formulae as B/L=0).
     is_strip   : True when L is None.
@@ -96,15 +96,15 @@ class Foundation:
 
     @property
     def B_eff(self) -> float:
-        """Effective foundation width B' = B - 2*e_B  (m)."""
-        return self.B - 2.0 * self.e_B
+        """Effective foundation width B' = B - 2*abs(e_B)  (m)."""
+        return self.B - 2.0 * abs(self.e_B)
 
     @property
     def L_eff(self) -> float | None:
-        """Effective foundation length L' = L - 2*e_L  (m).  None for strip."""
+        """Effective foundation length L' = L - 2*abs(e_L)  (m).  None for strip."""
         if self.L is None:
             return None
-        return self.L - 2.0 * self.e_L
+        return self.L - 2.0 * abs(self.e_L)
 
     @property
     def A_eff(self) -> float:

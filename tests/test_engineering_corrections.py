@@ -137,3 +137,23 @@ def test_sheet_unbracketed_never_releases_design(phi):
                                           prop_type="propped_top"))
     assert not out["ok"] and "embedment" in out["errors"][0]
     assert not {"passes", "T_design", "d_design", "M_max_design"}.intersection(out)
+
+
+def test_foundation_quadrants_signed_eccentricity_and_input_guards():
+    p = dict(B=2, L=2, Df=1, gamma=18, phi_k=30, Gk=400, Es_kpa=10000)
+    run = api.run_foundation_analysis
+    # Uniform elastic half-space: full centre influence 4 asinh(1)/pi.
+    expected = 100*2*.91/10000 * .8 * 4*math.asinh(1)/math.pi * 1000
+    assert run(p)["s_immediate_mm"] == pytest.approx(expected, abs=.005)
+    assert run(dict(p, e_B=-.2))["comb1"] == run(dict(p, e_B=.2))["comb1"]
+    for change in (dict(L=0), dict(z_w=0), dict(t_target_U=1)):
+        assert not run({**p, **change})["ok"]
+
+
+@pytest.mark.parametrize("layered", [False, True])
+def test_requested_time_is_not_t95(layered):
+    clay = dict(Cc=.25, e0=.8, sigma_v0=100, cv=1)
+    soil = dict(clay_layers=[dict(H=4, **clay)]) if layered else dict(H_layer=4, **clay)
+    out = api.run_foundation_analysis(dict(B=2, L=4, Df=1, gamma=18, phi_k=30,
+                                           Gk=800, t_target_U=.5, **soil))
+    assert (out["t_target_U"], out["t_target_years"], out["t_95_years"]) == (.5, .79, 4.52)
