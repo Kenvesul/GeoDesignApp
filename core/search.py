@@ -210,6 +210,25 @@ def _chord_circle(slope, left, right, offset):
     return SlipCircle(cx, cy, math.hypot(left-cx, y1-cy))
 
 
+def _tangent_circle(slope, a, b, level):
+    """Lower arc through two stations with its lowest point at level."""
+    u = slope.get_y_at_x(a) - level
+    v = slope.get_y_at_x(b) - level
+    if min(u, v) < 0 or b <= a or u + v <= 0:
+        return None
+    dx, drop = b-a, u-v
+    chord = math.hypot(dx, drop)
+    h = (u+v)/2
+    # Rationalized smaller root on the perpendicular bisector. The other
+    # root has its lowest point outside the interval between the stations.
+    k = (chord**2 / 4 - h*h) / (h*dx + chord*math.sqrt(u*v))
+    offset = k - abs(drop)/(2*dx)
+    if offset <= 0:
+        return None
+    circle = _chord_circle(slope, a, b, offset)
+    return circle if a <= circle.cx <= b else None
+
+
 def _evaluate_circle(
     slope: SlopeGeometry,
     circle: SlipCircle,
@@ -503,6 +522,38 @@ def grid_search(
                 if k > 0 and x < y:
                     consider(_chord_circle(slope, x, y, k), neighbors=local)
             current = min(local, key=lambda pair: pair[0])[1]
+
+    # A change in base strength can produce a narrow minimum at first
+    # contact. Vary both end stations while preserving tangency, rather
+    # than relying on radius grid points to sample either side by chance.
+    levels = {floor}
+    if stratigraphy is not None:
+        crest = max(y for _, y in slope.points)
+        levels.update(crest-d for d in stratigraphy.layer_boundaries()[1:] if crest-d >= floor)
+    for level in sorted(levels):
+        if level < cy_lo-r_hi:
+            continue
+        tangent_seeds = []
+        offsets = (0, .5, 1, 1.5, 2, 2.5, 3, 4)
+        starts = sorted({max(slope.x_min, left-i*height) for i in offsets})
+        ends = sorted({min(slope.x_max, right+i*height) for i in offsets})
+        for a in starts:
+            for b in ends:
+                trial = _tangent_circle(slope, a, b, level)
+                if trial:
+                    consider(trial, neighbors=tangent_seeds)
+        if not tangent_seeds:
+            continue
+        for iteration in range(10):
+            current = min(tangent_seeds, key=lambda pair: pair[0])[1]
+            a, b = current.span
+            step = .5 * height * .6**iteration
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                x, y = a+di*step, b+dj*step
+                if slope.x_min <= x < y <= slope.x_max:
+                    trial = _tangent_circle(slope, x, y, level)
+                    if trial:
+                        consider(trial, neighbors=tangent_seeds)
 
     n_tested, n_valid = diagnostics["tested"], diagnostics["valid"]
 

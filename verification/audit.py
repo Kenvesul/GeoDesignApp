@@ -23,6 +23,8 @@ def warnings(data):
                 continue
             if row[method].get("tensile_slices"):
                 yield "REVIEW", f"{name}/{method}: tensile effective normal force at slices {row[method]['tensile_slices']}."
+            if row[method].get("face_fraction", 1) < .5:
+                yield "REVIEW", f"{name}/{method}: deep arc, less than half the span overlaps inclined ground."
             gap = max(map(abs, row[method]["gaps"]))
             if gap > .05:
                 yield "HOLD", f"{name}/{method}: arc misses surface by {gap:.3f} m."
@@ -31,6 +33,11 @@ def warnings(data):
             computed = row["fos_char_circular"]
             if row["static_bishop_passes"] and trial < 1.30:
                 yield "HOLD", f"{name}: static PASS {computed:.4f} but feasible arc {trial:.4f} < 1.30."
+            replay = row.get("app_arc_replay_1920")
+            if replay is not None and abs(computed/replay - 1) > .005:
+                yield "REVIEW", f"{name}: selected-circle FoS differs from 1920-slice replay by > 0.5%."
+            if replay is not None and row["static_bishop_passes"] and replay < 1.30:
+                yield "HOLD", f"{name}: static PASS but selected-circle replay < 1.30."
             if row["reference"] is not None:
                 for key, value in (("API", computed), ("independent", trial)):
                     error = value/row["reference"]-1

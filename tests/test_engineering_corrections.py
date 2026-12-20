@@ -227,3 +227,28 @@ def test_refinement_preserves_floor_but_not_grid_size():
     new = refine_search(first, ground, soil, n_cx=7, n_cy=8, n_r=4)
     assert new.search_zone["model_floor"] == -2
     assert (len(new.cx_values), len(new.cy_values), len(new.r_values)) == (7, 8, 4)
+
+
+def test_tangent_mechanism_replays_and_survives_bench_extension():
+    from core.search import grid_search
+
+    p = dict(slopes.case_inputs())["james_bay"]
+    ground = p["slope_points"]
+    layers = api._parse_stratigraphy(p)
+    extended = [(-60, 36), *ground, (225, 24)]
+    results = []
+    for points in (ground, extended):
+        search = grid_search(SlopeGeometry(points), stratigraphy=layers, n_cx=16, n_cy=16,
+                             n_r=8, num_slices=80, search_zone={"model_floor": 5.5})
+        circle = search.critical_circle
+        assert circle.cy - circle.r == pytest.approx(5.5, abs=1e-8)
+        assert 0 < circle.span[0] < circle.span[1] < 165
+        assert any("inclined faces" in text for text in search.warnings)
+        assert min(r["width"] for r in search.best_fos_result.slice_data) > 1e-5
+        expected = reference.trial(
+            points, (circle.cx, circle.cy, circle.r), (20, 30, 0), 1920, span=circle.span,
+            layers=[(24, 20, 30, 0), (20, 18.8, 0, 43), (12, 18.8, 0, 34.5),
+                    (5.5, 20.3, 0, 31.2)])
+        assert search.fos_min == pytest.approx(expected, rel=.002)
+        results.append(search.fos_min)
+    assert results[1] == pytest.approx(results[0], abs=1e-5)

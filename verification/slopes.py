@@ -167,6 +167,10 @@ def cases():
                                             *best["span"])["face_fraction"]
                 checks.append(best)
             data.update(reference=target, bottom=bottom, independent=checks)
+            if target is not None and "static_bishop" in data:
+                selected = data["static_bishop"]["circle"]
+                xyz = [selected[k] for k in ("cx", "cy", "r")]
+                data["app_arc_replay_1920"] = trial(pts, xyz, soil, 1920, span=selected["span"], **kwargs)
         yield dict(case=name, **data)
 
 

@@ -314,8 +314,11 @@ def create_slices(
         for depth in stratigraphy.layer_boundaries()[1:]:
             level = crest-depth
             dy = circle.cy-level
-            if 0 <= dy < circle.r:
-                dx = math.sqrt(circle.r**2-dy**2)
+            if math.isclose(dy, circle.r, rel_tol=1e-13, abs_tol=1e-12):
+                # Tangency has a single root, not two roundoff-width slivers.
+                cuts.add(circle.cx)
+            elif 0 <= dy < circle.r:
+                dx = math.sqrt((circle.r-dy)*(circle.r+dy))
                 cuts.update((circle.cx-dx, circle.cx+dx))
             for (x, y), (x2, y2) in zip(slope.points, slope.points[1:]):
                 if min(y, y2) < level < max(y, y2):
