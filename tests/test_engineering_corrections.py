@@ -66,3 +66,29 @@ def test_external_benches_do_not_set_bounds_or_change_interior_failure():
     factors = [r["fos_char_circular"] for r in results]
     assert max(factors)/min(factors) <= 1.005
     assert all(max(map(abs, r["static_bishop"]["gaps"])) < 1e-4 for r in results)
+
+
+def test_all_layered_loads_conserved_at_every_resolution():
+    for row in slopes.layered_trials():
+        assert row["load"] == pytest.approx(row["exact"], abs=1e-9)
+        assert not row["base_errors"]
+        assert max(row["max_weight_error"], row["max_u_error"]) < 1e-8
+
+
+def test_thin_seam_and_centroid_are_not_midpoint_aliases():
+    layers = slopes.layers()
+    layers[1]["depth_bottom"] = 1.01
+    layers[1]["gamma"] = 23
+    strat = api._parse_stratigraphy({"stratigraphy": layers})
+    ss = create_slices(SlopeGeometry(slopes.profile()), SlipCircle(*slopes.CIRCLE),
+                       stratigraphy=strat, num_slices=5, surcharge_kpa=20,
+                       surcharge_x_start=5.9, surcharge_x_end=6)
+    assert any(s.soil.name == "Middle" for s in ss)
+    assert sum(s.weight_surcharge*s.x for s in ss) == pytest.approx(2*5.95)
+    for s in ss:
+        z = s.h_bot
+        moment = 0
+        for seg in reversed(s.layer_segments):
+            moment += (z + seg["height"]/2)*seg["weight"]
+            z += seg["height"]
+        assert s.inertia_arm == pytest.approx((7.5-moment/s.weight_soil)/slopes.CIRCLE[2])

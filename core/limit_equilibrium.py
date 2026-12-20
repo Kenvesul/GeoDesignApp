@@ -155,7 +155,7 @@ def _resolve_u_vals(slices, ru: float) -> list[float]:
     """
     return [
         s.u if getattr(s, "u", None) is not None
-        else _pore_pressure(s.weight, s.b, ru)
+        else _pore_pressure(s.weight_soil, s.b, ru)
         for s in slices
     ]
 

@@ -9,9 +9,7 @@ Supports both homogeneous (single Soil) and multi-layer (Stratigraphy) soil
 assignment. The Stratigraphy path queries the soil at the slice BASE depth,
 consistent with the failure surface materialising within that soil layer.
 
-Reference:
-    Craig's Soil Mechanics, 9th ed., Chapter 9 — Method of Slices.
-    Craig §9.4 — layered slope stability (multi-layer soil assignment).
+Reference: USACE EM 1110-2-1902, Appendix F.
 """
 from __future__ import annotations
 
@@ -149,6 +147,8 @@ def _default_crest_interval(slope: SlopeGeometry) -> tuple[float, float] | None:
         if abs(y1 - y_max) < 1e-9 and abs(y2 - y_max) < 1e-9:
             crest_segments.append((min(x1, x2), max(x1, x2)))
 
+    if any(a[1] != b[0] for a, b in zip(crest_segments, crest_segments[1:])):
+        raise ValueError('Multiple disconnected crests: specify a surcharge footprint.')
     if not crest_segments:
         return None
 
@@ -185,6 +185,8 @@ def _resolve_surcharge_interval(
 
     x_start = float(surcharge_x_start)
     x_end = float(surcharge_x_end)
+    if not math.isfinite(x_start) or not math.isfinite(x_end):
+        raise ValueError("Surcharge footprint must be finite.")
     if x_end <= x_start:
         raise ValueError(
             f"surcharge_x_end ({x_end}) must be > surcharge_x_start ({x_start})."
@@ -258,26 +260,9 @@ def create_slices(
     surcharge_x_end: float | None = None,
 ) -> list[Slice]:
     """
-    Divides the sliding mass into *num_slices* vertical slices.
-
-    Supports two soil assignment modes:
-
-    1. **Homogeneous** (original behaviour, backward-compatible):
-       Pass a single ``soil`` object.  Every slice gets the same Soil.
-
-    2. **Multi-layer** (Sprint 3 — Craig §9.4 layered slopes):
-       Pass a ``Stratigraphy`` object.  Each slice queries the Stratigraphy
-       for the soil at the *base* mid-depth of the slice
-       (y_ground − y_circle) / 2 below the ground surface.
-       This is consistent with standard practice where strength parameters
-       are assigned to the material at the failure surface.
-
-    The base angle α of each slice is derived from the circle geometry:
-        tan(alpha) = direction * (cx - x_mid) / (cy - y_circle)
-    A positive α means the base dips in the direction of sliding.
-
-    Reference (multi-layer):
-        Craig §9.4 — layered slope stability; soil assigned at slice base.
+    Divide a closed arc into at least num_slices columns. Extra edges at
+    changes in load, terrain, water line and layer crossings prevent narrow
+    regions being lost to midpoint sampling. Base soil supplies strength.
 
     :param slope:        Ground surface geometry.
     :param circle:       Trial slip circle.
@@ -298,7 +283,7 @@ def create_slices(
         )
     if num_slices < 1:
         raise ValueError("num_slices must be ≥ 1")
-    if surcharge_kpa < 0.0:
+    if not math.isfinite(surcharge_kpa) or surcharge_kpa < 0.0:
         raise ValueError(f"surcharge_kpa must be >= 0, got {surcharge_kpa}")
 
     bounds = _find_circle_slope_intersections(slope, circle)
@@ -318,23 +303,38 @@ def create_slices(
         surcharge_x_end=surcharge_x_end,
     )
 
+    crest = max(y for _, y in slope.points)
+    cuts = {x_start + i*slice_width for i in range(1, num_slices)}
+    cuts.update(x for x, _ in slope.points)
+    if surcharge_interval:
+        cuts.update(surcharge_interval)
+    if phreatic_surface is not None:
+        cuts.update(x for x, _ in phreatic_surface.points)
+    if stratigraphy is not None:
+        for depth in stratigraphy.layer_boundaries()[1:]:
+            level = crest-depth
+            dy = circle.cy-level
+            if 0 <= dy < circle.r:
+                dx = math.sqrt(circle.r**2-dy**2)
+                cuts.update((circle.cx-dx, circle.cx+dx))
+            for (x, y), (x2, y2) in zip(slope.points, slope.points[1:]):
+                if min(y, y2) < level < max(y, y2):
+                    cuts.add(x+(x2-x)*(level-y)/(y2-y))
+
     direction = 1 if slope.points[0][1] > slope.points[-1][1] else -1
-    for i in range(num_slices):
-        x_mid  = x_start + (i + 0.5) * slice_width
+    edges = [x_start, *sorted(x for x in cuts if x_start < x < x_end), x_end]
+    for left, right in zip(edges, edges[1:]):
+        slice_width = right-left
+        if slice_width <= 1e-12*(x_end-x_start):
+            continue
+        x_mid = (left+right)/2
         y_surf = slope.get_y_at_x(x_mid)
         y_circ = circle.get_y_at_x(x_mid)
 
-        # Both coordinates must exist and surface must be above the circle
         if y_surf is None or y_circ is None or y_surf <= y_circ:
-            continue
-
-        # ── Soil assignment ────────────────────────────────────────────────
-        y_top_reference = max(p[1] for p in slope.points)
+            raise ValueError("Slice outside the closed sliding mass.")
         if stratigraphy is not None:
-            # Depth of slice base below the ground surface at x_mid.
-            # The reference surface is the top-of-slope y at this x.
-            # We use the TOP of the slope profile as z=0 (the highest point).
-            z_base = max(0.0, y_top_reference - y_circ)   # depth to slip circle base
+            z_base = max(0.0, crest - y_circ)
             slice_soil = stratigraphy.get_soil_at_depth(z_base)
         else:
             slice_soil = soil  # type: ignore[assignment]
@@ -344,7 +344,7 @@ def create_slices(
         if stratigraphy is not None:
             s.weight_soil, s.layer_segments = _integrate_layer_weight(
                 stratigraphy,
-                y_top_reference=y_top_reference,
+                y_top_reference=crest,
                 y_surface=y_surf,
                 y_base=y_circ,
                 width=s.b,
@@ -352,18 +352,22 @@ def create_slices(
             s.weight = s.weight_soil
 
         if surcharge_interval is not None:
-            load_x_start, load_x_end = surcharge_interval
-            if load_x_start <= x_mid <= load_x_end:
-                s.weight_surcharge = surcharge_kpa * s.b
-                s.surface_surcharge = s.weight_surcharge
-                s.weight += s.weight_surcharge
+            start, end = surcharge_interval
+            s.weight_surcharge = surcharge_kpa * max(0.0, min(right, end)-max(left, start))
+            s.surface_surcharge = s.weight_surcharge
+            s.weight += s.weight_surcharge
 
         # Base angle α from circle geometry
         dx      = x_mid - circle.cx
         dy      = circle.cy - y_circ          # always > 0 for lower arc
         s.alpha = math.atan2(-direction * dx, dy)
         # Moment arm of horizontal inertia / radius, not the base ordinate.
-        s.inertia_arm = (circle.cy - (y_circ + y_surf) / 2) / circle.r
+        z = y_surf
+        first_moment = 0.0
+        for segment in s.layer_segments:
+            first_moment += segment["weight"] * (z - segment["height"]/2)
+            z -= segment["height"]
+        s.inertia_arm = (circle.cy - first_moment/s.weight_soil) / circle.r
 
         # ── Per-slice pore pressure (Sprint 9) ────────────────────────────
         # If a PhreaticSurface is provided, compute u at the slip circle base.

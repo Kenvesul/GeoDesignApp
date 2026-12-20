@@ -1722,6 +1722,8 @@ def run_slope_analysis(params: dict) -> dict:
         if seismic_sr:
             warnings.extend("Seismic: " + message for message in seismic_sr.warnings)
         if surcharge["surcharge_kpa"] > 0.0:
+            if surcharge["surcharge_x_start"] is None:
+                warnings.append("Default surcharge covers the full horizontal crest.")
             warnings.append(
                 "Surcharge is included as characteristic vertical load. "
                 "Permanent/variable action factoring should be reviewed by the engineer."
