@@ -82,8 +82,13 @@ class PileSoilLayer:
     K_s          : float | None = None
     delta_factor : float = 2.0 / 3.0
     label        : str   = ""
+    alpha        : float | None = None
 
     def __post_init__(self):
+        if self.alpha is not None and (self.soil_type != "clay" or not 0 <= self.alpha <= 1):
+            raise ValueError("alpha is a clay-only adhesion factor in [0, 1].")
+        if not all(map(math.isfinite, (self.thickness, self.gamma, self.c_k))):
+            raise ValueError("Pile layer inputs must be finite.")
         if self.thickness <= 0:
             raise ValueError(f"thickness must be > 0, got {self.thickness}")
         if self.gamma <= 0:

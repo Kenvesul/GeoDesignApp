@@ -1100,6 +1100,8 @@ def run_pile_analysis(params: dict) -> dict:
                 soil_type    = str(ld["soil_type"]),
                 label        = lbl,
             )
+            if ld.get("alpha") not in (None, ""):
+                kw["alpha"] = float(ld["alpha"])
             if ld.get("K_s") not in (None, ""):
                 kw["K_s"] = float(ld["K_s"])
             if ld.get("delta_factor") not in (None, ""):
@@ -1143,7 +1145,9 @@ def run_pile_analysis(params: dict) -> dict:
             ),
             R_b_k=round(res.R_b_k, 2), R_s_k=round(res.R_s_k, 2),
             R_c_k=round(res.R_c_k, 2), q_b_k=round(res.q_b_k, 2),
-            layer_results=[_lr(lr) for lr in res.layer_results],
+            layer_results=[dict(_lr(lr), alpha_supplied=layer.alpha is not None)
+                           for lr, layer in zip(res.layer_results, layers)],
+            toe_review=res.toe_review, verdict=res.verdict,
             comb1=_comb(res.comb1), comb2=_comb(res.comb2),
             governing=res.governing.label,
             passes=res.passes,

@@ -174,3 +174,21 @@ def test_wall_pressure_plane_and_loss_of_contact():
     expected = comb["ka_horizontal"] * (1.35*18*h*h/2 + 1.5*10*h)
     assert comb["sliding"]["H_drive"] == pytest.approx(expected, abs=.006)
     assert out["Ka"] == comb["ka"]
+
+
+def test_pile_toe_screen_and_explicit_adhesion():
+    clay = dict(soil_type="clay", thickness=10, gamma=18, phi_k=0, c_k=20)
+    p = dict(pile_type="driven", material="concrete", diameter=.45, length=10.001,
+             Gk=200, Qk=50)
+    toe = dict(clay, thickness=.001, c_k=100)
+    run = api.run_pile_analysis
+    out = run(dict(p, layers=[clay, toe]))
+    assert out["ok"] and out["comb1"]["passes"] and out["comb2"]["passes"]
+    assert out["verdict"] == "REVIEW" and out["toe_review"] and not out["passes"]
+    assert out["R_b_k"] == 143.14
+    assert not run(dict(p, layers=[clay, dict(toe, c_k=20)]))["toe_review"]
+    assert not run(dict(p, length=10, layers=[clay, toe]))["ok"]
+    assert not run(dict(p, length=10, layers=[dict(clay, alpha=1.1)]))["ok"]
+    override = run(dict(p, length=1, layers=[dict(clay, thickness=1, c_k=270, alpha=.4)]))
+    assert override["R_s_k"] == pytest.approx(153, abs=.5)
+    assert override["layer_results"][0]["alpha_supplied"]

@@ -1050,6 +1050,8 @@ def generate_pile_report_docx(
     _section_heading(doc, "4.  Verdict")
     passes = bool(analysis.get("passes", False))
     verdict = "SATISFACTORY - PASS" if passes else "UNSATISFACTORY - FAIL"
+    if analysis.get("verdict") == "REVIEW":
+        verdict = "REVIEW REQUIRED: toe resistance unverified"
     vp = doc.add_paragraph()
     run = vp.add_run(verdict)
     run.bold = True

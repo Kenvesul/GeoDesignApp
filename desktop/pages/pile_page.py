@@ -139,9 +139,9 @@ class PilePage(QWidget):
         strata_layout = QVBoxLayout(strata_grp)
         strata_layout.setSpacing(6)
 
-        self.layers_table = QTableWidget(0, 7)
+        self.layers_table = QTableWidget(0, 8)
         self.layers_table.setHorizontalHeaderLabels(
-            ["Label", "Type", "h (m)", "γ", "φ'k (°)", "cu (kPa)", "K_s"]
+            ["Label", "Type", "h (m)", "γ", "φ'k (°)", "cu (kPa)", "K_s", "Clay alpha"]
         )
         self.layers_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.layers_table.setMinimumHeight(150)
@@ -265,6 +265,8 @@ class PilePage(QWidget):
         self.layers_table.setItem(row, 3, QTableWidgetItem(str(ld.get("gamma", 19.0))))
         self.layers_table.setItem(row, 4, QTableWidgetItem(str(ld.get("phi_k", 0.0))))
         self.layers_table.setItem(row, 5, QTableWidgetItem(str(ld.get("c_k", 0.0))))
+        alpha = ld.get("alpha")
+        self.layers_table.setItem(row, 7, QTableWidgetItem("" if alpha is None else str(alpha)))
         ks = ld.get("K_s")
         self.layers_table.setItem(row, 6, QTableWidgetItem("" if ks in (None, "") else str(ks)))
 
@@ -317,6 +319,9 @@ class PilePage(QWidget):
             }
             if ks_item and ks_item.text().strip():
                 ld["K_s"] = float(ks_item.text())
+            alpha_item = self.layers_table.item(row, 7)
+            if alpha_item and alpha_item.text().strip():
+                ld["alpha"] = float(alpha_item.text())
             layers.append(ld)
         return layers
 
@@ -421,7 +426,10 @@ class PilePage(QWidget):
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
         passes = result.get("passes")
-        self.result_badge.set_pass_state(passes)
+        verdict = result.get("verdict", "PASS" if passes else "FAIL")
+        self.result_badge.set_pass_state(None if verdict == "REVIEW" else passes)
+        if verdict == "REVIEW":
+            self.result_badge.setText("REVIEW")
 
         self.rc_label.setText(f"{result.get('R_c_k', '-')} kN")
         self.rb_rs_label.setText(f"{result.get('R_b_k', '-')} / {result.get('R_s_k', '-')} kN")
@@ -470,7 +478,7 @@ class PilePage(QWidget):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            "PASS" if passes else "FAIL",
+            verdict,
             f"R_c,k={result.get('R_c_k', '-')} kN, {result.get('governing', '-')}, η={gov_util}",
             passes,
         )

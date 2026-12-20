@@ -958,6 +958,8 @@ def generate_pile_report(
 
     passes = bool(analysis.get("passes", False))
     verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"
+    if analysis.get("verdict") == "REVIEW":
+        verdict = "REVIEW REQUIRED: toe resistance unverified"
     v_style = st["pass"] if passes else st["fail"]
     v_bg = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
     v_t = Table([[Paragraph(verdict, v_style)]], colWidths=[INNER_W])
@@ -1156,6 +1158,8 @@ def generate_project_report(
     for i, a in enumerate(analyses, 1):
         passes = a.get("passes", False)
         status = "PASS ✓" if passes else "FAIL ✗"
+        if a.get("verdict") == "REVIEW":
+            status = "REVIEW"
         s_col  = _PASS_GREEN if passes else _FAIL_RED
         if a.get("analysis_type") == "slope":
             status = "See separate checks"

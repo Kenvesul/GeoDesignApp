@@ -108,10 +108,10 @@ def walls():
 
 
 def piles():
-    def run(lengths, strengths, g=200, q=50):
+    def run(lengths, strengths, g=200, q=50, alpha=None):
         return calculate(api.run_pile_analysis, dict(
             pile_type="driven", material="concrete", diameter=.45, length=sum(lengths),
-            Gk=g, Qk=q, layers=[dict(soil_type="clay", thickness=h, gamma=18, phi_k=0, c_k=c)
+            Gk=g, Qk=q, layers=[dict(soil_type="clay", thickness=h, gamma=18, phi_k=0, c_k=c, alpha=alpha)
                                for h, c in zip(lengths, strengths)]))
     jrc = run([1], [270], 600, 300)
     for name, value, target in (("Rb kN", jrc["R_b_k"], 386),
@@ -119,10 +119,16 @@ def piles():
                                 ("C2 Fd kN", jrc["comb2"]["F_c_d"], 990)):
         yield check("JRC A.8.2 "+name, value, target, .5, kind="published component")
     yield check("JRC A.8.2 shaft kN/m", jrc["R_s_k"], 153, .5, kind="different model")
+    supplied = run([1], [270], 600, 300, alpha=.4)
+    yield check("JRC A.8.2 shaft kN/m with supplied alpha=0.4", supplied["R_s_k"],
+                153, .5, kind="published component")
     upper, split = run([10], [20]), run([4, 6], [20, 20])
     yield check("split clay Rc kN", split["R_c_k"], upper["R_c_k"], .01)
     for length in (9.999, 10.001):
         out = run([length], [20]) if length < 10 else run([10, .001], [20, 100])
+        if length > 10:
+            yield check("thin toe: withhold PASS for review", int(out["verdict"] == "REVIEW"
+                        and out["toe_review"] and not out["passes"]), 1, 0, kind="guard")
         yield check(f"tip at {length} m Rb vs 10 m kN", out["R_b_k"], upper["R_b_k"],
                     .01, kind="sensitivity")
         yield check(f"tip at {length} m verdict vs 10 m", int(out["passes"]),

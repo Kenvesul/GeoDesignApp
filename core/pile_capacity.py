@@ -233,6 +233,13 @@ class PileResult:
     governing    : PileCombinationResult
     passes       : bool
     warnings     : list[str] = field(default_factory=list)
+    toe_review   : bool = False
+
+    @property
+    def verdict(self) -> str:
+        if not self.comb1.passes or not self.comb2.passes:
+            return "FAIL"
+        return "REVIEW" if self.toe_review else "PASS"
 
     def summary(self) -> str:
         lines = [
@@ -258,7 +265,7 @@ class PileResult:
                 f"  R_c,d={c.R_c_d:.1f} kN"
                 f"  η={c.utilisation:.3f}  [{tag}]"
             )
-        ov = "PASS" if self.passes else "FAIL"
+        ov = self.verdict
         lines += [
             f"{'-'*65}",
             f"  Governing: {self.governing.label}  η={self.governing.utilisation:.3f}",
@@ -383,10 +390,10 @@ def characteristic_pile_capacity(
              R_s_k — characteristic shaft resistance (kN).
              q_b_k — characteristic unit base resistance (kPa).
              layer_results — per-layer breakdown.
-    :raises ValueError: If total layer thickness ≠ pile.length (tol 1 mm).
+    :raises ValueError: If total layer thickness ≠ pile.length (numerical tolerance only).
     """
     total_thickness = sum(lay.thickness for lay in layers)
-    if abs(total_thickness - pile.length) > 1e-3:
+    if not layers or not math.isclose(total_thickness, pile.length, rel_tol=1e-10, abs_tol=1e-8):
         raise ValueError(
             f"Sum of layer thicknesses ({total_thickness:.4f} m) must equal "
             f"pile.length ({pile.length} m)."
@@ -406,7 +413,7 @@ def characteristic_pile_capacity(
         A_s = pile.perimeter * layer.thickness
 
         if layer.soil_type == 'clay':
-            alpha = _alpha_tomlinson(layer.c_k)
+            alpha = layer.alpha if layer.alpha is not None else _alpha_tomlinson(layer.c_k)
             q_s_k = alpha * layer.c_k
         else:  # sand – beta method
             k_s   = _k_s_for_pile(pile, layer)
@@ -604,7 +611,26 @@ def verify_pile_da1(
     )
 
     governing = comb1 if comb1.utilisation >= comb2.utilisation else comb2
-    passes    = comb1.passes and comb2.passes
+    # QA screen only, not a code penetration rule or a resistance adjustment.
+    # Ignore subdivisions that do not change the base strength model.
+    toe = layers[-1]
+    penetration = 0.
+    for layer in reversed(layers):
+        if layer.soil_type != toe.soil_type or (
+            layer.c_k != toe.c_k if toe.soil_type == "clay" else layer.phi_k != toe.phi_k
+        ):
+            break
+        penetration += layer.thickness
+    toe_review = penetration < pile.diameter and penetration < pile.length - 1e-8
+    if toe_review:
+        warnings.append(
+            f"Toe review: only {penetration:.4g} m in the terminal material (less than one "
+            "diameter, QA screen only). Raw end bearing uses the last layer. Verify "
+            "seating and material below the toe before accepting resistance."
+        )
+    if any(layer.alpha is not None for layer in layers):
+        warnings.append("User-supplied clay adhesion factor(s); verify the project basis.")
+    passes = comb1.passes and comb2.passes and not toe_review
 
     return PileResult(
         pile         = pile,
@@ -619,4 +645,5 @@ def verify_pile_da1(
         governing    = governing,
         passes       = passes,
         warnings     = warnings,
+        toe_review   = toe_review,
     )
