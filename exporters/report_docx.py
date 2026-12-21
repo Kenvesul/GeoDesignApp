@@ -616,8 +616,9 @@ def generate_foundation_report_docx(
                    align=WD_ALIGN_PARAGRAPH.CENTER)
         _set_cell_borders(cell)
     for r_idx, c in enumerate([analysis["comb1"], analysis["comb2"]], start=1):
-        ok_str = "PASS ✓" if c["passes"] else "FAIL ✗"
-        fg_col = _C_PASS if c["passes"] else _C_FAIL
+        ok = c.get("bearing_passes", c["passes"])
+        ok_str = "PASS ✓" if ok else "FAIL ✗"
+        fg_col = _C_PASS if ok else _C_FAIL
         bg = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
         vals = [c["label"], f"{c['gG']:.2f}", f"{c['gQ']:.2f}",
                 f"{c['Vd']:.1f}", f"{c['Rd']:.1f}",
@@ -630,6 +631,28 @@ def generate_foundation_report_docx(
                        align=WD_ALIGN_PARAGRAPH.CENTER)
             _set_cell_borders(cell)
     doc.add_paragraph()
+
+    if analysis["comb1"].get("Hd"):
+        _section_heading(doc, "Sliding — GEO ULS  (EC7 §6.5.3)")
+        hdrs = ["Combination", "H_d", "R_d sliding", "Utilisation", "Result"]
+        tbl_s = doc.add_table(rows=3, cols=len(hdrs))
+        tbl_s.style = "Table Grid"
+        for txt, cell in zip(hdrs, tbl_s.rows[0].cells):
+            _set_cell_bg(cell, _C_HEADER_BG)
+            _cell_para(cell, txt, bold=True, fg=_C_HEADER_FG, align=WD_ALIGN_PARAGRAPH.CENTER)
+            _set_cell_borders(cell)
+        for row, c in zip(tbl_s.rows[1:], (analysis["comb1"], analysis["comb2"])):
+            ok = c["sliding_passes"]
+            vals = [c["label"], f"{c['Hd']:.1f}", f"{c['R_slide']:.1f}",
+                    f"{c['sliding_utilisation']:.3f}", "PASS ✓" if ok else "FAIL ✗"]
+            for i, (txt, cell) in enumerate(zip(vals, row.cells)):
+                last = i == len(vals) - 1
+                _cell_para(cell, txt, bold=last, fg=(_C_PASS if ok else _C_FAIL) if last else None,
+                           align=WD_ALIGN_PARAGRAPH.CENTER)
+                _set_cell_borders(cell)
+        doc.add_paragraph(
+            "Vertical load taken as Gk only; base friction 2/3 of the design friction angle, "
+            "cohesion and passive resistance ignored (undrained: min(A' cu,d, 0.4 V)).")
 
     # ── 3. Settlement SLS ────────────────────────────────────────────────────
     if analysis.get("s_total_mm") is not None:
@@ -858,6 +881,12 @@ def generate_sheet_pile_report_docx(
         ("Retained height h", f"{wall.get('h_retained', '—')}", "m"),
         ("Support type", wall.get("support", "propped"), ""),
         ("Prop depth z_prop", f"{wall.get('z_prop', '—')}", "m"),
+        ("Water depth behind wall", "dry both sides" if wall.get("z_w") is None
+         else f"{wall['z_w']} (front at excavation level)", "m"),
+        ("Over-dig allowance, included in d_min", f"{wall.get('overdig', 0):.2f}", "m"),
+        ("γ_G / γ_Q / γ_φ  C1; C2", "; ".join(
+            f"{c.get('gamma_G', '—')} / {c.get('gamma_Q', '—')} / {c.get('gamma_phi', '—')}"
+            for c in (analysis.get("comb1", {}), analysis.get("comb2", {}))), "—"),
         ("Characteristic Ka / Kp", f"{analysis.get('Ka_k', '—')} / {analysis.get('Kp_k', '—')}", "—"),
     ]
     tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
@@ -875,7 +904,7 @@ def generate_sheet_pile_report_docx(
     doc.add_paragraph()
 
     _section_heading(doc, "2.  EC7 DA1 Results")
-    da1_hdrs = ["Comb", "phi_d (deg)", "Ka_d", "Kp_d", "d_min (m)", "T (kN/m)", "M_max", "Overall"]
+    da1_hdrs = ["Comb", "phi_d (deg)", "Ka_d", "Kp_d", "d_min (m)", "T_d (kN/m)", "M_max,d", "Overall"]
     tbl2 = doc.add_table(rows=3, cols=len(da1_hdrs))
     tbl2.style = "Table Grid"
     for txt, cell in zip(da1_hdrs, tbl2.rows[0].cells):
@@ -970,6 +999,7 @@ def generate_pile_report_docx(
         ("Diameter D / Length L", f"{pile.get('diameter', '—')} / {pile.get('length', '—')}", "m"),
         ("Base area A_b / Perimeter p", f"{pile.get('area_base', '—')} / {pile.get('perimeter', '—')}", "m² / m"),
         ("Self-weight / Slenderness L/D", f"{pile.get('self_weight', '—')} kN / {pile.get('slenderness', '—')}", "—"),
+        ("Groundwater depth z_w", "none entered" if analysis.get("z_w") is None else analysis["z_w"], "m"),
         ("Characteristic base R_b,k", f"{analysis.get('R_b_k', '—')}", "kN"),
         ("Characteristic shaft R_s,k", f"{analysis.get('R_s_k', '—')}", "kN"),
         ("Characteristic total R_c,k", f"{analysis.get('R_c_k', '—')}", "kN"),

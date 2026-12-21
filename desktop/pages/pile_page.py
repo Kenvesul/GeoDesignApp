@@ -116,12 +116,15 @@ class PilePage(AnalysisPage):
         self.diameter_field = QLineEdit("0.6")
         self.length_field = QLineEdit("15.0")
         self.gamma_conc_field = QLineEdit("24.0")
+        self.water_field = QLineEdit("")
+        self.water_field.setPlaceholderText("Blank = no water above the toe")
 
         pile_form.addRow("Pile type", self.pile_type_combo)
         pile_form.addRow("Material", self.material_combo)
         pile_form.addRow("Diameter D (m)", self.diameter_field)
         pile_form.addRow("Embedment length L (m)", self.length_field)
         pile_form.addRow("Unit weight γ_c (kN/m³)", self.gamma_conc_field)
+        pile_form.addRow("Groundwater depth z_w (m)", self.water_field)
         left_layout.addWidget(pile_grp)
 
         # Axial loads group
@@ -208,7 +211,7 @@ class PilePage(AnalysisPage):
 
         self.layer_results_table = QTableWidget(0, 8)
         self.layer_results_table.setHorizontalHeaderLabels(
-            ["Layer", "Type", "z_top–z_bot (m)", "σ'_v,mid (kPa)", "α", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
+            ["Layer", "Type", "z_top–z_bot (m)", "σ'_v,mean (kPa)", "α", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
         )
         self.layer_results_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.output_tabs.addTab(self.layer_results_table, "Per-Layer Shaft Breakdown")
@@ -345,6 +348,7 @@ class PilePage(AnalysisPage):
             "diameter": self.diameter_field.text(),
             "length": self.length_field.text(),
             "gamma_concrete": self.gamma_conc_field.text(),
+            "z_w": self.water_field.text(),
             "Gk": self.gk_field.text(),
             "Qk": self.qk_field.text(),
             "layers": self._read_layers(),
@@ -371,6 +375,8 @@ class PilePage(AnalysisPage):
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
+        z_w = state.get("z_w")   # absent in older projects and presets
+        self.water_field.setText("" if z_w is None else str(z_w))
         if state.get("layers"):
             self._load_layers(state["layers"])
 
@@ -388,6 +394,7 @@ class PilePage(AnalysisPage):
             "diameter": float(self.diameter_field.text()),
             "length": float(self.length_field.text()),
             "gamma_concrete": float(self.gamma_conc_field.text() or 24.0),
+            "z_w": float(self.water_field.text()) if self.water_field.text().strip() else None,
             "Gk": float(self.gk_field.text()),
             "Qk": float(self.qk_field.text() or 0.0),
             "layers": layers,

@@ -4,6 +4,19 @@ All notable changes are recorded here in reverse chronological order.
 
 ---
 
+## Unreleased
+
+### Corrected (results change; recalculate existing projects)
+- Retaining wall thrust height, surcharge on the heel, cohesion in sliding and bearing load cases.
+- Footing sliding check, undrained inclination factor and strip settlement.
+- Undrained strength factor of 1.40 for footings, walls and slopes.
+- Pile sand base limit, groundwater, C1 base factors and steel pile friction.
+- Sheet pile front water, action factors and unplanned excavation allowance.
+
+Details and sources: `docs/ENGINEERING_CORRECTIONS.md`.
+
+---
+
 ## v3.0 — 2026-11-28
 
 ### Added

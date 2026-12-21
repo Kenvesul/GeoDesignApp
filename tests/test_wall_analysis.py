@@ -13,25 +13,26 @@ Textbook fixture (hand-calculated):
 
     DA1 Combination 1 (M1, gG_unfav=1.35):
         Ka         = tan^2(30) = 0.3333
-        Pa_char    = 0.5 x 0.3333 x 18 x 25 = 75.0 kN/m
-        H_drive    = 1.35 x 75.0 = 101.25 kN/m
+        Plane height = 5.0 + 0.6 = 5.6 m (to the underside of the base)
+        Pa_char    = 0.5 x 0.3333 x 18 x 5.6^2 = 94.08 kN/m
+        H_drive    = 1.35 x 94.08 = 127.01 kN/m
         N          = W_stem(54.0) + W_base(64.8) + W_soil(288.0) = 406.8 kN/m
         delta_b    = 2/3 x 30 = 20.0 deg
         R_slide    = 406.8 x tan(20) = 148.0 kN/m
-        FoS_slide  = 148.0 / 101.25 = 1.462  PASS
+        FoS_slide  = 148.06 / 127.01 = 1.166  PASS
 
         x_stem centroid = 0.8 + (2x0.5+0.4)/(3x0.9) x 0.5 = 1.059 m
         MR  = 54x1.059 + 64.8x2.25 + 288x2.9 = 1038.2 kN*m/m
-        MO  = 101.25 x (1.667 + 0.6) = 229.5 kN*m/m
-        FoS_overturn = 1038.2 / 229.5 = 4.524  PASS
+        MO  = 127.01 x 5.6/3 = 237.1 kN*m/m
+        FoS_overturn = 1038.2 / 237.1 = 4.379  PASS
 
     DA1 Combination 2 (M2, gG_unfav=1.00, g_phi=1.25):
         phi_d = arctan(tan30/1.25) = 24.79 deg
-        Ka   approx 0.411
-        Pa   approx 92.5 kN/m,   H_drive = 92.5 kN/m
+        Ka   = 0.4091
+        Pa   = 0.5 x 0.4091 x 18 x 5.6^2 = 115.5 kN/m = H_drive
         delta_b = 2/3 x 24.79 = 16.53 deg
         R_slide = 406.8 x tan(16.53) = 120.9 kN/m
-        FoS_slide  approx 1.307  PASS
+        FoS_slide  = 120.7 / 115.5 = 1.045  PASS
 
     Governing: DA1-C2 (lower sliding FoS_d).  Overall: PASS.
 
@@ -141,10 +142,10 @@ def test_textbook_reference_values():
 
     checks = [
         ("Ka  (C1, Rankine phi=30)",    0.3333,  c1.ka,                 TOL_PCT),
-        ("Pa_char C1 (kN/m)",           75.00,   c1.Pa,                 TOL_PCT),
-        ("FoS_sliding  C1",              1.462,   c1.sliding.fos_d,      TOL_PCT),
-        ("FoS_overturn C1",              4.524,   c1.overturn.fos_d,     TOL_PCT),
-        ("FoS_sliding  C2",              1.307,   c2.sliding.fos_d,      2.0),
+        ("Pa_char C1 (kN/m)",           94.08,   c1.Pa,                 TOL_PCT),
+        ("FoS_sliding  C1",              1.166,   c1.sliding.fos_d,      TOL_PCT),
+        ("FoS_overturn C1",              4.379,   c1.overturn.fos_d,     TOL_PCT),
+        ("FoS_sliding  C2",              1.045,   c2.sliding.fos_d,      TOL_PCT),
         ("N_total C1 (kN/m)",           406.8,   c1.sliding.N_total,    TOL_PCT),
     ]
 

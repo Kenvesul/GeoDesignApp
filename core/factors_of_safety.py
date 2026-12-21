@@ -24,6 +24,8 @@ Combination summary (EC7 Tables A.3 / A.4):
     │ DA1 – Comb 2 │  M2       │  1.25  │  1.25  (reduced strength)  │
     └──────────────┴───────────┴────────┴────────────────────────────┘
 
+    Undrained strength (soil with φ_k = 0) takes 1.40 in set M2, not 1.25.
+
     Comb 1 with M1 uses characteristic strength → FoS_d(C1) = FoS_char.
     Comb 2 with M2 reduces strength → FoS_d(C2) is always lower.
     Comb 2 governs for GEO slope stability in virtually all practical cases.
@@ -46,7 +48,7 @@ Units:
 import math
 from dataclasses import dataclass, field
 
-from models.soil   import Soil
+from models.soil   import Soil, cohesion_factor
 from models.geometry import SlopeGeometry
 from core.search   import grid_search, SearchResult
 from models.stratigraphy import Stratigraphy, SoilLayer
@@ -91,7 +93,8 @@ class CombinationResult:
     ----------
     label          : 'DA1-C1' or 'DA1-C2'.
     gamma_phi      : Partial factor applied to tan φ'_k (–).
-    gamma_c        : Partial factor applied to c'_k (–).
+    gamma_c        : Partial factor applied to c_k (–); 1.40 for undrained strength.
+                     Layered profiles report the top layer.
     phi_d          : Design friction angle φ'_d (degrees).
     c_d            : Design cohesion c'_d (kN/m²).
     search_result  : Full SearchResult from grid_search() with design soil.
@@ -201,7 +204,7 @@ class VerificationResult:
                     else "  DA2: not computed")
         da3_tick = '✅ PASS' if self.da3_passes else '❌ FAIL'
         da3_line = (
-            f"  DA3  γ_φ={M2_GAMMA_PHI:.2f}  γ_c={M2_GAMMA_C:.2f}  "
+            f"  DA3  γ_φ={M2_GAMMA_PHI:.2f}  γ_c={self.comb2.gamma_c:.2f}  "
             f"γ_R={R3_GAMMA_R:.2f}  (≡ DA1-C2 for slopes)  "
             f"FoS_d={self.da3_fos_d:.4f}  {da3_tick}"
         )
@@ -265,6 +268,7 @@ def _factored_soil(char_soil: Soil,
     Formula (EC7 §2.4.6.2):
         tan(φ'_d) = tan(φ'_k) / γ_φ   →   φ'_d = arctan(tan(φ'_k) / γ_φ)
         c'_d      = c'_k / γ_c
+        c_u,d     = c_u,k / 1.40 instead, when φ_k = 0 and set M2 applies
 
     Unit weight γ is NOT factored — EC7 §2.4.6.1 explicitly states that
     γ_γ = 1.0 in both combinations for self-weight calculations.
@@ -283,7 +287,7 @@ def _factored_soil(char_soil: Soil,
     phi_d = math.degrees(
         math.atan(math.tan(math.radians(char_soil.phi_k)) / gamma_phi)
     )
-    c_d   = char_soil.c_k / gamma_c
+    c_d   = char_soil.c_k / cohesion_factor(char_soil.phi_k, gamma_c)
 
     return Soil(
         name          = f"{char_soil.name} [design γ_φ={gamma_phi:.2f}]",
@@ -404,7 +408,8 @@ def verify_slope_da1(
     comb2 = CombinationResult(
         label="DA1-C2",
         gamma_phi=M2_GAMMA_PHI,
-        gamma_c=M2_GAMMA_C,
+        gamma_c=cohesion_factor(
+            (stratigraphy.layers[0].soil if stratigraphy is not None else soil).phi_k, M2_GAMMA_C),
         phi_d=phi_d_c2,
         c_d=c_d_c2,
         search_result=search_c2,

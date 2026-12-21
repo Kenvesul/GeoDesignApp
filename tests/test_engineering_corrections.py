@@ -123,9 +123,9 @@ def test_sheet_envelope_includes_prop_and_both_sides_of_dredge(q, water):
     out = api.run_sheet_pile_analysis(dict(h_retained=6, gamma=20, phi_k=38,
                                           prop_type="propped_mid", q=q, z_w=water))
     assert out["ok"], out["errors"]
-    for name, factor in (("comb1", 1), ("comb2", 1.25)):
+    for name, factor, g_g, g_q in (("comb1", 1, 1.35, 1.5), ("comb2", 1.25, 1, 1.3)):
         phi = math.degrees(math.atan(math.tan(math.radians(38)) / factor))
-        expected = reference.sheet(6, 20, phi, 3, q, water)
+        expected = reference.sheet(6, 20, phi, 3, q, water, g_g, g_q, overdig=.3)
         assert out[name]["M_max"] == pytest.approx(expected["M_max"], abs=.0001)
     peak = max((out["comb1"], out["comb2"]), key=lambda c: c["M_max"])
     assert (out["M_max_design"], out["z_Mmax_design"]) == (peak["M_max"], peak["z_Mmax"])
@@ -169,7 +169,7 @@ def test_wall_pressure_plane_and_loss_of_contact():
     inclined = api.run_wall_analysis(dict(p, beta_backfill=12))
     assert inclined["comb1"]["Pa"] > level["comb1"]["Pa"]
     out = api.run_wall_analysis(dict(p, beta_backfill=12, delta_wall=15))
-    h = 5 + out["wall"]["b_heel"] * math.tan(math.radians(12))
+    h = 5 + out["wall"]["t_base"] + out["wall"]["b_heel"] * math.tan(math.radians(12))
     comb = out["comb1"]
     expected = comb["ka_horizontal"] * (1.35*18*h*h/2 + 1.5*10*h)
     assert comb["sliding"]["H_drive"] == pytest.approx(expected, abs=.006)

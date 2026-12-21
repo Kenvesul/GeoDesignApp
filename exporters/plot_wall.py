@@ -123,8 +123,11 @@ def plot_retaining_wall(\
     ax.add_patch(stem_poly)
 
     # ── Active earth pressure diagram ─────────────────────────────────────────
-    # pa(z) = Ka * gamma * z  (z from top of retained height)
-    pa_base = Ka * gamma * H   # kPa at base of stem
+    # pa(z) = Ka * gamma * z on the plane at the heel, down to the base underside.
+    # The sketch shows level fill; a slope adds height at the heel.
+    rise = float(w.get("b_heel") or 0.0) * math.tan(math.radians(float(w.get("beta_backfill") or 0.0)))
+    H_plane = H + t_base + rise
+    pa_base = Ka * gamma * H_plane   # kPa at base underside
 
     # Scale to plot coordinates: 1 kPa → 0.01 * B / pa_base * B (normalised)
     # Choose a display scale so pa_base maps to ~0.35*H in x
@@ -139,22 +142,22 @@ def plot_retaining_wall(\
     pa_x_base = x_stem_left - pa_base * pressure_scale   # pressure at base
 
     pres_xs = [pa_x_top, pa_x_base, x_stem_left, pa_x_top]
-    pres_ys = [H,        0.0,        0.0,          H]
+    pres_ys = [H,        -t_base,    -t_base,      H]
     ax.fill(pres_xs, pres_ys, color=_C_ACTIVE, alpha=0.25, zorder=3)
     ax.plot([pa_x_top, pa_x_base, x_stem_left],
-            [H,        0.0,        0.0],
+            [H,        -t_base,    -t_base],
             color=_C_ACTIVE, linewidth=1.5, zorder=4)
 
     # Pressure label
     ax.text(pa_x_base - 0.05, 0.08,
-            f"p_a = {pa_base:.1f} kPa\n(Ka·γ·H)",
+            f"p_a = {pa_base:.1f} kPa\n(Ka·γ·{H_plane:.2f} m)",
             ha="right", va="bottom", fontsize=7, color=_C_ACTIVE,
             bbox=dict(boxstyle="round,pad=0.2", facecolor="white",
                       edgecolor=_C_ACTIVE, alpha=0.85))
 
     # Resultant force arrow
-    Pa = 0.5 * Ka * gamma * H**2   # kN/m
-    arm = H / 3.0
+    Pa = analysis.get("comb1", {}).get("Pa", 0.5 * Ka * gamma * H_plane**2)   # kN/m, soil only
+    arm = H_plane / 3.0 - t_base
     ax.annotate(
         "", xy=(x_stem_left, arm),
         xytext=(x_stem_left - pa_base * pressure_scale * 0.66, arm),

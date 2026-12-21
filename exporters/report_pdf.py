@@ -511,8 +511,7 @@ def generate_foundation_report(
                    "Utilisation", "Result"]]
     uls_rows = [uls_header]
     for c in [analysis["comb1"], analysis["comb2"]]:
-        ok_str = "PASS" if c["passes"] else "FAIL"
-        col    = _PASS_GREEN if c["passes"] else _FAIL_RED
+        ok_str = "PASS" if c.get("bearing_passes", c["passes"]) else "FAIL"
         uls_rows.append([
             Paragraph(c["label"],             st["cell"]),
             Paragraph(f"{c['gG']:.2f}",       st["cell"]),
@@ -525,9 +524,10 @@ def generate_foundation_report(
     uls_t = Table(uls_rows, colWidths=[INNER_W*0.18, INNER_W*0.08, INNER_W*0.08,
                                        INNER_W*0.14, INNER_W*0.14,
                                        INNER_W*0.18, INNER_W*0.20])
-    c1_col = _PASS_GREEN if analysis["comb1"]["passes"] else _FAIL_RED
-    c2_col = _PASS_GREEN if analysis["comb2"]["passes"] else _FAIL_RED
-    uls_t.setStyle(TableStyle([
+    c1_col, c2_col = (
+        _PASS_GREEN if analysis[k].get("bearing_passes", analysis[k]["passes"]) else _FAIL_RED
+        for k in ("comb1", "comb2"))
+    uls_style = TableStyle([
         ("BACKGROUND",   (0,0),(-1,0), _MID_BLUE),
         ("TEXTCOLOR",    (0,0),(-1,0), _WHITE),
         ("BACKGROUND",   (0,1),(-1,1), _GREY),
@@ -540,8 +540,28 @@ def generate_foundation_report(
         ("TOPPADDING",   (0,0),(-1,-1), 3),
         ("BOTTOMPADDING",(0,0),(-1,-1), 3),
         ("FONTNAME",     (-1,1),(-1,2), "Helvetica-Bold"),
-    ]))
+    ])
+    uls_t.setStyle(uls_style)
     story += [uls_t, Spacer(1, 5*mm)]
+
+    if analysis["comb1"].get("Hd"):
+        story.append(Paragraph("Sliding — GEO ULS  (EC7 §6.5.3)", st["h2"]))
+        slide_rows = [[Paragraph(h, st["cell_bold"]) for h in
+                       ["Combination", "H_d (kN or kN/m)", "R_d sliding", "Utilisation", "Result"]]]
+        for c in [analysis["comb1"], analysis["comb2"]]:
+            slide_rows.append([
+                Paragraph(c["label"], st["cell"]),
+                Paragraph(f"{c['Hd']:.1f}", st["cell"]),
+                Paragraph(f"{c['R_slide']:.1f}", st["cell"]),
+                Paragraph(f"{c['sliding_utilisation']:.3f}", st["cell_bold"]),
+                Paragraph("PASS" if c["sliding_passes"] else "FAIL", st["cell_bold"]),
+            ])
+        slide_t = Table(slide_rows, colWidths=[INNER_W * 0.20] * 5)
+        slide_t.setStyle(uls_style)
+        story += [slide_t, Paragraph(
+            "Vertical load taken as Gk only; base friction 2/3 of the design friction angle, "
+            "cohesion and passive resistance ignored (undrained: min(A' cu,d, 0.4 V)).",
+            st["body"]), Spacer(1, 5*mm)]
 
     # ── 3. Settlement SLS ────────────────────────────────────────────────────
     if analysis.get("s_total_mm") is not None:
@@ -769,7 +789,8 @@ def generate_wall_report(
     verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"
     v_style = st["pass"] if passes else st["fail"]
     v_bg    = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
-    gov     = analysis["comb2"]   # C2 typically governs for walls
+    gov     = max((analysis["comb1"], analysis["comb2"]), key=lambda c: max(
+        1.0 / max(c["sliding"]["fos_d"], 1e-9), c["bearing"]["utilisation"]))
     detail  = (f"Governing combination: {gov['label']}  |  "
                f"Sliding FoS_d = {gov['sliding']['fos_d']:.3f}  |  "
                f"Bearing η = {gov['bearing']['utilisation']:.3f}")
@@ -855,6 +876,9 @@ def generate_pile_report(
         [Paragraph("Self-weight / Slenderness L/D", st["cell"]),
          Paragraph(f"{pile.get('self_weight', '—')} kN / {pile.get('slenderness', '—')}", st["cell"]),
          Paragraph("—", st["cell"])],
+        [Paragraph("Groundwater depth z_w", st["cell"]),
+         Paragraph("none entered" if analysis.get("z_w") is None else f"{analysis['z_w']}", st["cell"]),
+         Paragraph("m", st["cell"])],
         [Paragraph("Characteristic R_b,k / R_s,k / R_c,k", st["cell_bold"]),
          Paragraph(
              f"{analysis.get('R_b_k', '—')} / {analysis.get('R_s_k', '—')} / {analysis.get('R_c_k', '—')}",
@@ -1297,7 +1321,13 @@ def _generate_sheet_pile_section(
          Paragraph("Unit",      st["cell_bold"])],
         _row("Retained height h",        f"{w.get('h_retained','—'):.2f}" if isinstance(w.get('h_retained'), float) else str(w.get('h_retained','—')), "m"),
         _row("Design embedment d_design", f"{a.get('d_design','—'):.4f}" if isinstance(a.get('d_design'), float) else str(a.get('d_design','—')), "m"),
-        _row("Prop force T",              f"{a.get('T_design','—'):.3f}" if isinstance(a.get('T_design'), float) else str(a.get('T_design','—')), "kN/m"),
+        _row("  including over-dig allowance", f"{w.get('overdig', 0):.2f}", "m"),
+        _row("Water depth behind wall",
+             "dry both sides" if w.get("z_w") is None else f"{w['z_w']} (front at excavation level)", "m"),
+        _row("γ_G / γ_Q / γ_φ  C1; C2", "; ".join(
+            f"{c.get('gamma_G', '—')} / {c.get('gamma_Q', '—')} / {c.get('gamma_phi', '—')}"
+            for c in (a.get("comb1", {}), a.get("comb2", {})))),
+        _row("Prop force T (design)",     f"{a.get('T_design','—'):.3f}" if isinstance(a.get('T_design'), float) else str(a.get('T_design','—')), "kN/m"),
         _row("Max bending moment M_max",  f"{a.get('M_max_design','—'):.3f}" if isinstance(a.get('M_max_design'), float) else str(a.get('M_max_design','—')), "kN·m/m"),
         _row("Depth of M_max below prop", f"{a.get('z_Mmax_design','—'):.4f}" if isinstance(a.get('z_Mmax_design'), float) else str(a.get('z_Mmax_design','—')), "m"),
         _row("Governing combination",     a.get("governing","—")),
@@ -1342,6 +1372,9 @@ def _generate_sheet_pile_section(
         ("BOTTOMPADDING", (0,0),(-1,-1), 8),
     ]))
     story.append(v_t)
+    if a.get("warnings"):
+        story += [Spacer(1, 3*mm), Paragraph("Notes / Warnings", st["h2"])]
+        story += [Paragraph(f"• {w}", st["body"]) for w in a["warnings"]]
     doc.build(story)
 
 

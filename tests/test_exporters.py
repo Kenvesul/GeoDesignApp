@@ -1055,7 +1055,8 @@ def test_foundation_plot_b_annotation():
 def test_wall_plot_pressure_label():
     """
     The active pressure diagram must display the pressure at the base of the
-    wall (Ka × γ × H). The text label must be present in the figure.
+    wall, Ka × γ × (H + t_base), because the thrust acts down to the underside
+    of the base. The text label must be present in the figure.
     """
     print("\n" + "="*60)
     print("  TEST 27 – Wall figure shows Ka*γ*H pressure label")
@@ -1064,6 +1065,7 @@ def test_wall_plot_pressure_label():
     Ka    = float(_WALL_RESULT["Ka"])
     gamma = float(_WALL_PARAMS["gamma"])
     H     = float(_WALL_PARAMS["H_wall"])
+    H    += _WALL_RESULT["wall"]["t_base"]
     pa_h  = Ka * gamma * H
 
     fig = plot_retaining_wall(_WALL_RESULT)

@@ -82,7 +82,7 @@ def walls():
         s = sin(radians(design_phi(30, g)))
         ka = (1-s)/(1+s)
         yield check(f"wall H kN/m {k}", wall[k]["sliding"]["H_drive"],
-                    ka*(g_g*18*25/2+g_q*10*5), .006)
+                    ka*(g_g*18*5.4**2/2+g_q*10*5.4), .006)
     yield check("stem M kNm/m unfactored pressures C2 phi", wall["stem"]["M_max"],
                 ka*(18*125/6+10*25/2), .001)
     narrow = api.run_wall_analysis(dict(p, B_base=2, B_toe=.3))
@@ -100,6 +100,9 @@ def walls():
     for key, target in (("comb1", .343), ("comb2", .457)):
         yield check(f"JRC A.4 horizontal Ka {key}", inclined[key]["ka_horizontal"],
                     target, .00055, kind="published component")
+    for key, target in (("comb1", 274.6), ("comb2", 274.7)):
+        yield check(f"JRC A.4 horizontal thrust kN/m {key}", inclined[key]["sliding"]["H_drive"],
+                    target, .3, kind="published component")
     smooth = calculate(api.run_wall_analysis, jrc)
     level = calculate(api.run_wall_analysis, dict(jrc, beta_backfill=0))
     yield check("smooth wall: beta=20 changes thrust or warns",
@@ -140,8 +143,9 @@ def sheets():
     for prop, depth in (("propped_top", 0), ("propped_mid", 3)):
         for q, water in ((0, None), (12, None), (12, 2)):
             out = calculate(api.run_sheet_pile_analysis, dict(base, prop_type=prop, q=q, z_w=water))
-            for key, g in (("comb1", 1), ("comb2", 1.25)):
-                ref = sheet(6, 20, design_phi(38, g), depth, q, water)
+            for key, g, g_g, g_q in (("comb1", 1, 1.35, 1.5), ("comb2", 1.25, 1, 1.3)):
+                ref = sheet(6, 20, design_phi(38, g), depth, q, water, g_g, g_q,
+                            overdig=min(.5, .1*(6-depth)))
                 for metric, tol in (("d_min", .001), ("T_k", .005), ("M_max", .02)):
                     label = f"{prop} q={q} water={water} {key} {metric}"
                     yield check(label, out[key][metric], ref[metric], tol)

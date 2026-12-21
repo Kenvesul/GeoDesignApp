@@ -202,7 +202,7 @@ class FoundationPage(AnalysisPage):
 
         summary_layout.addWidget(QLabel("Overall Status"), 0, 0)
         summary_layout.addWidget(self.result_badge, 0, 1)
-        summary_layout.addWidget(QLabel("ULS Bearing"), 0, 2)
+        summary_layout.addWidget(QLabel("ULS Bearing + Sliding"), 0, 2)
         summary_layout.addWidget(self.uls_label, 0, 3)
         summary_layout.addWidget(QLabel("SLS Settlement"), 1, 0)
         summary_layout.addWidget(self.sls_label, 1, 1)
@@ -217,9 +217,9 @@ class FoundationPage(AnalysisPage):
         self.plot_canvas = PlotCanvas()
         right_layout.addWidget(self.plot_canvas, 1)
 
-        self.results_table = QTableWidget(2, 5)
+        self.results_table = QTableWidget(2, 8)
         self.results_table.setHorizontalHeaderLabels(
-            ["Combination", "Vd", "Rd", "Utilisation η", "Pass"]
+            ["Combination", "Vd", "Rd", "Bearing η", "Hd", "R slide", "Sliding η", "Pass"]
         )
         self.results_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.results_table.setMaximumHeight(112)
@@ -403,6 +403,9 @@ class FoundationPage(AnalysisPage):
                 str(comb.get("Vd", "-")),
                 str(comb.get("Rd", "-")),
                 str(comb.get("utilisation", "-")),
+                str(comb.get("Hd", "-")),
+                str(comb.get("R_slide", "-")),
+                str(comb.get("sliding_utilisation", "-")),
                 "PASS" if comb.get("passes") else "FAIL",
             ]
             for col, value in enumerate(values):

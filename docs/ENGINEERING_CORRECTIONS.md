@@ -199,7 +199,8 @@ the comparisons above.
   resultant components and include wedge weight over the heel. Horizontal
   coefficients 0.342566 and 0.457067 compare with 0.343 and 0.457 in
   [JRC A.4](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf#page=130).
-  The pressure plane ends at the slab top, not the JRC full virtual height.
+  The pressure plane ended at the slab top, not the JRC full virtual height
+  (corrected in December 2026, see below).
   The stem diagram is not a factored structural envelope. Battered backs are
   unsupported. The no-contact case now returns no pressures instead of
   134800000000 kPa.
@@ -211,6 +212,46 @@ the comparisons above.
   penetration into the changed material is less than one diameter. This
   is a software screen only, not a standard or a validated influence zone.
   Investigate material below the toe and use project evidence or load tests.
+
+## Calculation corrections, December 2026
+
+These change results. Recalculate every wall, footing, pile, sheet pile and
+undrained slope from its inputs. The tables and evidence above predate them.
+Tests: [test_calculation_corrections.py](../tests/test_calculation_corrections.py).
+
+"JRC" is the [Eurocode 7 worked examples](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf)
+report. Factors were read from it, not from EN 1997-1 or a National Annex.
+
+| Module | Before | Now | Checked against |
+|---|---|---|---|
+| Wall | Thrust stopped at the top of the base | Acts down to the base underside | JRC A.4: 274.6 / 274.7 kN/m, app within 0.1% (was 222) |
+| Wall | Surcharge on the heel resisted sliding and overturning | Excluded there. Bearing takes the worst of surcharge on or off the heel and weight factor 1.0 or 1.35 | Hand sums |
+| Wall | Cohesion added to base sliding | Neglected (JRC 3.3.2). Undrained base: min(B' cu,d, 0.4 V) | Hand sums |
+| Footing | No sliding check; Hk factored as permanent | Sliding is part of the ULS verdict. Hk is variable, V is Gk only, base friction is 2/3 of the design angle. Bearing is repeated at that lighter V | Hand Annex D |
+| Footing, wall | Undrained inclination factor from a linear formula | JRC / Annex D: 0.5 (1 + sqrt(1 - H/(A' cu))) | Hand Annex D |
+| Footing, wall, slope | Undrained strength divided by 1.25 in C2 | Divided by 1.40 wherever phi = 0, layer by layer | JRC Table 3.3.2 |
+| Footing | A strip settled less than a square | Rectangle of L/B = 10, with a warning | Long rectangle |
+| Settlement | Finite-layer influence factor did not vanish at zero depth | Formula corrected. The app itself uses deep ground only | Integrated Newmark stresses |
+| Pile | Sand base limit used 1000 instead of 100 kPa | 0.5 pa Nq tan(phi) | Hand sum |
+| Pile | Groundwater ignored | Optional depth; warns when blank and sand is present | Integration |
+| Pile | C1 base factor 1.0 for every type | 1.25 bored, 1.10 CFA | JRC Tables, section 5 |
+| Pile | Steel piles used the concrete friction ratio | 1/2 of phi, as the screen already stated | Hand sum |
+| Sheet pile | Dry soil in front even with water behind | Water at excavation level in front, submerged passive soil, hydrostatic both sides | Integration |
+| Sheet pile | Action factors defined but unused | C1 1.35 / 1.5, C2 1.0 / 1.3; 1.35 applies to both sides (single source, JRC A.7) | Integration |
+| Sheet pile | No unplanned excavation | 10% of the height below the prop, at most 0.5 m, adjustable | JRC 5, A.7 |
+
+Sheet pile depth is measured from the planned excavation level and includes the
+over-dig. The key `T_k` is kept for compatibility but holds the design force.
+
+**Built-in examples that no longer pass:** shear-key wall and counterfort wall
+(sliding), CFA pile in layered sand, and the strip footing (settlement, which
+depends on the L/B = 10 convention).
+
+**Still open.** EQU overturning keeps characteristic soil strength; whether 1.25
+should apply needs the standard. Stem bending moments are unfactored. Pile
+resistances take no model or correlation factor. Water behind retaining walls,
+seepage and hydraulic heave are not modelled. TBDY 2018 was not checked against
+the official text.
 
 ## Release gate
 

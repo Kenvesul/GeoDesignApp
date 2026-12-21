@@ -21,8 +21,8 @@ Immediate settlement formula (Das 2019 §11.5 / Steinbrenner 1934):
 
     I_s = F₁ + (1−2ν)/(1−ν) · F₂   (Steinbrenner 1934 / Das Eqs 11.22–11.23)
 
-    F₁ = (1/π) · { m₁·ln[(1+√(m₁²+1))·√(m₁²+n₁²) / (m₁·√(m₁²+n₁²+1))]
-                  + ln[(m₁+√(m₁²+1))·√(1+n₁²) / √(m₁²+n₁²+1)] }
+    F₁ = (1/π) · { m₁·ln[(1+√(m₁²+1))·√(m₁²+n₁²) / (m₁·(1+√(m₁²+n₁²+1)))]
+                  + ln[(m₁+√(m₁²+1))·√(1+n₁²) / (m₁+√(m₁²+n₁²+1))] }
 
     F₂ = (n₁/2π) · arctan( m₁ / (n₁·√(m₁²+n₁²+1)) )
 
@@ -83,6 +83,10 @@ from dataclasses import dataclass
 
 S_LIM_ISOLATED : float = 0.025   # 25 mm -- EC7 default SLS limit, isolated foundation
 S_LIM_RAFT     : float = 0.050   # 50 mm -- EC7 default SLS limit, raft foundation
+
+# An infinitely long strip on deep elastic ground has no finite settlement, so a
+# strip is assessed as a rectangle of this L/B ratio.
+STRIP_SETTLEMENT_ASPECT : float = 10.0
 
 
 # ============================================================
@@ -193,8 +197,8 @@ def Is_steinbrenner(
     Formula (Steinbrenner 1934 / Das 2019 Eqs 11.22–11.23):
 
         F₁ = (1/π) · {
-              m₁ · ln[(1+√(m₁²+1)) · √(m₁²+n₁²) / (m₁ · √(m₁²+n₁²+1))]
-            + ln[(m₁+√(m₁²+1)) · √(1+n₁²) / √(m₁²+n₁²+1)]
+              m₁ · ln[(1+√(m₁²+1)) · √(m₁²+n₁²) / (m₁ · (1+√(m₁²+n₁²+1)))]
+            + ln[(m₁+√(m₁²+1)) · √(1+n₁²) / (m₁+√(m₁²+n₁²+1))]
         }
 
         F₂ = (n₁/2π) · arctan( m₁ / (n₁·√(m₁²+n₁²+1)) )
@@ -259,10 +263,10 @@ def Is_steinbrenner(
 
         # F₁ — Eq 11.22 (Das 2019)
         term1 = m1 * math.log(
-            (1.0 + sqrt_m2p1) * sqrt_mn2 / (m1 * sqrt_mn2p1)
+            (1.0 + sqrt_m2p1) * sqrt_mn2 / (m1 * (1.0 + sqrt_mn2p1))
         )
         term2 = math.log(
-            (m1 + sqrt_m2p1) * sqrt_n2p1 / sqrt_mn2p1
+            (m1 + sqrt_m2p1) * sqrt_n2p1 / (m1 + sqrt_mn2p1)
         )
         F1 = (term1 + term2) / math.pi
 

@@ -19,11 +19,12 @@ def test_foundation_dry_central_strip_gross_capacity():
 
 
 def test_wall_dry_rankine_active_thrust():
-    # Vertical smooth wall, level dry backfill; C1 strength is characteristic.
-    result = api.run_wall_analysis(dict(gamma=18, phi_k=30, H_wall=5, B_base=3, B_toe=0.8))
+    # Vertical smooth plane down to the base underside, level dry backfill;
+    # C1 strength is characteristic.
+    result = api.run_wall_analysis(dict(gamma=18, phi_k=30, H_wall=5, B_base=3, B_toe=0.8, t_base=.4))
     assert result["ok"], result
     assert result["comb1"]["ka"] == pytest.approx(1 / 3, abs=0.000051)
-    assert result["comb1"]["Pa"] == pytest.approx(0.5 * (1 / 3) * 18 * 25, abs=0.0051)
+    assert result["comb1"]["Pa"] == pytest.approx(0.5 * (1 / 3) * 18 * 5.4**2, abs=0.0051)
 
 
 @pytest.mark.parametrize("phi_found,c_found", [(0, 30), (25, 0)])
@@ -53,9 +54,9 @@ def test_driven_pile_one_clay_layer_shaft_and_base():
 
 def test_sheet_pile_top_prop_dry_force_and_moment_equilibrium():
     height, gamma, phi = 6, 20, 38
-    result = api.run_sheet_pile_analysis(dict(h_retained=height, gamma=gamma, phi_k=phi, z_prop=-height, q=0))
+    result = api.run_sheet_pile_analysis(dict(h_retained=height, gamma=gamma, phi_k=phi, z_prop=-height, q=0, overdig=0))
     assert result["ok"], result
-    for key, gamma_phi in (("comb1", 1), ("comb2", 1.25)):
+    for key, gamma_phi, gamma_g in (("comb1", 1, 1.35), ("comb2", 1.25, 1)):
         comb = result[key]
         sin_phi_d = math.sin(math.atan(math.tan(math.radians(phi)) / gamma_phi))
         ka = (1 - sin_phi_d) / (1 + sin_phi_d)
@@ -66,7 +67,7 @@ def test_sheet_pile_top_prop_dry_force_and_moment_equilibrium():
         assert comb["Kp_d"] == pytest.approx(kp, abs=0.00000051)
         pa = 0.5 * ka * gamma * (height + d)**2
         pp = 0.5 * kp * gamma * d**2
-        assert comb["T_k"] == pytest.approx(pa - pp, abs=0.015)
+        assert comb["T_k"] == pytest.approx(gamma_g * (pa - pp), abs=0.015)
         # Active triangle extends from retained surface; passive starts at dredge.
         assert pa * 2 * (height + d) / 3 == pytest.approx(pp * (height + 2*d/3), abs=0.12)
 

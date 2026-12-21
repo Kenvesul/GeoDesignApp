@@ -27,7 +27,8 @@ Base resistance methods
     Sand (drained, Nq method, Meyerhof 1976):
         q_b,k = σ'_v,L × N_q
         N_q   = e^(π·tan φ'_k) × tan²(45 + φ'_k/2)    [Meyerhof 1976]
-        q_b,k capped at q_b,lim = 0.5 × N_q × tan(φ'_k) [MPa]
+        q_b,k capped at q_b,lim = 0.5 × p_a × N_q × tan(φ'_k), p_a = 100 kPa
+        σ'_v is reduced by hydrostatic pore pressure below the water table.
         Reference: Das §11.4; Craig §11.2; EC7 §7.6.2.3.
 
 EC7 DA1 partial factors
@@ -36,11 +37,15 @@ EC7 DA1 partial factors
 
     Combination 1  (A1 + M1 + R1):
         γ_G  = 1.35   γ_Q = 1.50   γ_φ = 1.00
-        γ_b  = 1.00   γ_s = 1.00   (all pile types, Table A.6 R1 set)
+        Resistance factors from EC7 Tables A.6 to A.8 (R1 set):
+            driven : γ_b = 1.00, γ_s = 1.00
+            bored  : γ_b = 1.25, γ_s = 1.00
+            CFA    : γ_b = 1.10, γ_s = 1.00
 
-    Combination 2  (A2 + M2 + R4):
-        γ_G  = 1.00   γ_Q = 1.30   γ_φ = 1.25
-        Resistance factors from EC7 Table A.6 (R4 set):
+    Combination 2  (A2 + M1 + R4):
+        γ_G  = 1.00   γ_Q = 1.30   γ_φ = 1.00
+        Pile resistance is factored directly, so soil strength is not.
+        Resistance factors from EC7 Tables A.6 to A.8 (R4 set):
             driven : γ_b = 1.30, γ_s = 1.30
             bored  : γ_b = 1.60, γ_s = 1.30
             CFA    : γ_b = 1.45, γ_s = 1.30
@@ -91,6 +96,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from core.rankine_coulomb import GAMMA_W
 from models.pile import Pile, PileSoilLayer
 
 
@@ -103,16 +109,22 @@ C1_G_UNFAV : float = 1.35
 C1_Q       : float = 1.50
 C1_PHI     : float = 1.00   # M1 – strength unfactored
 
-# Combination 2  A2 + M2 + R4
+# Combination 2  A2 + M1 + R4
 C2_G_UNFAV : float = 1.00
 C2_Q       : float = 1.30
-C2_PHI     : float = 1.25   # M2
+C2_PHI     : float = 1.00   # M1 – R4 already factors the pile resistance
 
-# Resistance factors R1 (Combination 1, EC7 Table A.6)
-R1_BASE : float = 1.00
+# Resistance factors R1 (Combination 1, EC7 Tables A.6 to A.8)
+R1_BASE : dict[str, float] = {
+    'driven': 1.00,
+    'bored' : 1.25,
+    'CFA'   : 1.10,
+}
 R1_SHAFT: float = 1.00
 
-# Resistance factors R4 (Combination 2, EC7 Table A.6)
+ATMOSPHERIC_PRESSURE : float = 100.0   # kPa, scales the sand base limit
+
+# Resistance factors R4 (Combination 2, EC7 Tables A.6 to A.8)
 # Keys are pile types.
 R4_BASE : dict[str, float] = {
     'driven': 1.30,
@@ -149,7 +161,7 @@ class LayerCapacityResult:
     thickness    : Layer thickness (m).
     z_top        : Depth to top of layer from ground surface (m).
     z_bot        : Depth to bottom of layer (m).
-    sigma_v_mid  : Effective vertical stress at layer midpoint (kPa).
+    sigma_v_mid  : Mean effective vertical stress over the layer (kPa).
     alpha        : Adhesion factor α (clay only, else 0).
     q_s_k        : Unit shaft resistance (kPa).
     A_s          : Shaft area of this layer (m²).
@@ -329,20 +341,33 @@ def _nq_meyerhof(phi_deg: float) -> float:
     return math.exp(math.pi * math.tan(phi_r)) * math.tan(math.radians(45.0 + phi_deg / 2.0)) ** 2
 
 
-def _effective_stress_profile(layers: list[PileSoilLayer]) -> list[float]:
+def _effective_stress_profile(
+    layers : list[PileSoilLayer],
+    z_w    : float | None = None,
+) -> tuple[list[float], float]:
     """
-    Compute effective vertical stress at the TOP of each layer.
+    Mean effective vertical stress over each layer, and the value at the toe (kPa).
 
-    Returns a list of length len(layers) + 1, where index i is the
-    effective stress at the top of layer i, and index -1 at the pile tip.
+    Uses total unit weights less hydrostatic pore pressure below z_w (m below
+    ground). z_w = None means no water above the toe.
 
-    Assumes no water table (submerged case not yet implemented).
-    Total unit weight γ used as surrogate for γ' where GWT is at surface.
+    :raises ValueError: If effective stress becomes negative (layer unit weight
+                        below that of water).
     """
-    sigma_v = [0.0]   # ground surface
+    means, z, total = [], 0.0, 0.0
+    head = lambda depth: 0.0 if z_w is None else max(0.0, depth - z_w)
     for layer in layers:
-        sigma_v.append(sigma_v[-1] + layer.gamma * layer.thickness)
-    return sigma_v
+        bottom = z + layer.thickness
+        pore = GAMMA_W * (head(bottom)**2 - head(z)**2) / (2.0 * layer.thickness)
+        means.append(total + layer.gamma * layer.thickness / 2.0 - pore)
+        total += layer.gamma * layer.thickness
+        z = bottom
+        if total - GAMMA_W * head(z) < 0:
+            raise ValueError(
+                f"Effective stress is negative at {z:.2f} m. Enter total (saturated) "
+                "unit weights below the water table."
+            )
+    return means, total - GAMMA_W * head(z)
 
 
 def _k_s_for_pile(pile: Pile, layer: PileSoilLayer) -> float:
@@ -364,6 +389,7 @@ def _k_s_for_pile(pile: Pile, layer: PileSoilLayer) -> float:
 def characteristic_pile_capacity(
     pile   : Pile,
     layers : list[PileSoilLayer],
+    z_w    : float | None = None,
 ) -> tuple[float, float, float, list[LayerCapacityResult]]:
     """
     Compute the characteristic axial pile resistance R_c,k.
@@ -385,6 +411,7 @@ def characteristic_pile_capacity(
     :param pile:   Pile geometry and installation type.
     :param layers: Ordered list of PileSoilLayer from ground surface
                    to pile tip.  Σ(layer.thickness) must equal pile.length.
+    :param z_w:    Depth to the water table (m), or None for dry ground.
     :return: (R_b_k, R_s_k, q_b_k, layer_results)
              R_b_k — characteristic base resistance (kN).
              R_s_k — characteristic shaft resistance (kN).
@@ -399,8 +426,7 @@ def characteristic_pile_capacity(
             f"pile.length ({pile.length} m)."
         )
 
-    # Effective vertical stress at top of each layer
-    sigma_v_tops = _effective_stress_profile(layers)  # length = len(layers)+1
+    sigma_v_means, sigma_v_tip = _effective_stress_profile(layers, z_w)
 
     layer_results : list[LayerCapacityResult] = []
     R_s_k_total   : float = 0.0
@@ -408,7 +434,7 @@ def characteristic_pile_capacity(
     for i, layer in enumerate(layers):
         z_top = sum(la.thickness for la in layers[:i])
         z_bot = z_top + layer.thickness
-        sigma_v_mid = (sigma_v_tops[i] + sigma_v_tops[i + 1]) / 2.0
+        sigma_v_mid = sigma_v_means[i]
 
         A_s = pile.perimeter * layer.thickness
 
@@ -417,7 +443,8 @@ def characteristic_pile_capacity(
             q_s_k = alpha * layer.c_k
         else:  # sand – beta method
             k_s   = _k_s_for_pile(pile, layer)
-            delta  = layer.delta_factor * layer.phi_k   # interface friction (degrees)
+            ratio  = pile.default_delta_factor if layer.delta_factor is None else layer.delta_factor
+            delta  = ratio * layer.phi_k   # interface friction (degrees)
             q_s_k  = k_s * sigma_v_mid * math.tan(math.radians(delta))
             alpha  = 0.0   # not applicable for sand
 
@@ -439,7 +466,6 @@ def characteristic_pile_capacity(
 
     # ── Base resistance ───────────────────────────────────────────────────
     base_layer   = layers[-1]
-    sigma_v_tip  = sigma_v_tops[-1]   # effective stress at pile tip
 
     if base_layer.soil_type == 'clay':
         # Skempton (1951): q_b,k = 9 × c_u  [EC7 §7.6.2.3, Craig §11.1]
@@ -449,8 +475,8 @@ def characteristic_pile_capacity(
         # Use characteristic phi_k for capacity (unfactored at this stage)
         nq    = _nq_meyerhof(base_layer.phi_k)
         q_b_k = sigma_v_tip * nq
-        # Meyerhof cap: q_b,lim = 0.5 × Nq × tan(φ') [MPa → kPa]
-        q_b_lim = 0.5 * nq * math.tan(math.radians(base_layer.phi_k)) * 1000.0
+        # Meyerhof cap: q_b,lim = 0.5 × p_a × Nq × tan(φ')
+        q_b_lim = 0.5 * ATMOSPHERIC_PRESSURE * nq * math.tan(math.radians(base_layer.phi_k))
         q_b_k   = min(q_b_k, q_b_lim)
         # Bored/CFA pile reduction (stress-relief at base, Craig §11.2)
         if pile.pile_type in ('bored', 'CFA'):
@@ -487,17 +513,9 @@ def _run_pile_combination(
     F_c,d = γ_G × G_k + γ_Q × Q_k
     Passes : F_c,d ≤ R_c,d
 
-    Note: The material factor γ_φ (M2 in C2) is applied to the soil
-    friction angle φ_k → φ_d when computing the shaft resistance in sand
-    (beta method).  For characteristic capacity computation, the
-    unfactored phi_k is used to determine R_c,k; for C2 the same R_c,k
-    is then divided by the R4 resistance factors — this is the simplified
-    model-factor approach for DA1.
-
-    For a rigorous C2 treatment the shaft resistance would be re-computed
-    using phi_d = arctan(tan(phi_k)/1.25).  This is implemented as a
-    future upgrade; the current approach is conservative for sand (lower
-    phi_d → lower beta → lower R_s,k, then divided by R4 factor).
+    Soil strength stays characteristic (M1) in both combinations: DA1 factors
+    the pile resistance itself (R1 or R4). Applying M2 as well would factor
+    the same uncertainty twice.
 
     Reference:
         EC7 §7.6.2.1; EN 1997-1:2004 §2.4.7.3.2.
@@ -530,13 +548,14 @@ def verify_pile_da1(
     layers : list[PileSoilLayer],
     Gk     : float,
     Qk     : float,
+    z_w    : float | None = None,
 ) -> PileResult:
     """
     EC7 §7 pile axial capacity and DA1 ULS verification.
 
     Two DA1 combinations are checked (EN 1997-1:2004 §2.4.7.3.2):
         Combination 1  (A1 + M1 + R1)
-        Combination 2  (A2 + M2 + R4)
+        Combination 2  (A2 + M1 + R4)
 
     Both must pass for the overall verdict to be PASS.
 
@@ -546,6 +565,7 @@ def verify_pile_da1(
     :param Gk:    Characteristic permanent compressive action on pile (kN).
                    Positive = compression (downward).
     :param Qk:    Characteristic variable compressive action on pile (kN).
+    :param z_w:   Depth to the water table below ground (m), or None for dry.
     :return:       PileResult with characteristic capacity + DA1 checks.
     :raises ValueError: If inputs are invalid (delegated from sub-functions).
 
@@ -560,11 +580,18 @@ def verify_pile_da1(
         raise ValueError(f"Qk must be >= 0, got {Qk}")
     if not layers:
         raise ValueError("layers must be a non-empty list of PileSoilLayer.")
+    if z_w is not None and not (math.isfinite(z_w) and z_w >= 0):
+        raise ValueError(f"z_w must be a depth >= 0 m below ground, got {z_w}")
 
     warnings: list[str] = []
+    if z_w is None and any(layer.soil_type == "sand" for layer in layers):
+        warnings.append(
+            "No groundwater depth given: sand resistance assumes dry ground and is "
+            "too high if the water table is above the pile toe."
+        )
 
     # ── Characteristic capacity ───────────────────────────────────────────
-    R_b_k, R_s_k, q_b_k, layer_results = characteristic_pile_capacity(pile, layers)
+    R_b_k, R_s_k, q_b_k, layer_results = characteristic_pile_capacity(pile, layers, z_w)
     R_c_k = R_b_k + R_s_k
 
     # ── Advisory: R_s dominance ───────────────────────────────────────────
@@ -590,12 +617,12 @@ def verify_pile_da1(
         Qk       = Qk,
         gamma_G  = C1_G_UNFAV,
         gamma_Q  = C1_Q,
-        gamma_b  = R1_BASE,
+        gamma_b  = R1_BASE[pile.pile_type],
         gamma_s  = R1_SHAFT,
         gamma_phi= C1_PHI,
     )
 
-    # ── DA1 Combination 2 (A2+M2+R4) ─────────────────────────────────────
+    # ── DA1 Combination 2 (A2+M1+R4) ─────────────────────────────────────
     comb2 = _run_pile_combination(
         label    = "DA1-C2",
         pile     = pile,

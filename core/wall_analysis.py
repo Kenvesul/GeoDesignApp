@@ -23,8 +23,12 @@ EQU vs GEO — action partial factor sets (EC7 EN 1997-1:2004)
     more than GEO's 1.00).  EC7 §2.4.7.2 requires overturning to be verified
     with the EQU factor set.  Sliding and bearing use the GEO DA1 set.
 
-    Variable restoring actions are excluded in EQU (γ_Q,fav = 0):
-    surcharge on heel contributes to GEO stability but not EQU.
+    Variable restoring actions are excluded (γ_Q,fav = 0): surcharge over the
+    heel never helps sliding or overturning. Bearing takes the worst of the
+    surcharge on or off the heel and of light or heavy self-weight.
+
+    Earth pressure acts on a vertical plane through the rear of the heel, from
+    the ground surface to the underside of the base (JRC EC7 example A.4).
 
     Reference: Bond & Harris – Decoding Eurocode 7, §14.3.
 
@@ -80,6 +84,7 @@ from core.rankine_coulomb import (
 )
 from core.bearing_capacity import (
     bearing_resistance_ec7,
+    sliding_resistance,
     BearingResult as _BearingCapacityResult,  # aliased to avoid name clash
 )
 
@@ -510,11 +515,6 @@ def _design_phi(phi_k: float, g_phi: float) -> float:
     return math.degrees(math.atan(math.tan(math.radians(phi_k)) / g_phi))
 
 
-def _design_c(c_k: float, g_c: float) -> float:
-    """Design cohesion per EC7 SS2.4.6.2."""
-    return c_k / g_c
-
-
 def _select_ka(wall: RetainingWall, phi_d: float) -> float:
     """Resultant coefficient on the vertical pressure plane."""
     if wall.alpha_wall != 90:
@@ -525,7 +525,7 @@ def _select_ka(wall: RetainingWall, phi_d: float) -> float:
 
 
 def _heel_fill(wall: RetainingWall, gamma: float) -> tuple[float, float, float]:
-    """Height at rear edge of footing, soil weight and first moment about toe."""
+    """Pressure-plane height to the base underside, soil weight, moment about toe."""
     width = wall.b_heel
     rise = width * math.tan(math.radians(wall.beta_backfill))
     height = wall.h_wall + rise
@@ -534,7 +534,7 @@ def _heel_fill(wall: RetainingWall, gamma: float) -> tuple[float, float, float]:
     block = gamma * width * wall.h_wall
     wedge = gamma * width * rise / 2
     moment = block * wall.x_heel_soil_centroid + wedge * (wall.b_base - width/3)
-    return height, block + wedge, moment
+    return height + wall.t_base, block + wedge, moment
 
 
 def _base_friction_angle(wall: RetainingWall, phi_d_foundation: float) -> float:
@@ -557,13 +557,17 @@ def _assemble_forces(
     foundation   : Soil,
     surcharge    : UniformSurcharge | None,
     gG_unfav     : float,
-    gG_fav       : float,
+    gG_weight    : float,
     gQ           : float,
     g_phi        : float,
     g_c          : float,
+    heel_load    : bool = False,
 ) -> dict:
     """
     Assembles all factored forces and moments for one DA1 combination.
+
+    gG_weight factors the self-weight (favourable or unfavourable). heel_load
+    places the surcharge above the heel as well as behind the pressure plane.
 
     Also computes characteristic (unfactored) moment components required
     by the separate EQU overturning check (Table A.2).  These are always
@@ -580,9 +584,9 @@ def _assemble_forces(
     """
     # ── Design strength values ────────────────────────────────────────────
     phi_d_back  = _design_phi(backfill.phi_k,   g_phi)
-    c_d_back    = _design_c(  backfill.c_k,     g_c)
+    c_d_back    = backfill.get_design_cohesion(g_c)
     phi_d_found = _design_phi(foundation.phi_k, g_phi)
-    c_d_found   = _design_c(  foundation.c_k,   g_c)
+    c_d_found   = foundation.get_design_cohesion(g_c)
 
     ka = _select_ka(wall, phi_d_back)
     height, heel_weight, heel_moment = _heel_fill(wall, backfill.gamma)
@@ -594,19 +598,19 @@ def _assemble_forces(
 
     # The components of each inclined thrust carry the same action factor.
     H_drive = horizontal * (gG_unfav*Pa_char + gQ*Pa_q_char)
-    MO_perm_char = horizontal * Pa_char * (y_a + wall.t_base)
-    MO_var_char = horizontal * Pa_q_char * (height/2 + wall.t_base)
+    MO_perm_char = horizontal * Pa_char * y_a
+    MO_var_char = horizontal * Pa_q_char * height/2
     MO = gG_unfav * MO_perm_char + gQ * MO_var_char
 
     dead = wall.w_stem + wall.w_base + heel_weight + wall.w_counterforts
     dead_moment = (wall.w_stem * wall.x_stem_centroid + wall.w_base * wall.x_base_centroid
                    + heel_moment + wall.w_counterforts * wall.x_heel_soil_centroid)
-    V_q = q * wall.b_heel
+    V_q = q * wall.b_heel if heel_load else 0.
     N_perm_char = dead + vertical * Pa_char
     MR_perm_char = dead_moment + vertical * Pa_char * wall.b_base
     MR_var_char = V_q * wall.x_heel_soil_centroid + vertical * Pa_q_char * wall.b_base
-    N_total = gG_fav*dead + gG_unfav*vertical*Pa_char + gQ*(V_q + vertical*Pa_q_char)
-    MR = gG_fav*dead_moment + gG_unfav*vertical*Pa_char*wall.b_base + gQ*MR_var_char
+    N_total = gG_weight*dead + gG_unfav*vertical*Pa_char + gQ*(V_q + vertical*Pa_q_char)
+    MR = gG_weight*dead_moment + gG_unfav*vertical*Pa_char*wall.b_base + gQ*MR_var_char
 
     return dict(
         phi_d_back   = phi_d_back,
@@ -632,23 +636,22 @@ def _assemble_forces(
 def _check_sliding(
     f            : dict,
     wall         : RetainingWall,
+    B_eff        : float,
 ) -> SlidingResult:
     """
     EC7 GEO sliding check.
 
-    Formula (Craig §11.4, EC7 §6.5.3):
-        Rd = N_total * tan(delta_b) + c_d_found * b_base
-        Ed = H_drive
-        FoS_d = Rd / Ed >= 1.0
+    Formula (EC7 §6.5.3):
+        Drained   : Rd = N_total * tan(delta_b), effective cohesion neglected
+        Undrained : Rd = min(B' * cu_d, 0.4 * N_total)   [foundation phi_k = 0]
+        FoS_d = Rd / H_drive >= 1.0
 
     delta_b is the base-soil friction angle.
     """
     delta_b = _base_friction_angle(wall, f["phi_d_found"])
 
-    R_slide = (
-        f["N_total"] * math.tan(math.radians(delta_b)) +
-        f["c_d_found"] * wall.b_base
-    ) / R1_SLIDING
+    R_slide = sliding_resistance(
+        f["N_total"], delta_b, f["phi_d_found"], f["c_d_found"], B_eff) / R1_SLIDING
 
     fos_d  = R_slide / max(f["H_drive"], 1e-9)
     passes = fos_d >= FOS_LIMIT
@@ -790,7 +793,7 @@ def _check_bearing_capacity(
 
     # Design strength of foundation soil
     phi_d = _math.degrees(_math.atan(_math.tan(_math.radians(foundation.phi_k)) / g_phi))
-    c_d   = foundation.c_k / g_c
+    c_d   = foundation.get_design_cohesion(g_c)
 
     # Effective base as strip foundation; clamp e_B to safe range
     B_base  = wall.b_base
@@ -888,8 +891,8 @@ def _check_equ_overturning(
         + V_active_char * wall.b_base
     )
     # No credit for stabilising variable loads in the EQU check.
-    MO_perm_char = Pa_char * math.cos(delta) * (y_a + wall.t_base)
-    MO_var_char = Pa_q_char * math.cos(delta) * (height/2 + wall.t_base)
+    MO_perm_char = Pa_char * math.cos(delta) * y_a
+    MO_var_char = Pa_q_char * math.cos(delta) * height/2
 
     MR_equ = EQU_G_FAV   * MR_perm_char
     MO_equ = EQU_G_UNFAV * MO_perm_char + EQU_Q * MO_var_char
@@ -984,16 +987,24 @@ def _run_combination(
     g_c      : float,
 ) -> WallCombinationResult:
     """Runs one complete DA1 combination and returns WallCombinationResult."""
-    f          = _assemble_forces(
-        wall, backfill, foundation, surcharge,
-        gG_unfav, gG_fav, gQ, g_phi, g_c,
-    )
-    sliding    = _check_sliding(f, wall)
-    overturn   = _check_overturning(f, wall)
-    base_press = _check_base_pressure(f, wall)
+    def forces(weight, heel_load):
+        return _assemble_forces(wall, backfill, foundation, surcharge,
+                                gG_unfav, weight, gQ, g_phi, g_c, heel_load)
 
-    # B-05 FIX: bearing capacity now verified against EC7 Annex D.
-    bearing    = _check_bearing_capacity(f, wall, foundation, base_press, g_phi, g_c)
+    # Sliding and overturning: light wall, no surcharge standing on the heel.
+    f        = forces(gG_fav, False)
+    sliding  = _check_sliding(f, wall, _check_base_pressure(f, wall).B_eff)
+    overturn = _check_overturning(f, wall)
+
+    # Bearing: more load raises N but reduces eccentricity, so try each arrangement.
+    trials = []
+    for weight in sorted({gG_fav, gG_unfav}):
+        for heel_load in (False, True):
+            trial = forces(weight, heel_load)
+            pressure = _check_base_pressure(trial, wall)
+            trials.append((_check_bearing_capacity(
+                trial, wall, foundation, pressure, g_phi, g_c), pressure))
+    bearing, base_press = max(trials, key=lambda t: t[0].utilisation)
 
     # All three checks must pass (sliding + overturning + bearing)
     passes = sliding.passes and overturn.passes and bearing.passes
@@ -1065,7 +1076,7 @@ def analyse_wall_da1(
 
     if wall.beta_backfill or wall.delta_wall:
         warnings.append(
-            "Vertical pressure plane at rear of heel down to slab top; thrust inclined "
+            "Vertical pressure plane at rear of heel down to base underside; thrust inclined "
             "by delta_wall. Verify virtual-plane angle and height for this project."
         )
     if wall.b_heel <= 0:

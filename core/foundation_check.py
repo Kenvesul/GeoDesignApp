@@ -7,6 +7,10 @@ Performs the complete Eurocode 7 Design Approach 1 (DA1) foundation check:
         Vd <= Rd   where Rd = bearing_resistance_ec7(phi_d, c_d) * A_eff / gamma_Rv
         Both DA1 Combination 1 (A1+M1+R1) and Combination 2 (A2+M2+R1) must pass.
 
+    GEO ULS (Sliding, when a horizontal load acts):
+        Hd <= V_fav * tan(2/3 phi_d)              drained, cohesion neglected
+        Hd <= min(A' * cu_d, 0.4 * V_fav)         undrained (phi_k = 0)
+
     SLS (Settlement):
         s_d = s_i + s_c <= s_lim  (design total settlement <= serviceability limit)
 
@@ -15,8 +19,9 @@ EC7 DA1 partial factors (Tables A.3 / A.4 / A.5):
     | Comb      | gG_unfav| gG_fav | gQ     | g_phi  | g_c    | gR_v   |
     +-----------+---------+--------+--------+--------+--------+--------+
     | C1 A1+M1  |  1.35   |  1.00  | 1.50   |  1.00  |  1.00  |  1.00  |
-    | C2 A2+M2  |  1.00   |  1.00  | 1.30   |  1.25  |  1.25  |  1.00  |
+    | C2 A2+M2  |  1.00   |  1.00  | 1.30   |  1.25  |  1.25* |  1.00  |
     +-----------+---------+--------+--------+--------+--------+--------+
+    * 1.40 on undrained strength, i.e. on c_k when phi_k = 0.
 
     Resistance factor gamma_Rv = 1.00 for both combinations in R1 set.
     Note: R2 set (gRv = 1.40 for C2) is not used unless the user selects it.
@@ -26,8 +31,12 @@ Design load on foundation:
     Here simplified to: Vd = gG * Gk + gQ * Qk  (single permanent load assumed
     unfavourable for bearing capacity).
 
+    With a horizontal load the check is repeated with the smallest vertical
+    load, V_fav = Gk (gG_fav = 1.00, no Qk), and the worse case is reported.
+    Hk is taken as variable, Hd = gQ * Hk, because its origin is not an input.
+
 Pass criterion (GEO ULS):
-    utilisation = Vd / Rd <= 1.0  for each combination.
+    Vd / Rd <= 1.0 and Hd / R_slide <= 1.0  for each combination.
 
 Reference:
     Eurocode 7 -- EN 1997-1:2004, Section 6, Tables A.3/A.4/A.5.
@@ -42,9 +51,9 @@ Units:
 import math
 from dataclasses import dataclass, field
 
-from models.soil       import Soil
+from models.soil       import Soil, cohesion_factor
 from models.foundation import Foundation
-from core.bearing_capacity import bearing_resistance_ec7, BearingResult
+from core.bearing_capacity import bearing_resistance_ec7, sliding_resistance, BearingResult
 from core.settlement       import (
     consolidation_settlement, immediate_settlement,
     ConsolidationResult, ImmediateSettlementResult,
@@ -70,6 +79,10 @@ C2_Q   : float = 1.30
 C2_PHI : float = 1.25
 C2_C   : float = 1.25
 C2_RV  : float = 1.00
+
+# Base friction as a share of phi'_d. EC7 allows 1.0 of the critical-state value
+# for concrete cast on the ground; 2/3 (precast) is used as phi_k may be a peak.
+BASE_FRICTION_RATIO : float = 2.0 / 3.0
 
 
 # ============================================================
@@ -133,7 +146,7 @@ class LayerConsolidationResult:
 @dataclass
 class BearingCombResult:
     """
-    GEO ULS bearing capacity check for one DA1 combination.
+    GEO ULS bearing and sliding check for one DA1 combination.
 
     Attributes
     ----------
@@ -141,10 +154,13 @@ class BearingCombResult:
     gG, gQ      : Action partial factors applied.
     g_phi, g_c  : Material partial factors applied.
     gR_v        : Resistance partial factor applied.
-    Vd          : Factored design vertical load (kN or kN/m).
+    Vd          : Design vertical load of the governing bearing case (kN or kN/m).
     Rd          : Design bearing resistance (kN or kN/m).
     utilisation : Vd / Rd.  Must be <= 1.0 to pass.
-    passes      : True if utilisation <= 1.0.
+    Hd          : Design horizontal load (kN or kN/m).
+    R_slide     : Design sliding resistance (kN or kN/m).
+    sliding_utilisation : Hd / R_slide.  Must be <= 1.0 to pass.
+    passes      : True if bearing and sliding both pass.
     bearing     : BearingResult (pressure/factor breakdown).
     """
     label       : str
@@ -158,6 +174,17 @@ class BearingCombResult:
     utilisation : float
     passes      : bool
     bearing     : BearingResult
+    Hd          : float = 0.0
+    R_slide     : float = 0.0
+    sliding_utilisation : float = 0.0
+
+    @property
+    def bearing_passes(self) -> bool:
+        return self.utilisation <= 1.0
+
+    @property
+    def sliding_passes(self) -> bool:
+        return self.sliding_utilisation <= 1.0
 
     def summary_line(self) -> str:
         ok = "PASS" if self.passes else "FAIL"
@@ -165,7 +192,9 @@ class BearingCombResult:
             f"  {self.label}  gG={self.gG:.2f}  gQ={self.gQ:.2f}"
             f"  g_phi={self.g_phi:.2f}  |"
             f"  Vd={self.Vd:.1f} kN  Rd={self.Rd:.1f} kN"
-            f"  eta={self.utilisation:.3f}  [{ok}]"
+            f"  eta={self.utilisation:.3f}"
+            + (f"  Hd={self.Hd:.1f}  R_slide={self.R_slide:.1f}" if self.Hd else "")
+            + f"  [{ok}]"
         )
 
 
@@ -268,11 +297,6 @@ def _design_phi(phi_k: float, g_phi: float) -> float:
     return math.degrees(math.atan(math.tan(math.radians(phi_k)) / g_phi))
 
 
-def _design_c(c_k: float, g_c: float) -> float:
-    """Design cohesion per EC7 §2.4.6.2: c_d = c_k / g_c."""
-    return c_k / g_c
-
-
 def _run_combination(
     label      : str,
     foundation : Foundation,
@@ -288,23 +312,34 @@ def _run_combination(
 ) -> BearingCombResult:
     """Runs one DA1 combination and returns BearingCombResult."""
     phi_d = _design_phi(soil.phi_k, g_phi)
-    c_d   = _design_c(soil.c_k,   g_c)
+    g_c   = cohesion_factor(soil.phi_k, g_c)
+    c_d   = soil.c_k / g_c
 
-    Vd = gG * Gk + gQ * Qk
-    Hd = gG * Hk   # horizontal treated as permanent here (conservative)
+    Hd    = gQ * Hk
+    V_fav = Gk
 
-    br = bearing_resistance_ec7(
-        foundation  = foundation,
-        phi_d       = phi_d,
-        c_d         = c_d,
-        gamma_soil  = soil.gamma,
-        V           = Vd if Hd > 0 else None,
-        H           = Hd,
-    )
+    def bearing_case(V):
+        br = bearing_resistance_ec7(
+            foundation  = foundation,
+            phi_d       = phi_d,
+            c_d         = c_d,
+            gamma_soil  = soil.gamma,
+            V           = V if Hd > 0 else None,
+            H           = Hd,
+        )
+        Rd = br.R_ult / gR_v
+        return V / max(Rd, 1e-9), V, Rd, br
 
-    Rd          = br.R_ult / gR_v
-    utilisation = Vd / max(Rd, 1e-9)
-    passes      = utilisation <= 1.0
+    # A light footing resists an inclined load less well than a heavy one.
+    cases = [bearing_case(gG * Gk + gQ * Qk)]
+    if Hd > 0:
+        cases.append(bearing_case(V_fav))
+    utilisation, Vd, Rd, br = max(cases, key=lambda case: case[0])
+
+    R_slide = sliding_resistance(
+        V_fav, BASE_FRICTION_RATIO * phi_d, phi_d, c_d, foundation.A_eff)
+    sliding_utilisation = Hd / max(R_slide, 1e-9)
+    passes = utilisation <= 1.0 and sliding_utilisation <= 1.0
 
     return BearingCombResult(
         label       = label,
@@ -318,6 +353,9 @@ def _run_combination(
         utilisation = utilisation,
         passes      = passes,
         bearing     = br,
+        Hd          = Hd,
+        R_slide     = R_slide,
+        sliding_utilisation = sliding_utilisation,
     )
 
 
@@ -490,7 +528,7 @@ def check_foundation_da1(
         gG=C2_G, gQ=C2_Q, g_phi=C2_PHI, g_c=C2_C, gR_v=C2_RV,
     )
 
-    governing  = comb1 if comb1.utilisation >= comb2.utilisation else comb2
+    governing  = max((comb1, comb2), key=lambda c: max(c.utilisation, c.sliding_utilisation))
     uls_passes = comb1.passes and comb2.passes
 
     # ── Settlement SLS — resolve active path ──────────────────────────────
@@ -537,7 +575,13 @@ def check_foundation_da1(
             f"s_lim={s_lim*1000:.1f} mm."
         )
 
-    if not uls_passes:
+    if not (comb1.sliding_passes and comb2.sliding_passes):
+        warnings.append(
+            "GEO ULS sliding FAILED. The horizontal load exceeds the base friction "
+            "available under the permanent vertical load alone."
+        )
+
+    if not (comb1.bearing_passes and comb2.bearing_passes):
         warnings.append(
             "GEO ULS bearing capacity FAILED.  Increase foundation dimensions, "
             "embedment depth, or improve soil conditions."

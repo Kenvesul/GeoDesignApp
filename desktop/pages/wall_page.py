@@ -199,6 +199,8 @@ class WallPage(AnalysisPage):
         self.equ_label = QLabel("-")
         self.base_press_label = QLabel("-")
         self.stem_label = QLabel("-")
+        self.warning_label = QLabel("None")
+        self.warning_label.setWordWrap(True)
 
         summary_layout.addWidget(QLabel("Overall Status"), 0, 0)
         summary_layout.addWidget(self.result_badge, 0, 1)
@@ -212,6 +214,8 @@ class WallPage(AnalysisPage):
         summary_layout.addWidget(self.base_press_label, 2, 1)
         summary_layout.addWidget(QLabel("Stem Design M / V"), 2, 2)
         summary_layout.addWidget(self.stem_label, 2, 3)
+        summary_layout.addWidget(QLabel("Notes / Warnings"), 3, 0)
+        summary_layout.addWidget(self.warning_label, 3, 1, 1, 3)
         right_layout.addLayout(summary_layout)
 
         self.plot_canvas = PlotCanvas()
@@ -354,7 +358,7 @@ class WallPage(AnalysisPage):
         self.last_result = self.last_plot_png = None
         self.export_bar.set_enabled_state(False)
         self.results_table.clearContents()
-        for label in (self.ka_label, self.kp_label, self.slide_label, self.equ_label, self.base_press_label, self.stem_label):
+        for label in (self.ka_label, self.kp_label, self.slide_label, self.equ_label, self.base_press_label, self.stem_label, self.warning_label):
             label.setText("-")
         self.plot_canvas.show_message("No current result.")
 
@@ -390,6 +394,7 @@ class WallPage(AnalysisPage):
         self.result_badge.set_pass_state(result.get("passes"))
         self.ka_label.setText(f"{result.get('Ka', '-')} / {result.get('Kp', '-')}")
         self.kp_label.setText(str(result.get("Kp", "-")))
+        self.warning_label.setText(" | ".join(result.get("warnings") or []) or "None")
         c2 = result.get("comb2", {})
         self.slide_label.setText(str(c2.get("sliding", {}).get("fos_d", "-")))
 

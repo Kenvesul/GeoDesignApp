@@ -50,6 +50,7 @@ from core.settlement        import (
     consolidation_settlement,
     time_to_consolidation,
     time_factor,
+    STRIP_SETTLEMENT_ASPECT,
 )
 from core.foundation_check  import check_foundation_da1
 from core.rankine_coulomb   import ka_rankine, kp_rankine
@@ -66,7 +67,7 @@ SOIL_LIBRARY_PATH = _HERE / "data" / "soil_library.json"
 EC7_PATH          = _HERE / "data" / "ec7.json"
 
 _VERSION = "1.1"
-_SLOPE_REVISION = "signed-bishop-1"
+_SLOPE_REVISION = "signed-bishop-2"
 
 STATIC_BISHOP_MIN_FOS = 1.30
 EARTHQUAKE_BISHOP_MIN_FOS = 1.10
@@ -545,7 +546,8 @@ def run_foundation_analysis(params: dict) -> dict:
             raise ValueError("Foundation dimensions, loads and stiffness must be finite.")
         A_ref = fdn.A_eff
         q_net_sls = (Gk + Qk) / A_ref
-        imm = immediate_settlement(q_net=q_net_sls, B=fdn.B_eff, L=fdn.L_eff, E_s=Es, nu=nu)
+        L_settle = fdn.L_eff or STRIP_SETTLEMENT_ASPECT * fdn.B_eff
+        imm = immediate_settlement(q_net=q_net_sls, B=fdn.B_eff, L=L_settle, E_s=Es, nu=nu)
 
         # ── Settlement path selection ──────────────────────────────────────
         # Path A (Sprint 5): multi-layer clay_layers list
@@ -604,12 +606,21 @@ def run_foundation_analysis(params: dict) -> dict:
             consolidation=consol, s_immediate_res=imm,
             clay_layers=clay_layers, s_lim=s_lim,
         )
+        if fdn.is_strip:
+            res.warnings.append(
+                f"Strip settlement assumes a length of {STRIP_SETTLEMENT_ASPECT:.0f} B on deep "
+                "uniform ground. It grows with length; check the real length and depth to firm ground."
+            )
 
         def _c(c):
             return dict(label=c.label,
                         gG=round(c.gG, 2), gQ=round(c.gQ, 2),
                         Vd=round(c.Vd, 2), Rd=round(c.Rd, 2),
-                        utilisation=round(c.utilisation, 3), passes=c.passes)
+                        utilisation=round(c.utilisation, 3),
+                        Hd=round(c.Hd, 2), R_slide=round(c.R_slide, 2),
+                        sliding_utilisation=round(c.sliding_utilisation, 3),
+                        bearing_passes=c.bearing_passes, sliding_passes=c.sliding_passes,
+                        g_c=c.g_c, passes=c.passes)
 
         # Consolidation from whichever path was active
         if res.layer_results:
@@ -798,6 +809,7 @@ def run_wall_analysis(params: dict) -> dict:
                                    phi_k=found_s.phi_k, c_k=found_s.c_k),
             wall          = dict(H_wall=wall.h_wall, B_base=wall.b_base,
                                  B_toe=wall.b_toe, b_heel=round(wall.b_heel, 3),
+                                 beta_backfill=wall.beta_backfill,
                                  t_stem_base=wall.t_stem_base,
                                  t_stem_top=wall.t_stem_top,
                                  t_base=wall.t_base,
@@ -1069,7 +1081,8 @@ def run_pile_analysis(params: dict) -> dict:
         c_k          : float (kPa)    — set 0 for sand
         soil_type    : 'clay' | 'sand'
         K_s          : float (optional — overrides pile-type default)
-        delta_factor : float (optional — interface friction ratio, default 2/3)
+        delta_factor : float (optional — interface friction ratio, default
+                       2/3 for concrete piles, 1/2 for steel)
         label        : str   (optional)
     diameter   : float (m)
     length     : float (m)  — must equal sum of layer thicknesses
@@ -1081,10 +1094,12 @@ def run_pile_analysis(params: dict) -> dict:
     pile_type      : 'driven' | 'bored' | 'CFA'   (default 'driven')
     material       : 'concrete' | 'steel'          (default 'concrete')
     gamma_concrete : float (kN/m³, default 24.0)
+    z_w            : float (m) — depth to groundwater; omit for dry ground.
+                     Layer gamma is always the total unit weight.
 
     Returns (schema v1.1)
     ---------------------
-    ok, version, analysis_type, errors, warnings,
+    ok, version, analysis_type, errors, warnings, z_w,
     pile  : {pile_type, diameter, length, material, perimeter, area_base,
              self_weight, slenderness},
     R_b_k, R_s_k, R_c_k, q_b_k,
@@ -1134,7 +1149,9 @@ def run_pile_analysis(params: dict) -> dict:
 
         Gk = float(params["Gk"])
         Qk = float(params.get("Qk", 0.0))
-        res = verify_pile_da1(pile, layers, Gk=Gk, Qk=Qk)
+        z_w = params.get("z_w")
+        z_w = None if z_w in (None, "") else float(z_w)
+        res = verify_pile_da1(pile, layers, Gk=Gk, Qk=Qk, z_w=z_w)
 
         def _lr(lr):
             return dict(
@@ -1171,7 +1188,7 @@ def run_pile_analysis(params: dict) -> dict:
             R_c_k=round(res.R_c_k, 2), q_b_k=round(res.q_b_k, 2),
             layer_results=[dict(_lr(lr), alpha_supplied=layer.alpha is not None)
                            for lr, layer in zip(res.layer_results, layers)],
-            toe_review=res.toe_review, verdict=res.verdict,
+            z_w=z_w, toe_review=res.toe_review, verdict=res.verdict,
             comb1=_comb(res.comb1), comb2=_comb(res.comb2),
             governing=res.governing.label,
             passes=res.passes,
@@ -1269,7 +1286,10 @@ def run_sheet_pile_analysis(params: dict) -> dict:
                             i.e. prop at top of retained soil).
         q            float  Uniform surcharge on retained surface (kPa, default 0).
         z_w          float  Depth to water table from top of retained soil (m).
-                            None / omitted = dry analysis.
+                            None / omitted = dry analysis. When given, water
+                            also stands at excavation level in front.
+        overdig      float  Unplanned excavation allowance (m). Omitted =
+                            10 % of the height below the prop, max 0.5 m.
         label        str    Human-readable label for the wall (default 'Sheet Pile').
         n_diagram    int    Number of embedded-zone points in pressure diagram
                             (default 20).
@@ -1309,7 +1329,9 @@ def run_sheet_pile_analysis(params: dict) -> dict:
         gamma    = float(params["gamma"])
         q        = float(params.get("q", 0.0))
         z_w_raw  = params.get("z_w")
-        z_w      = float(z_w_raw) if z_w_raw is not None else None
+        z_w      = float(z_w_raw) if z_w_raw not in (None, "") else None
+        overdig  = params.get("overdig")
+        overdig  = None if overdig in (None, "") else float(overdig)
         label    = str(params.get("label", "Sheet Pile"))
         support  = str(params.get("support", "propped"))
 
@@ -1329,11 +1351,13 @@ def run_sheet_pile_analysis(params: dict) -> dict:
         )
         soil = Soil(label, gamma, phi_k, 0.0)
 
-        res = analyse_sheet_pile_da1(pile, soil, q=q, z_w=z_w)
+        res = analyse_sheet_pile_da1(pile, soil, q=q, z_w=z_w, overdig=overdig)
 
         def _comb_dict(c):
             return {
                 "label":     c.label,
+                "gamma_G":   c.gamma_G,
+                "gamma_Q":   c.gamma_Q,
                 "gamma_phi": c.gamma_phi,
                 "phi_d_deg": round(c.phi_d_deg, 4),
                 "Ka_d":      round(c.Ka_d, 6),
@@ -1369,6 +1393,8 @@ def run_sheet_pile_analysis(params: dict) -> dict:
                 "z_prop":       z_prop_api,
                 "support":      support,
                 "d_design":     round(res.d_design, 4),
+                "overdig":      round(res.overdig, 4),
+                "z_w":          z_w,
                 "total_length": round(h + res.d_design, 4),
             },
             "Ka_k":           round(res.Ka_k, 6),
@@ -1442,6 +1468,12 @@ def validate_sheet_pile_params(params: dict) -> list:
                 errs.append("Water at or below excavation level is not assessed by this model.")
         except (TypeError, ValueError):
             errs.append("z_w must be a number.")
+    if params.get("overdig") not in (None, ""):
+        try:
+            if not 0 <= float(params["overdig"]) < math.inf:
+                errs.append("overdig must be finite and >= 0.")
+        except (TypeError, ValueError):
+            errs.append("overdig must be a number.")
     return errs
 
 

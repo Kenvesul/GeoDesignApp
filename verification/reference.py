@@ -175,13 +175,20 @@ def sweep(points, soil, bottom, *, ru=0, water=None, layers=None, n=80, division
     return dict(**best, trials=count, slices=n, divisions=divisions)
 
 
-def sheet(height, gamma, phi, prop, q=0, water=None):
-    """Free-earth support. Depth positive down from top, dry excavated side."""
+def sheet(height, gamma, phi, prop, q=0, water=None, g_g=1, g_q=1, overdig=0):
+    """Free-earth support. Depth positive down from top.
+
+    g_g factors soil and water on both sides, g_q the surcharge. Water behind
+    the wall brings water to the design excavation level in front. d_min is
+    measured from the planned level, above the over-dig.
+    """
+    planned, height = height, height+overdig
+    q = q*g_q/g_g  # solve per unit g_g, scale the results
     ka = (1-sin(radians(phi)))/(1+sin(radians(phi)))
     # Linear pressure ramps (onset depth, gradient), plus uniform surcharge.
     ramps = [(0, ka*gamma), (height, -gamma/ka)]
     if water is not None:
-        ramps.append((water, (1-ka)*9.81))
+        ramps += [(water, (1-ka)*9.81), (height, (1/ka-1)*9.81)]
     def force(z):
         return ka*q*z + sum(m*max(z-a, 0)**2/2 for a, m in ramps)
     def moment(z):
@@ -205,4 +212,4 @@ def sheet(height, gamma, phi, prop, q=0, water=None):
     def magnitude(z):
         return abs(moment(z) - reaction*max(0, z-prop))
     peak = max(candidates, key=magnitude)
-    return dict(d_min=toe-height, T_k=reaction, M_max=magnitude(peak), peak_from_top=peak)
+    return dict(d_min=toe-planned, T_k=g_g*reaction, M_max=g_g*magnitude(peak), peak_from_top=peak)

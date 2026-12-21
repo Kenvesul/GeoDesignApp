@@ -9,7 +9,9 @@ Scope of Sprint 10
   • Propped/anchored sheet pile in homogeneous cohesionless soil.
   • Rankine earth pressure coefficients (Ka, Kp).
   • Optional uniform surcharge on the retained surface.
-  • Optional water table on the retained side (with dry passive side).
+  • Optional water table on the retained side, with water at the excavation
+    level in front and submerged passive soil.
+  • Unplanned excavation allowance (EC7 §9.3.2.2).
   • EC7 DA1: combination C1 (A1+M1+R1) and C2 (A2+M2+R1).
   • Outputs: minimum embedment depth d_min, prop force T, pressure diagram,
     maximum bending moment and its depth, full DA1 result.
@@ -36,6 +38,10 @@ EC7 DA1 partial factors (Table A.4 — GEO)
 -----------------------------------------
   C1 (A1+M1+R1):  γ_G=1.35, γ_Q=1.50, γ_φ=1.00  (actions factored, strength char.)
   C2 (A2+M2+R1):  γ_G=1.00, γ_Q=1.30, γ_φ=1.25  (strength factored)
+
+  γ_G applies to active, water and passive pressure alike: they come from the
+  same ground and water (single source, EC7 §2.4.2(9)P note). γ_Q applies to the
+  pressure from the surcharge.
 
 For embedded walls, EC7 §9.7.4 specifies that the partial factor γ_φ is
 applied to tan φ', giving:
@@ -86,8 +92,7 @@ DA1_C2_GAMMA_PHI: float = 1.25   # M2 — factored tan φ'
 DA1_C2_GAMMA_G:   float = 1.00   # A2 permanent unfavourable
 DA1_C2_GAMMA_Q:   float = 1.30   # A2 variable unfavourable
 
-_NEWTON_MAX_ITER: int   = 200
-_NEWTON_TOL:      float = 1e-10
+_DEPTH_TOL: float = 1e-10   # bisection tolerance on toe depth (m)
 
 
 # ── Result containers ─────────────────────────────────────────────────────────
@@ -102,10 +107,10 @@ class PressurePoint:
     z       : Depth below the TOP of the wall (m), not from prop.
     z_datum : Depth relative to the excavation (dredge) level (m).
               Negative = above excavation.  Positive = embedded.
-    p_a     : Active earth pressure at this depth (kPa).
-    p_p     : Passive earth pressure at this depth (kPa).
-    u       : Pore water pressure at this depth (kPa), combined (both sides).
-    p_net   : Net pressure = p_a − p_p + u_net (kPa).
+    p_a     : Effective active earth pressure at this depth (kPa).
+    p_p     : Effective passive earth pressure at this depth (kPa).
+    u       : Net water pressure at this depth (kPa): retained side less front.
+    p_net   : Net pressure = p_a − p_p + u (kPa).
               Positive → towards excavation side (active dominates).
     """
     z       : float
@@ -124,14 +129,18 @@ class SheetPileCombResult:
     Attributes
     ----------
     label        : 'DA1-C1' or 'DA1-C2'.
+    gamma_G      : Partial factor on permanent actions (soil and water).
+    gamma_Q      : Partial factor on the surcharge.
     gamma_phi    : Partial factor on tan φ'.
     phi_d_deg    : Design friction angle φ'_d (degrees).
     Ka_d         : Design active earth pressure coefficient.
     Kp_d         : Design passive earth pressure coefficient.
-    d_min        : Minimum required embedment depth (m).
-    T_k          : Characteristic prop force per unit width (kN/m).
+    d_min        : Minimum toe depth below the planned excavation level (m),
+                   including the over-dig allowance.
+    T_k          : Design prop force per unit width (kN/m). The name is kept
+                   for saved projects; the value includes the action factors.
     z_Mmax       : Depth of maximum bending moment below prop (m).
-    M_max        : Maximum bending moment per unit width (kN·m/m).
+    M_max        : Maximum design bending moment per unit width (kN·m/m).
     converged    : True if the moment equation solver converged.
     """
     label     : str
@@ -144,6 +153,8 @@ class SheetPileCombResult:
     z_Mmax    : float
     M_max     : float
     converged : bool = True
+    gamma_G   : float = 1.0
+    gamma_Q   : float = 1.0
 
 
 @dataclass
@@ -164,6 +175,7 @@ class SheetPileResult:
     pressure_diagram : List of PressurePoint objects for the characteristic
                        (unfactored) pressure diagram.
     passes        : True if the wall passes both combinations.
+    overdig       : Unplanned excavation allowance used (m).
     warnings      : List of informational/advisory strings.
     """
     pile             : SheetPile
@@ -178,6 +190,7 @@ class SheetPileResult:
     M_max_design     : float
     pressure_diagram : list[PressurePoint] = field(default_factory=list)
     passes           : bool = True
+    overdig          : float = 0.0
     warnings         : list[str] = field(default_factory=list)
 
     @property
@@ -195,7 +208,7 @@ class SheetPileResult:
             f"  Soil:        {self.soil.name}  φ'={self.soil.phi_k:.1f}°  γ={self.soil.gamma:.1f} kN/m³",
             f"  Ka_k={self.Ka_k:.4f}  Kp_k={self.Kp_k:.4f}",
             f"  Governing:   {self.governing.label}  (φ'_d={self.governing.phi_d_deg:.2f}°)",
-            f"  d_design:    {self.d_design:.4f} m",
+            f"  d_design:    {self.d_design:.4f} m  (includes over-dig {self.overdig:.2f} m)",
             f"  T (prop):    {self.T_design:.3f} kN/m",
             f"  M_max:       {self.M_max_design:.3f} kN·m/m  @ z={self.moment_case.z_Mmax:.3f} m below prop",
             f"  Passes:      {'✅ YES' if self.passes else '❌ NO'}",
@@ -255,300 +268,109 @@ def _design_phi(phi_k: float, gamma_phi: float) -> float:
     return math.degrees(math.atan(tan_phi_d))
 
 
-# ── Active pressure blocks ────────────────────────────────────────────────────
+# ── Net design pressure ───────────────────────────────────────────────────────
 
-def _active_blocks(
-    Ka      : float,
-    gamma   : float,
-    h       : float,
-    z_prop  : float,
-    q       : float = 0.0,
-    z_w     : float | None = None,
-    gamma_prime: float | None = None,
-    gamma_w : float = GAMMA_W,
-) -> list[tuple[float, float, float]]:
+@dataclass(frozen=True)
+class _NetPressure:
     """
-    Return a list of (force, arm_from_prop) tuples for active pressure blocks.
+    Net horizontal pressure on the wall (kPa), positive toward the excavation.
 
-    All depths are measured from the TOP of the retained soil.
-    The prop is at depth z_prop from the top (z_prop=0 → prop at top).
+        p(z) = uniform + Σ slope × (z − start)   over ramps with start < z
 
-    Active pressure σ_a(z):
-      • Surcharge:        Ka * q            (uniform, full depth)
-      • Soil above WT:    Ka * γ * z        (dry unit weight)
-      • Soil below WT:    Ka * γ' * (z−z_w) (buoyant unit weight)
-      • Hydrostatic:      γ_w * (z−z_w)     (below WT)
-
-    Only the portion ABOVE the excavation level (z ≤ z_prop + h_exc) is
-    included here.  h_exc = total retained height (h measured in SheetPile
-    is the height from top of retained soil to excavation level).
-
-    :param Ka:          Active pressure coefficient.
-    :param gamma:       Total unit weight of soil (kN/m³).
-    :param h:           Retained height (excavation depth from top, m).
-    :param z_prop:      Depth of prop below top of retained soil (m).
-    :param q:           Uniform surcharge at retained surface (kPa).
-    :param z_w:         Depth to water table from top of retained soil (m).
-                        None = no water table (dry analysis).
-    :param gamma_prime: Buoyant unit weight (kN/m³), required if z_w given.
-    :param gamma_w:     Unit weight of water (kN/m³).
-    :return: List of (force_kN_per_m, arm_from_prop_m) tuples.
-             Force is positive (drives wall toward excavation).
+    z is depth below the top of the retained soil.
     """
-    blocks: list[tuple[float, float, float]] = []
-    # h_e = retained height above excavation = h
-    # Depth axis z: 0=top of retained soil, h=excavation level
-    # Prop arm = depth - z_prop  (positive when below prop)
+    uniform : float
+    ramps   : tuple[tuple[float, float], ...]   # (start depth, slope)
 
-    def arm(z_centroid: float) -> float:
-        return z_centroid - z_prop
+    def at(self, z: float) -> float:
+        return self.uniform + sum(m * max(0.0, z - a) for a, m in self.ramps)
 
-    # 1. Surcharge: uniform pressure Ka*q over full depth 0..h
-    if q > 0.0:
-        F_q = Ka * q * h
-        z_q = h / 2.0
-        blocks.append((F_q, arm(z_q)))
+    def force_above(self, z: float) -> float:
+        return self.uniform * z + sum(m * max(0.0, z - a)**2 / 2.0 for a, m in self.ramps)
 
+    def moment_above(self, z: float) -> float:
+        """Moment about depth z of the pressure acting above it."""
+        return self.uniform * z**2 / 2.0 + sum(m * max(0.0, z - a)**3 / 6.0 for a, m in self.ramps)
+
+
+def _net_pressure(
+    Ka: float, Kp: float, gamma: float, q: float, z_w: float | None,
+    dredge: float, gamma_w: float, gamma_G: float, gamma_Q: float,
+) -> _NetPressure:
+    """
+    Assemble the factored net pressure for one combination.
+
+    Active soil, water and passive soil come from one source, so γ_G applies to
+    all of them. The surcharge takes γ_Q. With water behind the wall, water also
+    stands at the dredge level in front, where the passive soil is submerged.
+    Hydrostatic pressure is used on both sides (no seepage relief).
+    """
+    ramps = [(0.0, gamma_G * Ka * gamma)]
     if z_w is None:
-        # DRY: single triangular block 0..h
-        # σ_a(h) = Ka*gamma*h
-        F_dry = 0.5 * Ka * gamma * h**2
-        z_dry = 2.0 * h / 3.0
-        blocks.append((F_dry, arm(z_dry)))
+        ramps.append((dredge, -gamma_G * Kp * gamma))
     else:
-        # WT at z_w
-        if z_w > h:
-            z_w = h   # WT below excavation → treat as dry above dredge
-        if z_prime := (h - z_w):
-            # Zone 1: 0..z_w — dry triangle
-            F1 = 0.5 * Ka * gamma * z_w**2
-            z1 = 2.0 * z_w / 3.0
-            blocks.append((F1, arm(z1)))
-            # Zone 2: z_w..h — rectangle of Ka*gamma*z_w
-            pa_zw = Ka * gamma * z_w
-            F2 = pa_zw * z_prime
-            z2 = z_w + z_prime / 2.0
-            blocks.append((F2, arm(z2)))
-            # Zone 3: z_w..h — triangle Ka*gamma'*(z-z_w)
-            F3 = 0.5 * Ka * gamma_prime * z_prime**2
-            z3 = z_w + 2.0 * z_prime / 3.0
-            blocks.append((F3, arm(z3)))
-            # Zone 4: z_w..h — hydrostatic: 0.5*gamma_w*(z-z_w)²
-            F4 = 0.5 * gamma_w * z_prime**2
-            z4 = z_w + 2.0 * z_prime / 3.0
-            blocks.append((F4, arm(z4)))
-        else:
-            # z_w >= h: treat as dry
-            F_dry = 0.5 * Ka * gamma * h**2
-            z_dry = 2.0 * h / 3.0
-            blocks.append((F_dry, arm(z_dry)))
+        ramps.append((z_w, gamma_G * (1.0 - Ka) * gamma_w))
+        ramps.append((dredge, -gamma_G * (Kp * (gamma - gamma_w) + gamma_w)))
+    return _NetPressure(gamma_Q * Ka * q, tuple(ramps))
 
-    return blocks
+
+def default_overdig(h: float, z_prop: float) -> float:
+    """
+    Unplanned excavation allowance Δa for a supported wall (EC7 §9.3.2.2).
+
+    10 % of the height between the prop and the excavation, at most 0.5 m.
+
+    :param h:      Retained height (m).
+    :param z_prop: Prop depth below the top of the retained soil (m).
+    """
+    return min(0.5, 0.10 * (h - z_prop))
 
 
 # ── Core solver ───────────────────────────────────────────────────────────────
 
-def _solve_embedment(
-    Ka      : float,
-    Kp      : float,
-    gamma   : float,
-    h       : float,
-    z_prop  : float,
-    q       : float = 0.0,
-    z_w     : float | None = None,
-    gamma_prime: float | None = None,
-    gamma_w : float = GAMMA_W,
-    d_max   : float = 50.0,
-    tol     : float = _NEWTON_TOL,
+def _solve_toe(
+    load   : _NetPressure,
+    dredge : float,
+    z_prop : float,
+    d_max  : float = 50.0,
+    tol    : float = _DEPTH_TOL,
 ) -> tuple[float, bool]:
     """
-    Solve for minimum embedment depth by moment equilibrium about the prop.
-
-    Driving moments (active above + below dredge) = Resisting moment (passive).
-
-    For depth d below excavation level:
-        Active below dredge:
-          Rect: Ka*gamma*σ_v_top*d   at (h_exc + d/2) from top
-          Tri:  0.5*Ka*gamma*d²      at (h_exc + 2d/3) from top
-          (plus water terms if z_w < h_exc)
-        Passive:
-          Tri:  0.5*Kp*gamma*d²      at (h_exc + 2d/3) from top
-          (dry passive side assumed)
+    Toe depth (m below top) at which moments about the prop balance.
 
     Reference: Craig §12.2, eq. (12.1).
 
-    :param Ka:      Design active pressure coefficient.
-    :param Kp:      Design passive pressure coefficient.
-    :param gamma:   Total unit weight (kN/m³).
-    :param h:       Retained height (m) [= depth from top to excavation].
-    :param z_prop:  Depth of prop below top (m).
-    :param q:       Surface surcharge (kPa).
-    :param z_w:     Depth to water table from top (m), or None if dry.
-    :param gamma_prime: Buoyant unit weight (m³/kN), required if z_w given.
-    :param gamma_w: Unit weight of water (kN/m³).
-    :param d_max:   Upper bound for solver (m).
-    :param tol:     Convergence tolerance on d (m).
-    :return: (d_min, converged).
+    :return: (toe depth, converged).
     """
-    # σ'_v at the TOP of the embedded section (at excavation level)
-    if z_w is None or z_w >= h:
-        sigma_v_dredge = gamma * h
-    else:
-        sigma_v_dredge = gamma * z_w + (gamma_prime or (gamma - GAMMA_W)) * (h - z_w)
+    def moment_about_prop(toe: float) -> float:
+        return load.force_above(toe) * (toe - z_prop) - load.moment_above(toe)
 
-    # Pore pressure at dredge level (retained side water table)
-    u_dredge = gamma_w * max(0.0, h - (z_w if z_w is not None else h))
-
-    # Total active+water pressure at dredge level (acts as the constant term below)
-    p_a_dredge = Ka * sigma_v_dredge + u_dredge + Ka * q  # kPa
-
-    # Below excavation (depth d, passive side is dry):
-    # Active contribution per unit depth: Ka*gamma_sub (submerged)
-    # where gamma_sub = gamma_prime if below WT, else gamma
-    if z_w is not None and z_w < h:
-        gamma_sub = gamma_prime or (gamma - gamma_w)
-    else:
-        gamma_sub = gamma
-
-    # Net active below dredge: p_a(d) = p_a_dredge + Ka*gamma_sub*d + gamma_w*d (if WT below dredge)
-    # + u from behind (retained side WT continues below dredge)
-    u_below_coeff = gamma_w if (z_w is not None and z_w < h) else 0.0
-    # Passive: p_p(d) = Kp*gamma*d  (dry passive side)
-
-    # Moment equation (about prop at z=z_prop from top):
-    # M_above = sum of blocks above dredge (pre-computed)
-    blocks = _active_blocks(Ka, gamma, h, z_prop, q, z_w, gamma_prime, gamma_w)
-    M_above = sum(F * arm for F, arm in blocks)
-
-    def moment_eqn(d: float) -> float:
-        """M_above + M_below_active − M_passive = 0."""
-        if d <= 0.0:
-            return M_above
-        h_exc = h   # arm = depth_from_top − z_prop
-        # Active rectangle below dredge: p_a_dredge * d
-        F_rect  = p_a_dredge * d
-        arm_rect = (h_exc + d / 2.0) - z_prop
-
-        # Active + water triangle below dredge
-        ka_sub_plus_u = Ka * gamma_sub + u_below_coeff
-        F_tri   = 0.5 * ka_sub_plus_u * d**2
-        arm_tri = (h_exc + 2.0 * d / 3.0) - z_prop
-
-        # Passive triangle (dry)
-        F_pass   = 0.5 * Kp * gamma * d**2
-        arm_pass = (h_exc + 2.0 * d / 3.0) - z_prop
-
-        M_below = F_rect * arm_rect + F_tri * arm_tri
-        M_resist = F_pass * arm_pass
-
-        return M_above + M_below - M_resist
-
-    # Bisection (reliable for monotone-ish cubic)
-    # Find sign change
-    f_lo = moment_eqn(1e-6)
-    d_hi = min(0.5, d_max)
-    f_hi = moment_eqn(d_hi)
-    while f_lo * f_hi > 0 and d_hi < d_max:
-        d_hi = min(2 * d_hi, d_max)
-        f_hi = moment_eqn(d_hi)
-    if not (f_lo >= 0 and f_hi <= 0):
-        return d_hi, False
-
-    d_lo = 1e-6
-    for _ in range(_NEWTON_MAX_ITER):
-        d_mid = (d_lo + d_hi) / 2.0
-        f_mid = moment_eqn(d_mid)
-        if abs(d_hi - d_lo) < tol:
-            return d_mid, True
-        if f_lo * f_mid <= 0.0:
-            d_hi = d_mid
-            f_hi = f_mid
+    lo, hi, limit = dredge, dredge + 0.5, dredge + d_max
+    while moment_about_prop(hi) > 0 and hi < limit:
+        hi = min(dredge + 2.0 * (hi - dredge), limit)
+    if moment_about_prop(lo) < 0 or moment_about_prop(hi) > 0:
+        return hi, False
+    while hi - lo > tol:
+        mid = (lo + hi) / 2.0
+        if moment_about_prop(mid) > 0:
+            lo = mid
         else:
-            d_lo = d_mid
-            f_lo = f_mid
-
-    return (d_lo + d_hi) / 2.0, False
-
-
-def _prop_force(
-    Ka      : float,
-    Kp      : float,
-    gamma   : float,
-    h       : float,
-    d       : float,
-    z_prop  : float = 0.0,
-    q       : float = 0.0,
-    z_w     : float | None = None,
-    gamma_prime: float | None = None,
-    gamma_w : float = GAMMA_W,
-) -> float:
-    """
-    Prop force T from horizontal equilibrium.
-
-    T = ΣP_active − ΣP_passive   (kN/m run)
-
-    Positive T = compression in prop (wall being pushed against prop).
-
-    Reference: Craig §12.2 — horizontal force equilibrium.
-
-    :param Ka, Kp: Active/passive coefficients.
-    :param gamma:  Total unit weight (kN/m³).
-    :param h:      Retained height (m).
-    :param d:      Embedment depth (m).
-    :param z_prop: Prop depth from top (m).
-    :param q:      Surcharge (kPa).
-    :param z_w:    WT depth from top (m), or None.
-    :param gamma_prime: Buoyant unit weight.
-    :param gamma_w: Unit weight of water.
-    :return: T (kN/m).
-    """
-    if z_w is None or z_w >= h:
-        sigma_v_dredge = gamma * h
-    else:
-        sigma_v_dredge = gamma * z_w + (gamma_prime or (gamma - gamma_w)) * (h - z_w)
-
-    u_dredge = gamma_w * max(0.0, h - (z_w if z_w is not None else h))
-    p_a_dredge = Ka * sigma_v_dredge + u_dredge + Ka * q
-
-    if z_w is not None and z_w < h:
-        gamma_sub = gamma_prime or (gamma - gamma_w)
-    else:
-        gamma_sub = gamma
-    u_below_coeff = gamma_w if (z_w is not None and z_w < h) else 0.0
-
-    # Total active above dredge
-    Pa_above = sum(F for F, _ in _active_blocks(Ka, gamma, h, z_prop, q, z_w, gamma_prime, gamma_w))
-
-    # Total active below dredge
-    ka_sub_plus_u = Ka * gamma_sub + u_below_coeff
-    Pa_below = p_a_dredge * d + 0.5 * ka_sub_plus_u * d**2
-
-    # Total passive
-    Pp = 0.5 * Kp * gamma * d**2
-
-    return Pa_above + Pa_below - Pp
+            hi = mid
+    return (lo + hi) / 2.0, True
 
 
 def _max_bending_moment(
-    *, T: float, Ka: float, Kp: float, h: float, d: float, z_prop: float,
-    gamma: float, q: float, z_w: float | None, gamma_w: float,
+    load: _NetPressure, T: float, z_prop: float, toe: float,
 ) -> tuple[float, float]:
     """Integrate the full wall, returning peak depth below prop and absolute M."""
-    def pressure(z):
-        water = 0 if z_w is None else gamma_w * max(0, z - z_w)
-        return Ka * (gamma*z + q - water) + water - Kp*gamma*max(0, z-h)
-
-    cuts = {0., z_prop, h, h+d}
-    if z_w is not None:
-        cuts.add(z_w)
-    cuts = sorted(cuts)
+    cuts = sorted({0.0, z_prop, toe, *(a for a, _ in load.ramps)})
     shear = moment = peak = depth = 0.
     for a, b in zip(cuts, cuts[1:]):
         if a == z_prop:
             shear -= T
         length = b - a
-        p = pressure(a)
-        slope = (pressure(b) - p) / length
+        p = load.at(a)
+        slope = (load.at(b) - p) / length
         # Shear is quadratic between load breaks. Include the prop cusp.
         candidates = [length]
         disc = p*p - 2*slope*shear
@@ -573,79 +395,37 @@ def _build_pressure_diagram(
     Kp      : float,
     gamma   : float,
     h       : float,
-    d       : float,
-    z_prop  : float = 0.0,
+    overdig : float,
+    toe     : float,
     q       : float = 0.0,
     z_w     : float | None = None,
-    gamma_prime: float | None = None,
     gamma_w : float = GAMMA_W,
     n_embed : int   = 20,
 ) -> list[PressurePoint]:
     """
-    Build the pressure diagram for reporting.
+    Characteristic pressure diagram for reporting, over the design wall length.
 
     Depths are relative to the TOP of the retained soil.
-
-    Key nodes: top, WT (if any), dredge level, embedded zone at n_embed points.
     """
-    pts: list[PressurePoint] = []
-    h_total = h + d   # from top of retained to pile toe
+    dredge = h + overdig
+    wet    = z_w is not None
+    load   = _net_pressure(Ka, Kp, gamma, q, z_w, dredge, gamma_w, 1.0, 1.0)
+    depths = {0.0, h, dredge, *(dredge + i * (toe - dredge) / n_embed for i in range(1, n_embed + 1))}
+    if wet:
+        depths.add(z_w)
 
-    def z_datum(z: float) -> float:
-        return z - h   # negative above dredge, positive below
-
-    def pa_at(z: float) -> float:
-        """Active pressure at depth z from top."""
-        v = Ka * q
-        z_w_eff = z_w if z_w is not None else 1e9
-        if z <= z_w_eff:
-            v += Ka * gamma * z
-        else:
-            v += Ka * gamma * z_w_eff
-            gp = gamma_prime or (gamma - gamma_w)
-            v += Ka * gp * (z - z_w_eff)
-        return v
-
-    def u_at(z: float) -> float:
-        """Pore pressure at depth z (retained side WT, passive dry)."""
-        if z_w is None:
-            return 0.0
-        return gamma_w * max(0.0, z - z_w)
-
-    def pp_at(z: float) -> float:
-        """Passive pressure at depth z from top (only below dredge, passive side dry)."""
-        if z <= h:
-            return 0.0
-        return Kp * gamma * (z - h)
-
-    # Sample depths
-    depths = [0.0]
-    if z_w is not None and z_w < h:
-        depths.append(z_w)
-    depths.append(h)  # dredge level
-    # Embedded zone
-    for i in range(1, n_embed + 1):
-        depths.append(h + i * d / n_embed)
-
-    seen = set()
-    for z in depths:
-        key = round(z, 8)
-        if key in seen:
-            continue
-        seen.add(key)
-        pa  = pa_at(z)
-        pp  = pp_at(z)
-        u   = u_at(z)
-        u_net = u  # water on retained side only (passive side dry above)
-        p_net = pa - pp + u_net
-        pts.append(PressurePoint(
-            z=round(z, 4), z_datum=round(z_datum(z), 4),
-            p_a=round(pa, 4), p_p=round(pp, 4),
-            u=round(u, 4), p_net=round(p_net, 4),
+    points = []
+    for z in sorted(depths):
+        u_back  = gamma_w * max(0.0, z - z_w) if wet else 0.0
+        u_front = gamma_w * max(0.0, z - dredge) if wet else 0.0
+        points.append(PressurePoint(
+            z=round(z, 4), z_datum=round(z - h, 4),
+            p_a=round(Ka * (gamma * z + q - u_back), 4),
+            p_p=round(Kp * (gamma * max(0.0, z - dredge) - u_front), 4),
+            u=round(u_back - u_front, 4),
+            p_net=round(load.at(z), 4),
         ))
-
-    pts.sort(key=lambda p: p.z)
-    return pts
+    return points
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -656,6 +436,7 @@ def analyse_sheet_pile_da1(
     q          : float = 0.0,
     z_w        : float | None = None,
     gamma_w    : float = GAMMA_W,
+    overdig    : float | None = None,
 ) -> SheetPileResult:
     """
     Free-earth support analysis + EC7 DA1 verification.
@@ -665,14 +446,15 @@ def analyse_sheet_pile_da1(
 
     EC7 DA1 approach for embedded walls (§9.7.4):
       C1 (A1+M1+R1): γ_φ=1.00 → characteristic Ka, Kp; factored actions.
-      C2 (A2+M2+R1): γ_φ=1.25 → factored Ka, Kp; characteristic actions.
+      C2 (A2+M2+R1): γ_φ=1.25 → factored Ka, Kp; only the surcharge factored.
     For cohesionless soils, C2 almost always governs the embedment depth.
 
     Limitations:
       • Rankine Ka/Kp only (no wall friction δ).
       • Homogeneous single-layer soil.
       • Cohesionless soil in the embedded zone (c_k ignored for passive).
-      • Water table on retained side only; passive side assumed dry.
+      • Hydrostatic water on both sides, at the excavation level in front.
+        Seepage, uplift and hydraulic heave are not checked.
       • Prop at fixed depth z_prop from top of retained soil.
 
     Reference:
@@ -685,6 +467,8 @@ def analyse_sheet_pile_da1(
     :param z_w:     Depth to water table from top of retained soil (m).
                     None = dry analysis. Must be ≥ 0 if given.
     :param gamma_w: Unit weight of water (kN/m³). Default 9.81.
+    :param overdig: Unplanned excavation allowance (m). None = EC7 default,
+                    see default_overdig().
     :return:        SheetPileResult.
     :raises ValueError: If input is geometrically invalid.
     """
@@ -711,16 +495,20 @@ def analyse_sheet_pile_da1(
     _z_prop_dredge = pile.z_prop if pile.z_prop is not None else -h
     z_prop = _z_prop_dredge + h   # depth from top of retained soil (0 = at top)
     # Ensure prop is at or above dredge
-    if not all(map(math.isfinite, (h, q, z_prop, soil.gamma, soil.phi_k, gamma_w, z_w or 0))):
+    if not all(map(math.isfinite, (h, q, z_prop, soil.gamma, soil.phi_k, gamma_w, z_w or 0, overdig or 0))):
         raise ValueError("Sheet pile inputs must be finite.")
     if not 0 <= z_prop < h:
         raise ValueError("Prop must be between ground level and the excavation, above dredge.")
     if z_w is not None and not 0 < gamma_w < soil.gamma:
         raise ValueError("Submerged unit weight must be positive.")
+    if overdig is None:
+        overdig = default_overdig(h, z_prop)
+    elif overdig < 0:
+        raise ValueError(f"Over-dig allowance must be ≥ 0, got {overdig}")
 
     gamma   = soil.gamma
     phi_k   = soil.phi_k
-    gamma_prime = gamma - gamma_w if z_w is not None else None
+    dredge  = h + overdig
 
     Ka_k = ka_rankine(phi_k)
     Kp_k = kp_rankine(phi_k)
@@ -729,35 +517,29 @@ def analyse_sheet_pile_da1(
 
     # ── Solve each DA1 combination ────────────────────────────────────────
     results = []
-    for label, gamma_phi in [("DA1-C1", DA1_C1_GAMMA_PHI), ("DA1-C2", DA1_C2_GAMMA_PHI)]:
+    for label, gamma_G, gamma_Q, gamma_phi in [
+        ("DA1-C1", DA1_C1_GAMMA_G, DA1_C1_GAMMA_Q, DA1_C1_GAMMA_PHI),
+        ("DA1-C2", DA1_C2_GAMMA_G, DA1_C2_GAMMA_Q, DA1_C2_GAMMA_PHI),
+    ]:
         phi_d   = _design_phi(phi_k, gamma_phi)
         Ka_d    = ka_rankine(phi_d)
         Kp_d    = kp_rankine(phi_d)
 
-        d_min, conv = _solve_embedment(
-            Ka=Ka_d, Kp=Kp_d, gamma=gamma, h=h, z_prop=z_prop,
-            q=q, z_w=z_w, gamma_prime=gamma_prime, gamma_w=gamma_w,
-        )
+        load = _net_pressure(Ka_d, Kp_d, gamma, q, z_w, dredge, gamma_w, gamma_G, gamma_Q)
+        toe, conv = _solve_toe(load, dredge, z_prop)
 
         if not conv:
             raise ValueError(f"{label}: no converged embedment within 50 m; design withheld.")
-        T_k = _prop_force(
-            Ka=Ka_d, Kp=Kp_d, gamma=gamma, h=h, d=d_min,
-            z_prop=z_prop, q=q, z_w=z_w, gamma_prime=gamma_prime, gamma_w=gamma_w,
-        )
-
+        T_k = load.force_above(toe)   # horizontal equilibrium
         if T_k < 0:
             raise ValueError(f"{label}: negative prop reaction is outside the supported model.")
-        z_M, M_max = _max_bending_moment(
-            T=T_k, Ka=Ka_d, Kp=Kp_d, h=h, d=d_min, z_prop=z_prop,
-            gamma=gamma, q=q, z_w=z_w, gamma_w=gamma_w,
-        )
+        z_M, M_max = _max_bending_moment(load, T_k, z_prop, toe)
 
         results.append(SheetPileCombResult(
             label=label, gamma_phi=gamma_phi,
             phi_d_deg=phi_d, Ka_d=Ka_d, Kp_d=Kp_d,
-            d_min=d_min, T_k=T_k, z_Mmax=z_M, M_max=M_max,
-            converged=conv,
+            d_min=toe - h, T_k=T_k, z_Mmax=z_M, M_max=M_max,
+            converged=conv, gamma_G=gamma_G, gamma_Q=gamma_Q,
         ))
 
     comb1, comb2 = results
@@ -774,9 +556,23 @@ def analyse_sheet_pile_da1(
             f"φ'_k={phi_k:.1f}° is low; passive resistance may be unreliable. "
             f"Consider cohesive model (Sprint 11)."
         )
+    if z_w is None:
+        warnings_out.append(
+            "No groundwater depth given: both sides assumed dry. Water behind the wall "
+            "greatly increases the required depth and prop force."
+        )
+    else:
+        warnings_out.append(
+            "Water assumed at the excavation level in front of the wall, hydrostatic on "
+            "both sides. Seepage, uplift and hydraulic heave are not checked."
+        )
+    if overdig < default_overdig(h, z_prop) - 1e-9:
+        warnings_out.append(
+            f"Over-dig allowance of {overdig:.2f} m is below the usual EC7 value of "
+            f"{default_overdig(h, z_prop):.2f} m. Excavation level must be controlled on site."
+        )
     diagram = _build_pressure_diagram(
-        Ka_k, Kp_k, gamma, h, d_design, z_prop=z_prop, q=q,
-        z_w=z_w, gamma_prime=gamma_prime, gamma_w=gamma_w,
+        Ka_k, Kp_k, gamma, h, overdig, h + d_design, q=q, z_w=z_w, gamma_w=gamma_w,
     )
 
     # Update pile with design embedment
@@ -793,5 +589,6 @@ def analyse_sheet_pile_da1(
         M_max_design=M_max_d,
         pressure_diagram=diagram,
         passes=True,
+        overdig=overdig,
         warnings=warnings_out,
     )

@@ -45,6 +45,8 @@ def plot_sheet_pile(
     total_l = h_ret + d_des
     z_prop = wall.get("z_prop")
     support = str(wall.get("support", "propped"))
+    overdig = float(wall.get("overdig") or 0.0)
+    z_w = wall.get("z_w")
     t_des = float(analysis.get("T_design", 0.0))
     m_max = float(analysis.get("M_max_design", 0.0))
     z_mmax_rel = analysis.get("z_Mmax_design")
@@ -65,15 +67,22 @@ def plot_sheet_pile(
         (-3.5, -h_ret), 3.5, h_ret + d_des + 0.15 * total_l,
         facecolor=_C_SOIL_RET, edgecolor="none", alpha=0.55, zorder=1,
     ))
-    # Passive soil (right of wall below dredge line: x in [0, 3.5], z >= 0)
+    # Passive soil starts at the design level, below any over-dig allowance
     ax_sec.add_patch(mpatches.Rectangle(
-        (0.0, 0.0), 3.5, d_des + 0.15 * total_l,
+        (0.0, overdig), 3.5, d_des - overdig + 0.15 * total_l,
         facecolor=_C_SOIL_EMB, edgecolor="none", alpha=0.60, zorder=1,
     ))
 
     # Ground surface lines
     ax_sec.plot([-3.5, 0.0], [-h_ret, -h_ret], color="#5D4037", linewidth=1.8, zorder=3)
     ax_sec.plot([0.0, 3.5], [0.0, 0.0], color="#5D4037", linewidth=1.8, zorder=3)
+    if overdig:
+        ax_sec.plot([0.0, 3.5], [overdig, overdig], color="#5D4037", linewidth=1.1, linestyle="--", zorder=3)
+        ax_sec.text(3.45, overdig, f"design level, over-dig {overdig:.2f} m", ha="right", va="top",
+                    fontsize=6.5, color="#5D4037", zorder=6)
+    if z_w is not None:
+        for xs, level in (((-3.5, 0.0), float(z_w) - h_ret), ((0.0, 3.5), overdig)):
+            ax_sec.plot(xs, [level, level], color=_C_WATER, linewidth=1.3, linestyle="-.", zorder=4)
     ax_sec.text(1.75, -0.04 * total_l, "Excavation / Dredge\n(z = 0)", ha="center", va="bottom",
                 fontsize=7.2, color="#475569")
 
@@ -142,7 +151,7 @@ def plot_sheet_pile(
     info = [
         f"Governing : {gov_label}",
         f"Ka_k / Kp_k: {analysis.get('Ka_k', 0):.3f} / {analysis.get('Kp_k', 0):.3f}",
-        f"d_design  : {d_des:.3f} m",
+        f"d_design  : {d_des:.3f} m (over-dig {overdig:.2f})",
         f"L_total   : {total_l:.3f} m",
         f"T_design  : {t_des:.2f} kN/m",
         f"M_max     : {m_max:.2f} kN·m/m",

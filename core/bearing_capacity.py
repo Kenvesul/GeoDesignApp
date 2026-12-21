@@ -248,7 +248,7 @@ def _inclination_factors(
         iq = (1 - H/(V + A'*c'*cot(phi')))^m
         ig = (1 - H/(V + A'*c'*cot(phi')))^(m+1)
         ic = iq - (1-iq)/(Nc*tan(phi'))   [phi' > 0]
-        ic = 1 - m*H/(A'*c'*Nc)           [phi' = 0]
+        ic = 0.5*(1 + sqrt(1 - H/(A'*cu)))   [phi' = 0, needs H <= A'*cu]
 
     :param H:      Horizontal force (kN or kN/m), acting in B'-direction.
     :param V:      Vertical force (kN or kN/m).
@@ -271,11 +271,15 @@ def _inclination_factors(
     m = (2.0 + aspect) / (1.0 + aspect)
 
     if phi_d < 1e-6:   # phi = 0
-        denom_c = A_eff * c_d * Nc
-        if denom_c < 1e-9:
+        limit = A_eff * c_d
+        if limit < 1e-9:
             raise ValueError("phi=0 with c=0: undrained inclination factor undefined.")
-        ic = 1.0 - m * H / denom_c
-        ic = max(0.0, ic)
+        if H > limit:
+            raise ValueError(
+                f"Undrained sliding: H={H:.2f} exceeds A'*cu,d = {limit:.2f}; "
+                "no bearing resistance."
+            )
+        ic = 0.5 * (1.0 + math.sqrt(1.0 - H / limit))
         return ic, 1.0, 0.0   # iq=1, igamma=0 for phi=0
 
     # Denominator for iq, ig: V + A'*c'*cot(phi')
@@ -375,6 +379,19 @@ def _ground_inclination_factors(
 
     gc = max(0.0, gc)
     return gc, gq, ggamma
+
+
+def sliding_resistance(V: float, delta_d: float, phi_d: float, c_d: float, A_eff: float) -> float:
+    """
+    Sliding resistance of a concrete base (EC7 §6.5.3), passive resistance ignored.
+
+    Drained   : V * tan(delta_d); effective cohesion is neglected.
+    Undrained : min(A' * cu_d, 0.4 * V) when phi_d = 0. The 0.4 V limit covers
+                water or air reaching the base.
+    """
+    if phi_d < 1e-6:
+        return min(A_eff * c_d, 0.4 * V)
+    return V * math.tan(math.radians(delta_d))
 
 
 # ============================================================

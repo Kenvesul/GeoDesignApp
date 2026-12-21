@@ -1,5 +1,13 @@
 import math
 
+GAMMA_CU_M2 = 1.40   # EC7 Table A.4, undrained shear strength
+
+
+def cohesion_factor(phi_k: float, gamma_c: float) -> float:
+    """Partial factor for c_k. With phi_k = 0, c_k is the undrained strength cu,
+    which set M2 divides by 1.40 instead of the 1.25 used for effective cohesion."""
+    return GAMMA_CU_M2 if phi_k == 0 and gamma_c > 1 else gamma_c
+
 
 class Soil:
     """
@@ -53,12 +61,12 @@ class Soil:
     def get_design_cohesion(self, partial_factor: float = 1.25) -> float:
         """
         Design cohesion per EC7 M2.
-        c'_d = c'_k / γ_c
+        c'_d = c'_k / γ_c, or c_u,d = c_u,k / 1.40 when φ_k = 0 (undrained).
 
         :param partial_factor: γ_c  (EC7 Table A.4: M2 = 1.25).
         :return: Design cohesion (kN/m²).
         """
-        return self.c_k / partial_factor
+        return self.c_k / cohesion_factor(self.phi_k, partial_factor)
 
     def __repr__(self) -> str:
         return f"Soil('{self.name}', γ={self.gamma}kN/m³, φ'={self.phi_k}°, c'={self.c_k}kPa)"

@@ -165,6 +165,7 @@ def test_wall_page_counterfort_and_equ_display():
 def test_sheet_pile_page_craig_ex_12_1_calibration():
     _qapp()
     page = SheetPilePage()
+    page.overdig_field.setText("0")   # the textbook example has no over-dig
     payload = page._build_payload()
     result = page._run_request(payload)
     assert result["ok"] is True

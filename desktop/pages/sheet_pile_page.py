@@ -109,7 +109,9 @@ class SheetPilePage(AnalysisPage):
         self.h_field = QLineEdit("6.0")
         self.q_field = QLineEdit("0.0")
         self.water_field = QLineEdit("")
-        self.water_field.setPlaceholderText("Blank = dry")
+        self.water_field.setPlaceholderText("Blank = dry on both sides")
+        self.overdig_field = QLineEdit("")
+        self.overdig_field.setPlaceholderText("Blank = 10% of height below prop, max 0.5 m")
         self.support_combo = QComboBox()
         self.support_combo.addItem("Propped at top", "propped_top")
         self.support_combo.addItem("Propped at mid-height", "propped_mid")
@@ -120,6 +122,7 @@ class SheetPilePage(AnalysisPage):
         w_form.addRow("Retained height h (m)", self.h_field)
         w_form.addRow("Surface surcharge q (kPa)", self.q_field)
         w_form.addRow("Water table depth z_w (m)", self.water_field)
+        w_form.addRow("Over-dig allowance (m)", self.overdig_field)
         w_form.addRow("Support condition", self.support_combo)
         w_form.addRow("Custom z_prop datum (m)", self.z_prop_field)
         left_layout.addWidget(wall_grp)
@@ -154,6 +157,8 @@ class SheetPilePage(AnalysisPage):
         self.t_label = QLabel("-")
         self.m_max_label = QLabel("-")
         self.length_label = QLabel("-")
+        self.warning_label = QLabel("None")
+        self.warning_label.setWordWrap(True)
 
         summary_layout.addWidget(QLabel("Status"), 0, 0)
         summary_layout.addWidget(self.result_badge, 0, 1)
@@ -167,6 +172,8 @@ class SheetPilePage(AnalysisPage):
         summary_layout.addWidget(self.t_label, 2, 1)
         summary_layout.addWidget(QLabel("Max Bending Moment"), 2, 2)
         summary_layout.addWidget(self.m_max_label, 2, 3)
+        summary_layout.addWidget(QLabel("Notes / Warnings"), 3, 0)
+        summary_layout.addWidget(self.warning_label, 3, 1, 1, 3)
         right_layout.addLayout(summary_layout)
 
         self.plot_canvas = PlotCanvas()
@@ -174,7 +181,7 @@ class SheetPilePage(AnalysisPage):
 
         self.results_table = QTableWidget(2, 6)
         self.results_table.setHorizontalHeaderLabels(
-            ["Combination", "Ka_d", "Kp_d", "d_min (m)", "T_k (kN/m)", "M_max (kN·m/m)"]
+            ["Combination", "Ka_d", "Kp_d", "d_min (m)", "T_d (kN/m)", "M_max (kN·m/m)"]
         )
         self.results_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.results_table.setMaximumHeight(112)
@@ -212,7 +219,7 @@ class SheetPilePage(AnalysisPage):
         return {
             "gamma": self.gamma_field.text(), "phi_k": self.phi_field.text(), "c_k": self.c_field.text(),
             "h_retained": self.h_field.text(), "q": self.q_field.text(),
-            "z_w": self.water_field.text(), "z_prop": self.z_prop_field.text(),
+            "z_w": self.water_field.text(), "overdig": self.overdig_field.text(), "z_prop": self.z_prop_field.text(),
             "prop_type": self.support_combo.currentData(),
         }
 
@@ -230,6 +237,7 @@ class SheetPilePage(AnalysisPage):
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
+        self.overdig_field.setText(str(state.get("overdig") or ""))   # absent in older projects
 
     def _push_status(self, status: str, summary: str, passes: bool | None) -> None:
         if self._status_callback:
@@ -261,6 +269,8 @@ class SheetPilePage(AnalysisPage):
         }
         if water_raw:
             payload["z_w"] = float(water_raw)
+        if self.overdig_field.text().strip():
+            payload["overdig"] = float(self.overdig_field.text())
         if z_prop_raw:
             payload["z_prop"] = float(z_prop_raw)
         return payload
@@ -276,7 +286,7 @@ class SheetPilePage(AnalysisPage):
         self.export_bar.set_enabled_state(False)
         self.results_table.clearContents()
         for label in (self.governing_label, self.d_label, self.length_label,
-                      self.t_label, self.m_max_label):
+                      self.t_label, self.m_max_label, self.warning_label):
             label.setText("-")
         self.plot_canvas.show_message("No current sheet pile result.")
 
@@ -313,7 +323,9 @@ class SheetPilePage(AnalysisPage):
         self.last_plot_png = self.last_result.pop("plot_png", None)
         self.result_badge.set_pass_state(result.get("passes"))
         self.governing_label.setText(str(result.get("governing_combination") or result.get("governing") or "-"))
-        self.d_label.setText(f"{result.get('d_design', '-')} m")
+        overdig = (result.get("wall") or {}).get("overdig", 0)
+        self.d_label.setText(f"{result.get('d_design', '-')} m (includes {overdig:.2f} m over-dig)")
+        self.warning_label.setText(" | ".join(result.get("warnings") or []) or "None")
         total_l = (result.get("wall") or {}).get("total_length", "-")
         self.length_label.setText(f"{total_l} m")
         self.t_label.setText(f"{result.get('T_design', '-')} kN/m")
