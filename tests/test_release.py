@@ -37,6 +37,25 @@ def test_manifest_encodes_identity(tmp_path):
     assert root.find(".//{*}Application").get("Executable") == "GeoDesignApp.exe"
 
 
+def test_workflow_values_do_not_break_yaml():
+    """GitHub runs no check at all when a plain value holds ': ' (it did on the Phase 5 commit)."""
+    files = list((ROOT / ".github" / "workflows").glob("*.yml"))
+    assert files
+    for path in files:
+        block = None
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            indent = len(line) - len(line.lstrip())
+            if not line.strip() or line.lstrip().startswith("#") or (block is not None and indent > block):
+                continue
+            block = None
+            assert "\t" not in line, f"{path.name}:{number}: tab"
+            value = re.sub(r"^\s*(?:- )?[\w-]+:(?: |$)", "", line).split(" #")[0].strip()
+            if value[:1] in ("|", ">"):
+                block = indent
+            elif value[:1] not in ("'", '"', "{", "[", "-"):
+                assert ": " not in value and not value.endswith(":"), f"{path.name}:{number}: quote this value"
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows certificate store and SignTool only")
 @pytest.mark.parametrize("url,message", [
     ("http://timestamp.invalid/", "approved HTTPS"),
