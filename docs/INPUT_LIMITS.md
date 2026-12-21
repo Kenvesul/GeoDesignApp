@@ -27,18 +27,23 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Pile | Length below 5 diameters. |
 | Pile | The toe enters the bearing layer by less than one diameter. |
 | Pile | No model factor was entered (EN 1997-1, 7.6.2.3(8)). The National Annex sets the value. |
+| Sheet pile | Cantilever higher than 6 m: movement normally governs and is not calculated. |
 | Sheet pile | φ'k below 20°: probably clay, and undrained behaviour is not covered. |
 | Slope | The lowest static or earthquake factor of safety is at the edge of the search. |
 | Slope | The water line is above ground level. |
 | Slope | The earthquake check has kh = 0. |
+| Slope | The layers differ in strength and the non-circular check is off. A surface along a weak layer can have a much lower factor. |
+| Slope | The non-circular search found no surface as low as the critical circle, or its lowest surface meets the edge of the ground profile. |
 
 ## Checks between inputs
 
 - Footing: shorter side is B; load stays inside the footing; bearing pressure is plausible; consolidation data are complete and consistent.
 - Wall: toe and stem fit on the base; backfill slope and wall friction do not exceed the design friction angle.
 - Pile: layer thicknesses add up to the pile length; clay has cu and sand has a friction angle.
-- Sheet pile: prop is on the wall; water is above the excavation level.
+- Wall with layers: only the last layer has no bottom depth; the foundation soil is entered separately; ground is level.
+- Sheet pile: prop is on the wall; a cantilever has no prop; water is above the excavation level.
 - Slope: size is plausible in metres; the surcharge is on the slope and not near the toe, where it would help; circles × slices is at most 5,000,000.
+- Tension crack: shallower than the slope is high; water is not deeper than the crack. A blank water depth means a full crack. A crack deeper than half the slope or more than 10% deeper than the theoretical depth 2c'/(γ(1 - ru)√Ka) gives a warning.
 - All: c'k above 200 kPa together with a friction angle is refused; use φ = 0 to enter cu.
 
 ## Ranges
@@ -95,6 +100,15 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Counterfort spacing | m | 0.5 to 15 or 0 | 1.5 to 6 |
 | Counterfort thickness | m | 0.1 to 2 or 0 | 0.2 to 1 |
 
+### Retaining wall backfill layer
+
+| Input | Unit | Accepted | Usual |
+|---|---|---|---|
+| bottom depth | m | 0.01 to 25 | 0.2 to 15 |
+| unit weight γ | kN/m³ | 10 to 25 | 15 to 23 |
+| friction angle φ'k | ° | 5 to 50 or 0 | 15 to 42 |
+| cohesion c'k (cu if φ = 0) | kPa | 0.1 to 500 or 0 | 0.1 to 500 |
+
 ### Pile
 
 | Input | Unit | Accepted | Usual |
@@ -149,6 +163,8 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Grid n_cy | - | 2 to 100 | 6 to 60 |
 | Grid n_r | - | 1 to 100 | 4 to 60 |
 | Number of slices | - | 5 to 2000 | 10 to 200 |
+| Tension crack depth | m | 0.1 to 50 or 0 | 0.3 to 10 |
+| Water depth in the crack | m | 0.01 to 50 or 0 | 0.01 to 10 |
 | Search xc min | m | -10000 to 10000 | -10000 to 10000 |
 | Search xc max | m | -10000 to 10000 | -10000 to 10000 |
 | Search yc min | m | -10000 to 10000 | -10000 to 10000 |

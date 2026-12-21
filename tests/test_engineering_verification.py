@@ -1,4 +1,5 @@
 """Check the independent audit. Production discrepancies belong in the strict run."""
+import json
 import math
 
 import pytest
@@ -14,6 +15,13 @@ def test_usace_em_1110_2_1902_fig_f11_reduced_bishop_table():
     terms = [(a, math.sin(math.radians(alpha)), math.tan(math.radians(phi)))
              for a, alpha, phi in zip(strengths, angles, [5]*5 + [2]*5)]
     assert reference.bishop(terms, 524) == pytest.approx(1.33, abs=.005)
+
+
+def test_structure_evidence_can_be_saved_and_agrees():
+    rows = list(structures.comparisons())
+    assert json.loads(json.dumps(rows, allow_nan=False)) == rows
+    cantilever = [r for r in rows if r["label"].startswith("cantilever")]
+    assert len(cantilever) >= 30 and all(r["within"] for r in cantilever)
 
 
 def test_bisection_refuses_missing_root():

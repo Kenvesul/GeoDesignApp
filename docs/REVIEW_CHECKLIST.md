@@ -31,13 +31,18 @@ python -m verification.audit --strict --output ../audit
 | 7 | Bored piles in sand | End bearing limited to 0.5·pa·Nq·tanφ' and halved. | |
 | 8 | Immediate settlement | Rigid footing, 0.8 times the flexible centre value. 25% below Orr's Example 1. | |
 | 9 | Slope limits FoS 1.30 static and 1.10 earthquake (TBDY 2018) | See the [16.13 comparison](CALCULATION_BASIS.md). Static target is project-defined. Seismic 1.10 is conditional. Verify both vertical directions, ST, load inertia, soil behaviour, displacement and applicability. | |
-| 10 | Input ranges and NOT ASSESSED rules | Screening values chosen for this software. | |
+| 10 | Cantilever sheet piles: depth and toe | Moments about the toe give d0. The depth is then increased by at least 20%. In 96 trial walls the full force and moment solution needed at most 10.5% more than d0. | |
+| 11 | Tension crack in slopes | Depth and water are entered, not derived, and take no partial factor. A blank water depth means a full crack. | |
+| 12 | Non-circular surfaces | Spencer on convex surfaces, back at most 75°, toe at most 45°, at most 20% of the base and interslice force in tension. In deep uniform clay (φ = 0) the result is below the known solution: 7% with 10 m of clay under a 10 m slope, 23% with 40 m. | |
+| 13 | Layered slopes | No PASS without the non-circular check. | |
+| 14 | Input ranges and NOT ASSESSED rules | Screening values chosen for this software. | |
 
 ## Not covered by the software
 
 - Water pressure behind retaining walls, seepage, uplift and hydraulic heave.
-- Non-circular slip surfaces, tension cracks and reinforced slopes.
-- Cantilever sheet piles, load-tested piles, pile groups and pile settlement.
+- Reinforced slopes, and soil layers that are not level.
+- Sloping ground or wall friction together with layered backfill.
+- Movement of sheet pile walls, load-tested piles, pile groups and pile settlement.
 - Structural design of concrete or steel.
 - Earthquake design other than the pseudo-static slope check.
 

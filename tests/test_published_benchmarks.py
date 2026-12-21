@@ -20,7 +20,7 @@ def data():
 
 
 def test_every_published_value_is_reproduced_or_explained(data):
-    assert len(data) == 83 and len({r.case for r in data}) == 30
+    assert len(data) == 111 and len({r.case for r in data}) == 42
     assert [f"{r.case}, {r.quantity}: {p}" for r in data for p in r.problems] == []
 
 
@@ -31,6 +31,7 @@ def test_less_cautious_values_are_known(data):
         ("JRC A.4, T-shaped wall", "engine", "C1 bearing utilisation"),
         ("JRC A.4, T-shaped wall", "screen", "C1 bearing utilisation"),
         ("Pockoski and Duncan 2000, slope 1", "screen", "Ordinary factor"),
+        ("Pockoski and Duncan 2000, slope 2, dry crack", "screen", "Ordinary factor"),
         ("Greco 1996, layered slope", "screen", "Bishop factor"),
     }
 

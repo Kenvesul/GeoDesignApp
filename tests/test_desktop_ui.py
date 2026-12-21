@@ -117,6 +117,31 @@ def test_slope_page_layered_phreatic_and_tbdy2018_payload():
     assert payload["kh"] == 0.12
 
 
+def test_slope_page_crack_and_noncircular_check():
+    page = SlopePage()
+    assert page._build_payload()["noncircular"] is False and "crack_depth" not in page._build_payload()
+    page.crack_depth_field.setText("1.2")
+    page.crack_water_field.setText("0.5")
+    page.c_field.setText("5")
+    page.noncircular_check.setChecked(True)
+    payload = page._build_payload()
+    assert (payload["crack_depth"], payload["crack_water"], payload["noncircular"]) == (1.2, .5, True)
+
+    copy = SlopePage()
+    copy.load_state(page.export_state())
+    assert copy._build_payload() == payload
+    result = page._run_request(payload)
+    page._on_result(dict(result))
+    assert f"non-circ={result['methods']['noncircular_spencer']['fos']}" in page.fos_label.text()
+    assert page.method_label.text() == "Spencer, non-circular"
+    page.noncircular_check.setChecked(False)
+    assert page.last_result is None                   # a changed input clears the old result
+
+    old = {key: value for key, value in page.export_state().items() if key not in ("crack_depth", "noncircular")}
+    copy.load_state(old)
+    assert not copy.noncircular_check.isChecked() and copy.crack_depth_field.text() == ""
+
+
 def test_pile_page_is_functional_end_to_end():
     _qapp()
     page = PilePage()

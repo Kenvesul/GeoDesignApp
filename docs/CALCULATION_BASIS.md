@@ -45,7 +45,7 @@ See the [JRC explanation of national parameters](https://eurocodes.jrc.ec.europa
 | Footing | A1 adverse G/Q, A2 Q, M2 friction, cohesion or cu; Annex D and 6.5 | Favourable G alone for sliding and alternate inclined bearing; 6.6 settlements use characteristic loads. |
 | Retaining wall | Same GEO factors, including the wall angle limit and stem actions; EQU G adverse/favourable and Q | 9.5, 9.7 and 2.4.7.2; EQU uses characteristic strength without cohesion credit. No hydrostatic pressure behind the wall. |
 | Pile | A1 G/Q and A2 Q, R1 and R4 base/shaft separately for driven, bored and CFA | M1 in both combinations. Check the extra resistance model divisor under 7.6.2.3(8) separately. Missing divisor withholds a pass. |
-| Propped sheet pile | A1 adverse G/Q, A2 Q, M2 friction | 9.3.2.2, 9.5 and 9.7; one prop, Rankine, hydrostatic pressure. Embedment, prop load and bending have independent envelopes. |
+| Sheet pile | A1 adverse G/Q, A2 Q, M2 friction | 9.3.2.2, 9.5 and 9.7; one prop or a cantilever, Rankine, hydrostatic pressure. Embedment, prop load and bending have independent envelopes. |
 | Slope | M2 for each layer plus A2 Q for variable surcharge in C2 | 11.5; characteristic loads in C1 remain an open review item. Permanent surcharge factor 1. DA2/DA3 are comparison approximations, not independent national checks. No changes to characteristic or seismic search. |
 
 Fixed at 1: M1, A2 G, GEO favourable G where used, non-pile R1. M2
@@ -64,6 +64,34 @@ numbers and other standards are rejected. The output `calculation_basis`
 includes a detached record, not an input profile. Historic `get_ec7_factors()`
 is reference data only. The tests use synthetic values, not national tables.
 
+## Methods added in Phase 6
+
+Each was compared with [published examples](VALIDATION.md) and with separate code in `verification/`.
+
+**Layered backfill.** Rankine pressure in each level layer: Ka(σ'v + q) - 2c√Ka, never below zero. No wall friction and
+no sloping ground. The soil under the base is entered separately. Drained backfill only, as for one soil.
+
+**Cantilever sheet pile.** Simplified fixed-earth method: moments about a point O near the toe give the depth d0. The
+soil below O supplies the reaction R that closes horizontal equilibrium. The depth below O is the larger of 0.2 d0 and
+the length needed to supply R. Movement is not calculated and often governs.
+
+**Tension crack.** The surface ends at the crack bottom on its uphill side. Soil above gives no strength. Water of depth
+hw pushes with ½ · 9.81 · hw², hw/3 above the crack bottom. Neither depth nor water is factored in C1 or C2. Every surface
+is also solved without the crack and the lower factor counts, because a crack deeper than the tension zone would
+otherwise raise the result.
+
+**Non-circular surfaces.** Spencer (1967): parallel interslice forces that satisfy force and moment equilibrium. The
+search starts from circles and from blocks along each layer boundary and moves the corners of surfaces made of straight
+pieces. Final surfaces are recalculated with exact slices. Surfaces are convex, at most 75° steep at the back and 45° at
+the toe, and need little tension. Points to watch:
+
+- It is a numerical search. It does not prove that no lower surface exists.
+- In deep uniform clay (φ = 0) it is on the safe side of the circle, which is close to the known solution: 7% below it
+  with 10 m of clay under a 10 m slope and 23% with 40 m. The result says so.
+- In eight ordinary slopes the factor was within 0.03% of separate code. In the 40 m deep clay it was 3% higher than
+  the separate code on the same surface, because of the number of slices.
+- In steep clay every surface may need tension near the crest. The app then asks for a tension crack and withholds a PASS.
+
 ## TBDY 2018 scope check
 
 Reviewed against the [official regulation, Annex, section 16.13, printed
@@ -77,7 +105,7 @@ The result's `standards.TBDY2018.passes` means the numerical target only;
 | Provisions | Engineering review | App boundary |
 |---|---|---|
 | 16.13.1-2 | Determine building and slope scope, safety and serviceability, applicability of the DTS=4 exception and interaction with structural supports. | No DTS assignment, exemption or soil-structure interaction check. |
-| 16.13.3-4, Eq. 16.27 | Review design resistance, governing failure mode and the comparison of driving and resisting effects. | Circular search only. No automatic selection of an appropriate mechanism or separate seismic material factors. Do not double-factor mobilised strength. |
+| 16.13.3-4, Eq. 16.27 | Review design resistance, governing failure mode and the comparison of driving and resisting effects. | Circular search, plus non-circular surfaces when switched on. No automatic selection of an appropriate mechanism or separate seismic material factors. Do not double-factor mobilised strength. |
 | 16.13.5-6 | Check total-stress undrained clay versus effective-stress sand, large-strain strength of old slides and cyclic pore-pressure rise. | Entered strengths and water conditions only; none inferred from ground class. |
 | 16.13.7-8 | Do not use the equivalent-static method for abrupt terrain/stratigraphic irregularities or liquefiable/sensitive soils subject to major cyclic stiffness loss. Assess permanent movement where required. | No automatic eligibility, cyclic softening or displacement assessment. |
 | 16.13.9, Eq. 16.28 | Horizontal action is 0.2 W SDS ST; both signs of half the horizontal force apply vertically. Review participation of forces on the slope. | Inertia acts on soil mass. Surcharge acts vertically only. Only the supplied upward kv (or zero) is run. No reverse vertical run. |

@@ -44,6 +44,10 @@ SHEET_PILE_PRESETS = {
         "gamma": 19.5, "phi_k": 35.0, "c_k": 0.0,
         "h_retained": 6.0, "q": 10.0, "z_w": 3.0, "z_prop": -4.8, "prop_type": "propped_top",
     },
+    "Cantilever — 3 m, Dense Sand + Surcharge": {
+        "gamma": 19.0, "phi_k": 36.0, "c_k": 0.0,
+        "h_retained": 3.0, "q": 10.0, "z_w": "", "z_prop": "", "prop_type": "cantilever",
+    },
 }
 
 
@@ -88,7 +92,7 @@ class SheetPilePage(AnalysisPage):
         left_layout.addLayout(preset_row)
 
         # Soil parameters group
-        soil_grp = QGroupBox("Soil Parameters (Cohesionless Free-Earth)")
+        soil_grp = QGroupBox("Soil Parameters (Cohesionless)")
         s_form = QFormLayout(soil_grp)
         s_form.setSpacing(6)
         self.soil_picker = SoilPicker()
@@ -103,7 +107,7 @@ class SheetPilePage(AnalysisPage):
         left_layout.addWidget(soil_grp)
 
         # Geometry & Support group
-        wall_grp = QGroupBox("Excavation, Support & Water")
+        wall_grp = QGroupBox("Excavation, Support && Water")
         w_form = QFormLayout(wall_grp)
         w_form.setSpacing(6)
         self.h_field = QLineEdit("6.0")
@@ -111,13 +115,14 @@ class SheetPilePage(AnalysisPage):
         self.water_field = QLineEdit("")
         self.water_field.setPlaceholderText("Blank = dry on both sides")
         self.overdig_field = QLineEdit("")
-        self.overdig_field.setPlaceholderText("Blank = 10% of height below prop, max 0.5 m")
+        self.overdig_field.setPlaceholderText("Blank = 10% of the free height, max 0.5 m")
         self.support_combo = QComboBox()
         self.support_combo.addItem("Propped at top", "propped_top")
         self.support_combo.addItem("Propped at mid-height", "propped_mid")
-        self.support_combo.addItem("Cantilever (not assessed)", "cantilever")
+        self.support_combo.addItem("Cantilever (no prop)", "cantilever")
         self.z_prop_field = QLineEdit("")
-        self.z_prop_field.setPlaceholderText("Auto from support (m, neg=above dredge)")
+        self.support_combo.currentIndexChanged.connect(self._support_changed)
+        self._support_changed()
 
         w_form.addRow("Retained height h (m)", self.h_field)
         w_form.addRow("Surface surcharge q (kPa)", self.q_field)
@@ -208,6 +213,14 @@ class SheetPilePage(AnalysisPage):
         })
         self._push_status("Idle", "No sheet pile run yet.", None)
 
+    def _is_cantilever(self) -> bool:
+        return self.support_combo.currentData() == "cantilever"
+
+    def _support_changed(self) -> None:
+        self.z_prop_field.setEnabled(not self._is_cantilever())
+        self.z_prop_field.setPlaceholderText(
+            "No prop" if self._is_cantilever() else "Auto from support (m, neg=above dredge)")
+
     def _apply_preset(self) -> None:
         data = self.preset_combo.currentData()
         if data:
@@ -263,6 +276,7 @@ class SheetPilePage(AnalysisPage):
             "label": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Sheet Pile",
             **self._numbers("gamma", "phi_k", "c_k", "h_retained", "q", "z_w", "overdig", "z_prop"),
             "prop_type": self.support_combo.currentData(),
+            **({"z_prop": None} if self._is_cantilever() else {}),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
@@ -300,7 +314,7 @@ class SheetPilePage(AnalysisPage):
 
         self.run_button.setEnabled(False)
         self.result_badge.set_running()
-        self.plot_canvas.show_message("Solving free-earth embedment & pressure diagram…")
+        self.plot_canvas.show_message("Solving embedment & pressure diagram…")
         self._push_status("Running", "Sheet pile embedment search in progress.", None)
 
         self._start_worker(payload)
@@ -320,9 +334,12 @@ class SheetPilePage(AnalysisPage):
         self.warning_label.setText(self._bullets(result.get("warnings")))
         total_l = (result.get("wall") or {}).get("total_length", "-")
         self.length_label.setText(f"{total_l} m")
-        self.t_label.setText(f"{result.get('T_design', '-')} kN/m")
+        cantilever = (result.get("wall") or {}).get("support") == "free"
+        prop = "No prop" if cantilever else f"T={result.get('T_design', '-')} kN/m"
+        self.t_label.setText("none, cantilever" if cantilever else f"{result.get('T_design', '-')} kN/m")
         self.m_max_label.setText(
-            f"{result.get('M_max_design', '-')} kN·m/m @ z={result.get('z_Mmax_design', '-')} m"
+            f"{result.get('M_max_design', '-')} kN·m/m, {result.get('z_Mmax_design', '-')} m below "
+            f"{'top' if cantilever else 'prop'}"
         )
 
         if self.last_plot_png:
@@ -337,7 +354,7 @@ class SheetPilePage(AnalysisPage):
                 str(comb.get("Ka_d", "-")),
                 str(comb.get("Kp_d", "-")),
                 str(comb.get("d_min", "-")),
-                str(comb.get("T_k", "-")),
+                "no prop" if cantilever else str(comb.get("T_k", "-")),
                 str(comb.get("M_max", "-")),
             ]
             for col, value in enumerate(values):
@@ -346,7 +363,7 @@ class SheetPilePage(AnalysisPage):
         self.export_bar.set_enabled_state(True)
         self._push_status(
             status,
-            f"d={result.get('d_design', '-')} m, T={result.get('T_design', '-')} kN/m, M={result.get('M_max_design', '-')}",
+            f"d={result.get('d_design', '-')} m, {prop}, M={result.get('M_max_design', '-')}",
             result.get("passes"),
         )
 

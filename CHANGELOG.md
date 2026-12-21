@@ -6,6 +6,22 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Phase 6: new calculations
+- **Retaining wall, layered backfill.** Any number of level layers, Rankine pressure per layer, level ground only.
+- **Cantilever sheet piles.** Simplified fixed-earth method, reported with depth, toe reaction and moment. Movement is
+  not calculated; walls higher than 6 m are NOT ASSESSED.
+- **Slope, tension crack.** Depth and water depth. A blank water depth means a full crack. Every surface is also
+  checked without the crack, and the lower factor counts.
+- **Slope, non-circular surfaces.** Search with Spencer's method for the static, C1, C2 and earthquake checks.
+  The lowest factor governs.
+- **Changed status:** a slope whose layers differ in strength no longer passes on circles alone. It is NOT ASSESSED
+  until the non-circular check is switched on. In a trial slope with a weak seam the circle gave 1.37 and the
+  non-circular surface 1.06.
+- Slope analysis with circles takes 24 to 33% less time, because one search that ran twice now runs once. Results are
+  identical. The non-circular check adds about 0.5 to 0.75 s per load case, twice that with a tension crack.
+- Wall thrust height is now integrated exactly instead of in 100 strips. Existing wall results move by at most 0.04%.
+- Comparison extended from 83 to 111 published values (30 to 42 examples).
+
 ### Phase 5: file protection and Windows review build
 - Validate v1 projects before applying any form data. Save with a synchronized temporary file and replace, preserving the previous project on failed writes.
 - Treat typed text in PDF paragraphs as literal text. Test the desktop entry point, sample project, all five plots and report outputs.
@@ -42,6 +58,9 @@ Details and sources: `docs/ENGINEERING_CORRECTIONS.md`.
 - Checklist for a review by a geotechnical engineer (`docs/REVIEW_CHECKLIST.md`).
 
 ### Changed for `api.py` callers
+- New optional inputs `backfill_layers` (wall), `prop_type="cantilever"` (sheet pile), `crack_depth`, `crack_water` and
+  `noncircular` (slope). New slope results `crack`, `methods.noncircular_spencer`, `methods.seismic_noncircular_tbdy2018`,
+  and `fos_circular` and `noncircular` in `comb1` and `comb2`. There, `fos_d` is the lower of the two factors.
 - New optional inputs `model_factor` (pile) and `surcharge_type` (slope: `variable` or `permanent`).
 - New results `model_factor` (pile) and `stem.design` (wall). `stem.M_max` and `stem.V_max` stay unfactored.
 - Results have `status` and `not_assessed`. `passes` is `None` when the status is NOT ASSESSED; so is `sls_passes`

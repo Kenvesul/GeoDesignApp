@@ -73,7 +73,8 @@ def test_sheet_pile_top_prop_dry_force_and_moment_equilibrium():
 
 
 @pytest.mark.parametrize("extra,needle", [
-    ({"prop_type": "cantilever"}, "Cantilever calculations are not implemented"),
+    ({"prop_type": "cantilever", "z_prop": -3.0}, "A cantilever has no prop"),
+    ({"support": "fixed"}, "Support must be a prop or a cantilever"),
     ({"z_w": 6.0}, "Water at or below excavation level"),
     ({"z_w": 6.5}, "Water at or below excavation level"),
 ])

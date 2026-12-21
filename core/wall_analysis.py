@@ -73,8 +73,10 @@ import math
 
 from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from models.soil         import Soil
+from models.stratigraphy import Stratigraphy
 from models.wall_geometry import RetainingWall
 from models.surcharge    import UniformSurcharge
 from models.foundation   import Foundation
@@ -82,7 +84,6 @@ from models.foundation   import Foundation
 from core.rankine_coulomb import (
     ka_rankine, ka_coulomb,
     kp_rankine,
-    active_thrust, passive_thrust,
 )
 from core.bearing_capacity import (
     bearing_resistance_ec7,
@@ -354,9 +355,11 @@ class StemStructuralResult:
     n_points   : Number of diagram points.
     design     : {'comb1' | 'comb2': (M_Ed, V_Ed)} at the stem base with factored
                  actions. M_max, V_max and the diagram use unfactored actions.
+
+    ka and phi_d are None for a layered backfill, which has one value per layer.
     """
-    ka       : float
-    phi_d    : float
+    ka       : float | None
+    phi_d    : float | None
     q_sur    : float
     M_max    : float
     V_max    : float
@@ -364,6 +367,16 @@ class StemStructuralResult:
     diagram  : list[StemPoint]
     n_points : int
     design   : dict = field(default_factory=dict)
+
+
+class BackfillPressure(NamedTuple):
+    """One backfill layer in one combination. Depths run from the top of the wall (m)."""
+    soil   : Soil
+    top    : float
+    bottom : float
+    phi_d  : float
+    c_d    : float
+    ka     : float
 
 
 @dataclass
@@ -378,9 +391,12 @@ class WallCombinationResult:
     gQ         : Variable action factor applied.
     g_phi      : Friction angle material factor applied.
     g_c        : Cohesion material factor applied.
-    phi_d      : Design friction angle of backfill (degrees).
-    c_d        : Design cohesion of backfill (kPa).
-    ka         : Active pressure coefficient used.
+    phi_d      : Design friction angle of backfill (degrees). None if layered.
+    c_d        : Design cohesion of backfill (kPa). None if layered.
+    ka         : Active pressure coefficient used. None if layered.
+    layers     : BackfillPressure for each layer, one entry for a single soil.
+    pressure   : Unfactored soil pressure as straight pieces
+                 (z_top, z_bottom, p_top, p_bottom), without surcharge.
     Pa         : Total active thrust (kN/m) -- unfactored for reference.
     sliding    : SlidingResult.
     overturn   : OverturningResult.
@@ -393,15 +409,17 @@ class WallCombinationResult:
     gQ         : float
     g_phi      : float
     g_c        : float
-    phi_d      : float
-    c_d        : float
-    ka         : float
+    phi_d      : float | None
+    c_d        : float | None
+    ka         : float | None
     Pa         : float
     sliding    : SlidingResult
     overturn   : OverturningResult
     base_press : BasePressureResult
     bearing    : WallBearingCheck
     passes     : bool
+    layers     : list[BackfillPressure] = field(default_factory=list)
+    pressure   : list[tuple[float, float, float, float]] = field(default_factory=list)
 
     def summary_line(self) -> str:
         sl = "PASS" if self.sliding.passes  else "FAIL"
@@ -432,7 +450,7 @@ class WallResult:
     Attributes
     ----------
     wall         : RetainingWall geometry used.
-    backfill     : Characteristic backfill Soil.
+    backfill     : Characteristic backfill Soil, or a Stratigraphy of level layers.
     foundation   : Characteristic foundation Soil.
     surcharge    : UniformSurcharge applied, or None.
     comb1        : WallCombinationResult for DA1-C1 (GEO).
@@ -444,7 +462,7 @@ class WallResult:
     warnings     : Advisory messages.
     """
     wall         : RetainingWall
-    backfill     : Soil
+    backfill     : Soil | Stratigraphy
     foundation   : Soil
     surcharge    : UniformSurcharge | None
     comb1        : WallCombinationResult
@@ -462,8 +480,8 @@ class WallResult:
             f"{'-'*70}",
             f"  Wall       : {self.wall.wall_type}  h={self.wall.h_wall}m"
             f"  B={self.wall.b_base}m  b_heel={self.wall.b_heel:.3f}m",
-            f"  Backfill   : {self.backfill.name}"
-            f"  phi_k={self.backfill.phi_k:.1f}°  gamma={self.backfill.gamma:.1f} kN/m³",
+            *(f"  Backfill   : {p.soil.name}  {p.top:g}-{p.bottom:g} m"
+              f"  phi_k={p.soil.phi_k:.1f}°  gamma={p.soil.gamma:.1f} kN/m³" for p in self.comb1.layers),
             f"  Foundation : {self.foundation.name}"
             f"  phi_k={self.foundation.phi_k:.1f}°  c_k={self.foundation.c_k:.1f} kPa",
             f"  Surcharge  : {self.surcharge.q if self.surcharge else 'None'} kPa",
@@ -494,7 +512,7 @@ class WallResult:
         if self.stem is not None:
             lines += [
                 f"{'-'*70}",
-                f"  Stem (Craig §11.2) : Ka={self.stem.ka:.4f}"
+                "  Stem (Craig §11.2) :"
                 f"  M_max={self.stem.M_max:.2f} kN·m/m"
                 f"  V_max={self.stem.V_max:.2f} kN/m",
             ]
@@ -527,15 +545,68 @@ def _select_ka(wall: RetainingWall, phi_d: float) -> float:
     return ka_rankine(phi_d)
 
 
-def _heel_fill(wall: RetainingWall, gamma: float) -> tuple[float, float, float]:
+def _backfill_layers(backfill: Soil | Stratigraphy, height: float) -> list[tuple[Soil, float, float]]:
+    """(soil, top, bottom) from the backfill surface down to height."""
+    if isinstance(backfill, Soil):
+        return [(backfill, 0.0, height)]
+    spans, top = [], 0.0
+    for layer in backfill.layers:
+        bottom = min(layer.depth_bottom, height)
+        if bottom > top:
+            spans.append((layer.soil, top, bottom))
+            top = bottom
+    return spans
+
+
+def _soil_pressure(layers: list[BackfillPressure]) -> list[tuple[float, float, float, float]]:
+    """
+    Active pressure as straight pieces (z_top, z_bottom, p_top, p_bottom).
+
+    In each layer p = Ka sigma_v - 2 c sqrt(Ka), with sigma_v the weight of all
+    soil above. Tension is left out, so no layer can pull on the wall.
+    """
+    pieces, stress = [], 0.0
+    for soil, top, bottom, _phi, c, ka in layers:
+        cohesion = 2 * c * math.sqrt(ka)
+        p_top = ka * stress - cohesion
+        stress += soil.gamma * (bottom - top)
+        p_bottom = ka * stress - cohesion
+        if p_bottom <= 0:
+            continue
+        if p_top < 0:
+            top += (bottom - top) * p_top / (p_top - p_bottom)
+            p_top = 0.0
+        pieces.append((top, bottom, p_top, p_bottom))
+    return pieces
+
+
+def _above(pieces: list[tuple[float, float, float, float]], z: float) -> tuple[float, float]:
+    """Force and moment at depth z from the pressure above it (exact for straight pieces)."""
+    force = moment = 0.0
+    for top, bottom, p_top, p_bottom in pieces:
+        if top >= z:
+            continue
+        if bottom > z:
+            p_bottom = p_top + (p_bottom - p_top) * (z - top) / (bottom - top)
+            bottom = z
+        h, arm = bottom - top, z - bottom
+        force += (p_top + p_bottom) / 2 * h
+        moment += p_top * h * (arm + h/2) + (p_bottom - p_top) * h/2 * (arm + h/3)
+    return force, moment
+
+
+def _heel_fill(wall: RetainingWall, backfill: Soil | Stratigraphy) -> tuple[float, float, float]:
     """Pressure-plane height to the base underside, soil weight, moment about toe."""
+    if wall.beta_backfill and not isinstance(backfill, Soil):
+        raise ValueError("Layered backfill is calculated for level ground only (beta_backfill = 0).")
     width = wall.b_heel
     rise = width * math.tan(math.radians(wall.beta_backfill))
     height = wall.h_wall + rise
     if height <= 0:
         raise ValueError("Backfill must cover the heel.")
-    block = gamma * width * wall.h_wall
-    wedge = gamma * width * rise / 2
+    layers = _backfill_layers(backfill, wall.h_wall)
+    block = width * sum(soil.gamma * (bottom - top) for soil, top, bottom in layers)
+    wedge = layers[0][0].gamma * width * rise / 2
     moment = block * wall.x_heel_soil_centroid + wedge * (wall.b_base - width/3)
     return height + wall.t_base, block + wedge, moment
 
@@ -556,7 +627,7 @@ def _base_friction_angle(wall: RetainingWall, phi_d_foundation: float) -> float:
 
 def _assemble_forces(
     wall         : RetainingWall,
-    backfill     : Soil,
+    backfill     : Soil | Stratigraphy,
     foundation   : Soil,
     surcharge    : UniformSurcharge | None,
     gG_unfav     : float,
@@ -579,31 +650,34 @@ def _assemble_forces(
     assembled.
 
     Returns a dict with keys:
-        phi_d_back, c_d_back, phi_d_found, c_d_found,
-        ka, Pa_char, Pa_q_char,
+        layers, pressure, phi_d_found, c_d_found,
+        Pa_char, Pa_q_char,
         H_drive, N_total, MR, MO,
         -- EQU characteristic components --
         N_perm_char, MR_perm_char, MR_var_char,
         MO_perm_char, MO_var_char
     """
     # ── Design strength values ────────────────────────────────────────────
-    phi_d_back  = _design_phi(backfill.phi_k,   g_phi)
-    c_d_back    = backfill.get_design_cohesion(g_c, g_cu)
     phi_d_found = _design_phi(foundation.phi_k, g_phi)
     c_d_found   = foundation.get_design_cohesion(g_c, g_cu)
 
-    ka = _select_ka(wall, phi_d_back)
-    height, heel_weight, heel_moment = _heel_fill(wall, backfill.gamma)
-    Pa_char, y_a = active_thrust(h=height, gamma=backfill.gamma, ka=ka, c_d=c_d_back)
+    height, heel_weight, heel_moment = _heel_fill(wall, backfill)
+    layers = []
+    for soil, top, bottom in _backfill_layers(backfill, height):
+        phi_d = _design_phi(soil.phi_k, g_phi)
+        layers.append(BackfillPressure(soil, top, bottom, phi_d, soil.get_design_cohesion(g_c, g_cu),
+                                       _select_ka(wall, phi_d)))
+    pressure = _soil_pressure(layers)
+    Pa_char, M_char = _above(pressure, height)
     q = surcharge.q if surcharge is not None else 0.
-    Pa_q_char = ka * q * height
+    Pa_q_char, M_q_char = _above([(p.top, p.bottom, p.ka*q, p.ka*q) for p in layers], height)
     delta = math.radians(wall.delta_wall)
     horizontal, vertical = math.cos(delta), math.sin(delta)
 
     # The components of each inclined thrust carry the same action factor.
     H_drive = horizontal * (gG_unfav*Pa_char + gQ*Pa_q_char)
-    MO_perm_char = horizontal * Pa_char * y_a
-    MO_var_char = horizontal * Pa_q_char * height/2
+    MO_perm_char = horizontal * M_char
+    MO_var_char = horizontal * M_q_char
     MO = gG_unfav * MO_perm_char + gQ * MO_var_char
 
     dead = wall.w_stem + wall.w_base + heel_weight + wall.w_counterforts
@@ -617,11 +691,10 @@ def _assemble_forces(
     MR = gG_weight*dead_moment + gG_unfav*vertical*Pa_char*wall.b_base + gQ*MR_var_char
 
     return dict(
-        phi_d_back   = phi_d_back,
-        c_d_back     = c_d_back,
+        layers       = layers,
+        pressure     = pressure,
         phi_d_found  = phi_d_found,
         c_d_found    = c_d_found,
-        ka           = ka,
         Pa_char      = Pa_char,
         Pa_q_char    = Pa_q_char,
         H_drive      = H_drive,
@@ -837,7 +910,7 @@ def _check_bearing_capacity(
 
 def _check_equ_overturning(
     wall      : RetainingWall,
-    backfill  : Soil,
+    backfill  : Soil | Stratigraphy,
     surcharge : UniformSurcharge | None,
     factors: Factors = EN,
 ) -> EquOverturningResult:
@@ -877,16 +950,18 @@ def _check_equ_overturning(
         Craig's Soil Mechanics, 9th ed., §11.4.
 
     :param wall:      RetainingWall geometry.
-    :param backfill:  Characteristic backfill Soil.
+    :param backfill:  Characteristic backfill Soil or layers. Cohesion gets no credit.
     :param surcharge: Applied surface surcharge, or None.
     :return:          EquOverturningResult.
     """
     # ── Characteristic Ka (M1: unfactored phi_k) ──────────────────────────
     # For Coulomb: use phi_k directly (not phi_d).  For Rankine: same.
-    ka_char = _select_ka(wall, backfill.phi_k)
-    height, heel_weight, heel_moment = _heel_fill(wall, backfill.gamma)
-    Pa_char, y_a = active_thrust(h=height, gamma=backfill.gamma, ka=ka_char, c_d=0.)
-    Pa_q_char = ka_char * surcharge.q * height if surcharge is not None else 0.
+    height, heel_weight, heel_moment = _heel_fill(wall, backfill)
+    layers = [BackfillPressure(soil, top, bottom, soil.phi_k, 0.0, _select_ka(wall, soil.phi_k))
+              for soil, top, bottom in _backfill_layers(backfill, height)]
+    q = surcharge.q if surcharge is not None else 0.
+    Pa_char, M_char = _above(_soil_pressure(layers), height)
+    _, M_q_char = _above([(p.top, p.bottom, p.ka*q, p.ka*q) for p in layers], height)
     delta = math.radians(wall.delta_wall)
     V_active_char = Pa_char * math.sin(delta)
     N_perm_char = (wall.w_stem + wall.w_base + heel_weight
@@ -897,8 +972,8 @@ def _check_equ_overturning(
         + V_active_char * wall.b_base
     )
     # No credit for stabilising variable loads in the EQU check.
-    MO_perm_char = Pa_char * math.cos(delta) * y_a
-    MO_var_char = Pa_q_char * math.cos(delta) * height/2
+    MO_perm_char = M_char * math.cos(delta)
+    MO_var_char = M_q_char * math.cos(delta)
 
     MR_equ = factors.equ_g_fav * MR_perm_char
     MO_equ = factors.equ_g_unfav * MO_perm_char + factors.equ_q * MO_var_char
@@ -924,12 +999,22 @@ def _check_equ_overturning(
     )
 
 
+def _stem_pressure(wall, backfill, surcharge, layers, gamma_G=1.0, gamma_Q=1.0) -> list:
+    """Horizontal pressure on the stem from soil and surcharge, without cohesion credit."""
+    horizontal = math.cos(math.radians(wall.delta_wall))
+    # The stem starts at the backfill level at the wall, not at the higher level above the heel.
+    spans = [BackfillPressure(soil, top, bottom, 0.0, 0.0, p.ka * horizontal)
+             for (soil, top, bottom), p in zip(_backfill_layers(backfill, wall.h_wall), layers)]
+    q = surcharge.q if surcharge is not None else 0.0
+    return ([(a, b, gamma_G*p, gamma_G*r) for a, b, p, r in _soil_pressure(spans)]
+            + [(p.top, p.bottom, gamma_Q*p.ka*q, gamma_Q*p.ka*q) for p in spans])
+
+
 def _compute_stem_structural(
     wall      : RetainingWall,
-    backfill  : Soil,
+    backfill  : Soil | Stratigraphy,
     surcharge : "UniformSurcharge | None",
-    ka        : float,
-    phi_d     : float,
+    comb      : WallCombinationResult,
     n_points  : int = 20,
 ) -> StemStructuralResult:
     """
@@ -943,35 +1028,30 @@ def _compute_stem_structural(
         Das, B.M. (2019). Principles of Geotechnical Engineering, §11.5.
 
     :param wall:      RetainingWall geometry.
-    :param backfill:  Characteristic backfill Soil (gamma used for weight).
+    :param backfill:  Characteristic backfill Soil or layers (gamma used for weight).
     :param surcharge: Applied surcharge, or None.
-    :param ka:        Active pressure coefficient (from factored phi_d).
-    :param phi_d:     Design friction angle used to select Ka (for reporting).
+    :param comb:      Combination whose Ka is used in each layer.
     :param n_points:  Number of diagram nodes (default 20).
     :return:          StemStructuralResult with M_max, V_max and full diagram.
     """
-    ka *= math.cos(math.radians(wall.delta_wall))
-    h   = wall.h_wall
-    gam = backfill.gamma
-    q   = surcharge.q if surcharge is not None else 0.0
+    h = wall.h_wall
+    pressure = _stem_pressure(wall, backfill, surcharge, comb.layers)
 
     diagram: list[StemPoint] = []
     dz = h / max(n_points - 1, 1)
 
     for i in range(n_points):
         z = i * dz
-        V = ka * gam * z**2 / 2.0 + ka * q * z
-        M = ka * gam * z**3 / 6.0 + ka * q * z**2 / 2.0
+        V, M = _above(pressure, z)
         diagram.append(StemPoint(z=round(z, 6), M=round(M, 6), V=round(V, 6)))
 
     # Peak values at fixed end z = h
-    V_max = ka * gam * h**2 / 2.0 + ka * q * h
-    M_max = ka * gam * h**3 / 6.0 + ka * q * h**2 / 2.0
+    V_max, M_max = _above(pressure, h)
 
     return StemStructuralResult(
-        ka      = ka,
-        phi_d   = phi_d,
-        q_sur   = q,
+        ka      = None if comb.ka is None else comb.ka * math.cos(math.radians(wall.delta_wall)),
+        phi_d   = comb.phi_d,
+        q_sur   = surcharge.q if surcharge is not None else 0.0,
         M_max   = M_max,
         V_max   = V_max,
         z_M_max = h,
@@ -980,19 +1060,17 @@ def _compute_stem_structural(
     )
 
 
-def _stem_design(wall, backfill, surcharge, ka, gamma_G, gamma_Q) -> tuple[float, float]:
+def _stem_design(wall, backfill, surcharge, comb) -> tuple[float, float]:
     """Design moment and shear at the stem base, per metre run, with factored actions."""
-    ka_h = ka * math.cos(math.radians(wall.delta_wall))
-    soil = gamma_G * ka_h * backfill.gamma
-    load = gamma_Q * ka_h * (surcharge.q if surcharge is not None else 0.0)
-    h = wall.h_wall
-    return soil*h**3/6 + load*h**2/2, soil*h**2/2 + load*h
+    shear, moment = _above(_stem_pressure(wall, backfill, surcharge, comb.layers,
+                                          comb.gG_unfav, comb.gQ), wall.h_wall)
+    return moment, shear
 
 
 def _run_combination(
     label    : str,
     wall     : RetainingWall,
-    backfill : Soil,
+    backfill : Soil | Stratigraphy,
     foundation: Soil,
     surcharge : UniformSurcharge | None,
     gG_unfav : float,
@@ -1024,6 +1102,7 @@ def _run_combination(
 
     # All three checks must pass (sliding + overturning + bearing)
     passes = sliding.passes and overturn.passes and bearing.passes
+    single = f["layers"][0] if isinstance(backfill, Soil) else None
 
     return WallCombinationResult(
         label      = label,
@@ -1031,15 +1110,17 @@ def _run_combination(
         gQ         = gQ,
         g_phi      = g_phi,
         g_c        = g_c,
-        phi_d      = f["phi_d_back"],
-        c_d        = f["c_d_back"],
-        ka         = f["ka"],
+        phi_d      = single.phi_d if single else None,
+        c_d        = single.c_d if single else None,
+        ka         = single.ka if single else None,
         Pa         = f["Pa_char"],
         sliding    = sliding,
         overturn   = overturn,
         base_press = base_press,
         bearing    = bearing,
         passes     = passes,
+        layers     = f["layers"],
+        pressure   = f["pressure"],
     )
 
 
@@ -1049,7 +1130,7 @@ def _run_combination(
 
 def analyse_wall_da1(
     wall       : RetainingWall,
-    backfill   : Soil,
+    backfill   : Soil | Stratigraphy,
     foundation : Soil,
     surcharge  : UniformSurcharge | None = None,
     factors: Factors = EN,
@@ -1079,7 +1160,9 @@ def analyse_wall_da1(
                  + EQU overturning
 
     :param wall:       RetainingWall geometry (cantilever / L-wall / counterfort).
-    :param backfill:   Characteristic soil behind the wall.
+    :param backfill:   Characteristic soil behind the wall, or a Stratigraphy of level
+                       layers with depths from the top of the wall. Each layer uses its
+                       own Ka on the weight of all soil above it.
     :param foundation: Characteristic soil beneath the base slab.
     :param surcharge:  Optional surface surcharge on backfill.
     :return:           WallResult with DA1 combinations + EQU check.
@@ -1146,13 +1229,9 @@ def analyse_wall_da1(
 
     # ── Stem structural check (Craig §11.2) ──────────────────────────────
     stem = _compute_stem_structural(
-        wall=wall, backfill=backfill, surcharge=surcharge,
-        ka=governing.ka, phi_d=governing.phi_d,
-    )
-    stem.design = {
-        "comb1": _stem_design(wall, backfill, surcharge, comb1.ka, factors.a1_g, factors.a1_q),
-        "comb2": _stem_design(wall, backfill, surcharge, comb2.ka, C2_G_UNFAV, factors.a2_q),
-    }
+        wall=wall, backfill=backfill, surcharge=surcharge, comb=governing)
+    stem.design = {key: _stem_design(wall, backfill, surcharge, comb)
+                   for key, comb in (("comb1", comb1), ("comb2", comb2))}
 
     # ── Overall pass (GEO sliding/bearing both combs + EQU overturn) ──────
     geo_passes = comb1.passes and comb2.passes

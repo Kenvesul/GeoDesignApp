@@ -94,6 +94,9 @@ def warnings(data):
         yield "HOLD", "Base, weight or pore pressure mismatch."
     if any(abs(r["load"]-r["exact"]) > .01 for r in layers):
         yield "HOLD", "Surcharge resultant differs from exact footprint by > 0.01 kN/m."
+    for r in data.get("surfaces", ()):
+        if abs(r["app"]/r["reference"]-1) > .003:
+            yield "HOLD", f"{r['case']}, {r['quantity']}: app {r['app']:.4f}, separate solver {r['reference']:.4f}."
     for r in data["structures"]:
         if not r["within"]:
             level = "REVIEW" if r["kind"] in ("different model", "sensitivity", "label") else "HOLD"
@@ -113,7 +116,7 @@ def main(argv=None):
     sys.stdout.reconfigure(encoding="utf-8")
     data = {}
     for fn in (slopes.cases, slopes.bench_matrix, slopes.fixed_trials, slopes.layered_trials,
-               slopes.loukidis, structures.comparisons):
+               slopes.surfaces, slopes.loukidis, structures.comparisons):
         key = "structures" if fn == structures.comparisons else fn.__name__
         print(f"Running {key}", flush=True)
         data[key] = list(fn())

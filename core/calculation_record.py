@@ -19,7 +19,14 @@ def _slope(r):
     yield ("DA1 circular check: C1 uses characteristic loads and strength; C2 uses M2 and "
            f"{r['surcharge_factor_c2']:g} x surcharge. Both require F >= 1, separately from app targets.")
     for c in (r["comb1"], r["comb2"]):
-        yield _bishop(c["label"], c, "fos_d")
+        yield _bishop(c["label"], c, "fos_circular")
+    crack = r["crack"]
+    if crack:
+        yield (f"Tension crack {crack['depth']:g} m deep with {crack['water']:g} m of water: a surface ends at the crack "
+               "bottom on the uphill side. Water thrust 0.5 x 9.81 x "
+               f"{crack['water']:g}^2 = {9.81*crack['water']**2/2:.4g} kN/m acts {crack['water']/3:.4g} m above the "
+               "crack bottom, is added to sum D by its moment about the circle centre, and is not factored in C1 or C2. "
+               "Every surface is also solved without the crack; the lower factor is kept.")
     yield (f"Additional comparisons only: DA2 = Fchar / {r['da2']['gamma_R']:g} "
            f"= {r['da2']['fos_d']:.4f}; DA3 approximation = C2 = {r['da3']['fos_d']:.4f}. "
            "No National Annex selection for DA2 or DA3.")
@@ -35,6 +42,17 @@ def _slope(r):
         yield ("Pseudo-static Bishop: V = (1 - kv) W + Q; D = V sin(a) + kh W (yc - yw)/R. "
                "yc is circle centre elevation, yw soil centroid elevation. Coefficients supplied, not derived.")
         yield _bishop("Seismic", seismic, "fos")
+    if r["noncircular_requested"]:
+        yield ("Non-circular check: Spencer (1967), sum Fx = sum Fy = sum M = 0 with parallel interslice forces, on convex "
+               "surfaces of straight pieces. Back at most 75 deg, toe at most 45 deg, small tension only. A numerical "
+               "search cannot prove that no lower surface exists.")
+        rows = [(c["label"], c["noncircular"]) for c in (r["comb1"], r["comb2"])]
+        rows.append(("Seismic", r["methods"]["seismic_noncircular_tbdy2018"] if seismic["enabled"] else None))
+        for label, found in rows:
+            if found and found.get("enabled", True):
+                yield (f"{label} non-circular: F={found['fos']:.4f}, inclination={found['theta_deg']:.3f} deg, "
+                       f"{found['n_tested']} surfaces tested, " + ("ends in the crack. " if found["crack_used"] else "no crack. ")
+                       + "Corners (m): " + ", ".join(f"({x:.2f}, {y:.2f})" for x, y in found["surface"]) + ".")
 
 
 def _foundation(r):
@@ -74,9 +92,17 @@ def _foundation(r):
 
 
 def _wall(r):
+    layers = r.get("backfill_layers") or []
     yield (f"9.5 and 9.7: drained, vertical pressure plane; {r['active_model']} active pressure. "
            "Hd = cos(delta) (gG Pa + gQ Ka q h) at the heel plane. "
            f"delta={r['delta_wall']:g} deg; q={r['surcharge_kpa']:g} kPa.")
+    if layers:
+        yield ("Level layers: in each layer p = max(0, Ka sigma_v - 2 c_d sqrt(Ka)) with its own Ka and the weight "
+               "of all soil above; Pa and its moment are exact sums over the layers, and Ka q h is the sum of "
+               "Ka q times layer thickness.")
+        for a in layers:
+            yield (f"{a['name']}, {a['top']:g} to {a['bottom']:g} m: gamma={a['gamma']:g} kN/m3, "
+                   f"phi_k={a['phi_k']:g} deg, c_k={a['c_k']:g} kPa; Ka C1/C2={a['ka_c1']}/{a['ka_c2']}.")
     yield ("6.5.3 sliding: R = N tan(delta_base) or min(Beff cu_d, 0.4 N). "
            "Overturning: MR/MO >= 1 and e <= B/3 (app limit). 6.5.2 and Annex D: "
            "bearing = (N/Beff)/q_ult <= 1; envelope dead weight and heel surcharge separately.")
@@ -92,7 +118,8 @@ def _wall(r):
            f"= {eq['fos_d']}; e={eq['e']} m, limit {eq['e_limit']} m. "
            f"EQU: {'PASS' if eq['passes'] else 'FAIL'}.")
     yield ("Stem actions per metre, no section check: k=Ka cos(delta), a=gG k gamma, "
-           "p=gQ k q. V=a H^2/2+p H; M=a H^3/6+p H^2/2. No cohesion credit.")
+           "p=gQ k q. V=a H^2/2+p H; M=a H^3/6+p H^2/2. No cohesion credit." +
+           (" Layers: the same integrals, layer by layer." if layers else ""))
 
 
 def _pile(r):
@@ -115,14 +142,27 @@ def _pile(r):
 
 def _sheet_pile(r):
     wall, soil = r["wall"], r["soil"]
-    yield ("9.3.2.2, 9.5 and 9.7: free-earth equilibrium about one prop, uniform sand. "
+    cantilever = wall["support"] == "free"
+    yield (f"9.3.2.2, 9.5 and 9.7: {'cantilever, simplified fixed-earth' if cantilever else 'free-earth equilibrium about one prop'}, uniform sand. "
            f"phi={soil['phi_k']:g} deg, gamma={soil['gamma']:g} kN/m3, q={r['surcharge_kpa']:g} kPa. "
            f"Overdig={wall['overdig']} m. " +
            ("Dry." if wall["z_w"] is None else
             f"Water depth={wall['z_w']} m, front water at dredge, hydrostatic."))
     yield ("Ka=tan^2(45 deg - phi_d/2); Kp=1/Ka. pnet = gG (Ka sigma'a - Kp sigma'p "
-           "+ ua - up) + gQ Ka q. Solve integral pnet (z-zprop) dz = 0; T = integral pnet dz. "
-           "M from net loads and prop. Embedment measured from nominal excavation.")
+           "+ ua - up) + gQ Ka q. " +
+           ("Turning point O at d0 below the design level, where the moment of pnet above O is zero. "
+            "R = -integral pnet dz, supplied below O by the reversed pressure without q. "
+            "Added length = max(0.2 d0, length needed for R). Peak M at zero shear. "
+            if cantilever else
+            "Solve integral pnet (z-zprop) dz = 0; T = integral pnet dz. M from net loads and prop. ") +
+           "Embedment measured from nominal excavation.")
+    if cantilever:
+        for c in (r["comb1"], r["comb2"]):
+            yield (f"{c['label']}: Ka/Kp={c['Ka_d']}/{c['Kp_d']}, d0={c['d0']} m, added {c['d_extra']} m, "
+                   f"R={c['R_toe']} kN/m, d={c['d_min']} m, peak M={c['M_max']} kNm/m.")
+        yield (f"Separate maxima: d from {r['governing_combination']}, M from {r['moment_combination']}. "
+               "No structural section or movement verification.")
+        return
     for c in (r["comb1"], r["comb2"]):
         yield (f"{c['label']}: Ka/Kp={c['Ka_d']}/{c['Kp_d']}, d={c['d_min']} m, "
                f"T={c['T_k']} kN/m, peak M={c['M_max']} kNm/m.")

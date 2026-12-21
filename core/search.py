@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from core.limit_equilibrium import FoSResult, bishop_simplified
-from core.slicer import closed_arcs, create_slices
-from models.geometry import SlipCircle, SlopeGeometry
+from core.slicer import closed_arcs, crack_station, create_slices
+from models.geometry import SlipCircle, SlopeGeometry, TensionCrack
 from models.soil import Soil
 
 if TYPE_CHECKING:
@@ -45,6 +45,8 @@ class SearchResult:
     search_zone: dict[str, float | int] = field(default_factory=dict)
     search_diagnostics: dict[str, int] = field(default_factory=dict)
     boundary_warning: str | None = None
+    crack: TensionCrack | None = None      # set when the critical circle ends in the crack
+    crack_x: float | None = None
 
     def summary(self) -> str:
         """Human-readable search summary."""
@@ -243,6 +245,7 @@ def _evaluate_circle(
     kh: float = 0.0,
     kv: float = 0.0,
     reference_area: float = 1.0,
+    crack: TensionCrack | None = None,
 ) -> CircleEvaluation:
     """Evaluate one closed arc; no clipping or skipped base segments."""
     try:
@@ -256,6 +259,7 @@ def _evaluate_circle(
             surcharge_kpa=surcharge_kpa,
             surcharge_x_start=surcharge_x_start,
             surcharge_x_end=surcharge_x_end,
+            crack=crack,
         )
     except ValueError as exc:
         return CircleEvaluation(status="invalid_geometry", message=str(exc))
@@ -379,8 +383,14 @@ def grid_search(
     surcharge_x_end: float | None = None,
     kh: float = 0.0,
     kv: float = 0.0,
+    crack: TensionCrack | None = None,
 ) -> SearchResult:
-    """Grid search for the critical slip circle (minimum FoS)."""
+    """Grid search for the critical slip circle (minimum FoS).
+
+    With a tension crack, every circle is checked with the crack and without it,
+    and the lower factor counts. A crack can therefore never raise the result,
+    whatever depth is entered.
+    """
     if stratigraphy is None and soil is None:
         raise ValueError("Provide either 'soil' (uniform) or 'stratigraphy' (multi-layer).")
     if n_cx < 2 or n_cy < 2 or n_r < 1:
@@ -452,9 +462,10 @@ def grid_search(
     diagnostics["rejected_below_floor"] = 0
     diagnostics["extra_trials"] = 0
     seeds = {}
+    best_crack_x: float | None = None
 
     def consider(circle, indices=None, neighbors=None):
-        nonlocal best_circle, best_fos, best_fos_result, best_indices
+        nonlocal best_circle, best_fos, best_fos_result, best_indices, best_crack_x
         if not (cx_lo <= circle.cx <= cx_hi and cy_lo <= circle.cy <= cy_hi
                 and r_lo <= circle.r <= r_hi):
             return
@@ -475,11 +486,19 @@ def grid_search(
                 diagnostics["rejected_below_floor"] += 1
                 continue
             trial = SlipCircle(circle.cx, circle.cy, circle.r, span=span)
-            result = _evaluate_circle(
-                slope, trial, soil, ru, num_slices, stratigraphy, phreatic_surface,
-                surcharge_kpa, surcharge_x_start, surcharge_x_end, kh, kv,
-                reference_area=(b-a)*min(height, b-a),
-            )
+            def evaluate(option):
+                return _evaluate_circle(
+                    slope, trial, soil, ru, num_slices, stratigraphy, phreatic_surface,
+                    surcharge_kpa, surcharge_x_start, surcharge_x_end, kh, kv,
+                    reference_area=(b-a)*min(height, b-a), crack=option,
+                )
+
+            result, used_x = evaluate(None), None
+            station = crack_station(slope, trial, span, crack)
+            if station is not None:
+                cracked = evaluate(crack)
+                if cracked.status == "valid" and (result.status != "valid" or cracked.fos < result.fos):
+                    result, used_x = cracked, station
             if result.status != "valid":
                 diagnostics["rejected_"+result.status] += 1
                 continue
@@ -491,6 +510,7 @@ def grid_search(
             if fos < best_fos:
                 best_circle, best_fos = trial, fos
                 best_fos_result, best_indices = result.fos_result, indices
+                best_crack_x = used_x
             # Retain a separate seed for each scale and each slope face.
             key = (int((b-a)/scale*4), round(direction*(a+b-left-right)/scale*2))
             if key not in seeds or fos < seeds[key][0]:
@@ -607,6 +627,8 @@ def grid_search(
         search_zone=resolved_zone,
         search_diagnostics=diagnostics,
         boundary_warning=boundary_warning,
+        crack=crack if best_crack_x is not None else None,
+        crack_x=best_crack_x,
     )
 
 
@@ -627,6 +649,7 @@ def refine_search(
     surcharge_x_end: float | None = None,
     kh: float = 0.0,
     kv: float = 0.0,
+    crack: TensionCrack | None = None,
 ) -> SearchResult:
     """Refine a coarse grid result by zooming in around the critical circle."""
     if not (0.0 < zoom <= 1.0):
@@ -660,4 +683,5 @@ def refine_search(
         surcharge_x_end=surcharge_x_end,
         kh=kh,
         kv=kv,
+        crack=crack,
     )

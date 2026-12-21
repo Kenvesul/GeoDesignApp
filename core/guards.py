@@ -159,6 +159,8 @@ LIMITS: dict[str, dict[str, Limit]] = {
         "n_cy": Limit("Grid n_cy", "", 2, 100, 6, 60),
         "n_r": Limit("Grid n_r", "", 1, 100, 4, 60),
         "num_slices": Limit("Number of slices", "", 5, 2_000, 10, 200),
+        "crack_depth": _length("Tension crack depth", 0.1, 50, 0.3, 10, zero=True),
+        "crack_water": _length("Water depth in the crack", 0.01, 50, 0.01, 10, zero=True),
     },
 }
 for _key, _label in (("xc_min", "Search xc min"), ("xc_max", "Search xc max"), ("yc_min", "Search yc min"),
@@ -170,6 +172,12 @@ LIMITS["slope_layer"] = {
     "depth_bottom": _length("bottom depth", 0.01, 1_000, 0.1, 200),
     "gamma": _GAMMA._replace(label="unit weight γ"),
     "phi_k": LIMITS["slope"]["phi_k"]._replace(label="friction angle φ'k"),
+    "c_k": _C._replace(label="cohesion c'k (cu if φ = 0)"),
+}
+LIMITS["wall_layer"] = {
+    "depth_bottom": _length("bottom depth", 0.01, 25, 0.2, 15),
+    "gamma": _GAMMA._replace(label="unit weight γ"),
+    "phi_k": LIMITS["wall"]["phi_k"]._replace(label="friction angle φ'k"),
     "c_k": _C._replace(label="cohesion c'k (cu if φ = 0)"),
 }
 
@@ -259,12 +267,13 @@ def check_inputs(kind: str, params: dict) -> tuple[list[str], list[str]]:
                 target.append(where + text)
 
     for key, limit in LIMITS[kind].items():
-        if kind == "slope" and (key in ("gamma", "phi_k", "c_k") and params.get("stratigraphy")
-                                or key in ("SDS", "FS", "kh", "kv") and not _truthy(params.get("tbdy2018_enabled"))):
+        if key in ("gamma", "phi_k", "c_k") and params.get("backfill_layers" if kind == "wall" else "stratigraphy"):
+            continue
+        if kind == "slope" and (key in ("SDS", "FS", "kh", "kv") and not _truthy(params.get("tbdy2018_enabled"))):
             continue
         add(check_number(limit, params.get(key), key))
 
-    layer_key, layer_kind = {"slope": ("stratigraphy", "slope_layer"),
+    layer_key, layer_kind = {"slope": ("stratigraphy", "slope_layer"), "wall": ("backfill_layers", "wall_layer"),
                              "pile": ("layers", "pile_layer")}.get(kind, (None, None))
     layers = params.get(layer_key) or [] if layer_key else []
     if not isinstance(layers, (list, tuple)) or not all(isinstance(layer, dict) for layer in layers):
@@ -328,11 +337,22 @@ def _check_foundation(params, num, _layers, errors, warnings, add):
                               "consolidated clay.")
 
 
-def _check_wall(params, num, _layers, errors, warnings, add):
-    phi, c = num("phi_k"), num("c_k")
+def _check_wall(params, num, layers, errors, warnings, add):
+    if layers:
+        for key in ("gamma_found", "phi_k_found"):
+            if is_blank(params.get(key)):
+                errors.append(f"{LIMITS['wall'][key].label} is required when the backfill has layers ({key}).")
+        if num("beta_backfill"):
+            errors.append("Layered backfill is calculated for level ground only. Set the backfill slope β to 0.")
+        _check_backfill_layers(layers, num("H_wall") + num("t_base", 0.4), errors, warnings, add)
+        if errors:
+            return
+        phi, c = min(float(layer["phi_k"]) for layer in layers), 0.0
+    else:
+        phi, c = num("phi_k"), num("c_k")
+        add(_strength(phi, c, "Backfill "))
     phi_f, c_f = num("phi_k_found", phi), num("c_k_found", c)
-    add(_strength(phi, c, "Backfill "))
-    if (phi_f, c_f) != (phi, c):
+    if layers or (phi_f, c_f) != (phi, c):
         add(_strength(phi_f, c_f, "Foundation "))
     if phi_f >= 45:
         errors.append("Foundation friction angle must be below 45°. Enter the foundation soil separately.")
@@ -362,6 +382,25 @@ def _check_wall(params, num, _layers, errors, warnings, add):
     if num("t_stem_top", 0.3) > num("t_stem_base", 0.3):
         warnings.append("Unusual value: the stem is thicker at the top than at the base.")
     warnings.append("Water pressure behind the wall is not included. The result only applies to a drained backfill.")
+
+
+def _check_backfill_layers(layers, base, errors, warnings, add):
+    above = 0.0
+    for i, layer in enumerate(layers, 1):
+        add(_strength(float(layer["phi_k"]), 0.0 if is_blank(layer.get("c_k")) else float(layer["c_k"]),
+                      f"Layer {i}: "))
+        bottom = math.inf if is_blank(layer.get("depth_bottom")) else float(layer["depth_bottom"])
+        if i == len(layers) and bottom != math.inf:
+            errors.append(f"Layer {i}: leave the bottom depth of the last layer blank. It continues to the "
+                          "underside of the base.")
+        elif i < len(layers) and bottom == math.inf:
+            errors.append(f"Layer {i}: enter the bottom depth below the top of the wall. Only the last layer has none.")
+        elif bottom <= above:
+            errors.append(f"Layer {i}: the bottom depth {bottom:g} m is not below the layer above ({above:g} m).")
+        elif above >= base:
+            warnings.append(f"Layer {i} starts below the underside of the base ({base:g} m), so it does not press on "
+                            "the wall. The soil under the base is entered separately.")
+        above = bottom
 
 
 def _check_pile(params, num, layers, errors, warnings, add):
@@ -398,8 +437,11 @@ def _check_pile(params, num, layers, errors, warnings, add):
 
 def _check_sheet_pile(params, num, _layers, errors, warnings, add):
     h, z_prop = num("h_retained"), num("z_prop", None)
-    if params.get("support", "propped") != "propped":
-        errors.append("Only propped sheet piles are assessed. Cantilever calculations are not implemented.")
+    support = params.get("support", "propped")
+    if support not in ("propped", "free"):
+        errors.append("Support must be a prop or a cantilever.")
+    elif support == "free" and z_prop is not None:
+        errors.append("A cantilever has no prop. Clear the prop level, or choose a propped wall.")
     if not is_blank(params.get("z_w")) and num("z_w") >= h:
         errors.append("Water at or below excavation level is not assessed by this model.")
     if z_prop is not None and z_prop < -h - 1e-9:
@@ -451,7 +493,8 @@ def _check_slope(params, num, layers, errors, warnings, add):
     steepest = max((math.degrees(math.atan(abs((y2 - y1) / (x2 - x1)))) if x2 != x1 else 90.0
                     for (x1, y1), (x2, y2) in zip(ground, ground[1:])), default=0)
     if steepest > 60:
-        warnings.append(f"A face is {steepest:.0f}° steep. Tension cracks and wedge or toppling failure are not checked.")
+        warnings.append(f"A face is {steepest:.0f}° steep. Wedge and toppling failure are not checked.")
+    _check_crack(params, num, layers[0] if layers else params, height, errors, warnings)
     if (params.get("surcharge_type") or "variable") not in ("variable", "permanent"):
         errors.append(f"surcharge_type must be 'variable' or 'permanent', got {params['surcharge_type']!r}.")
     if num("surcharge_kpa") > 0 and not is_blank(params.get("surcharge_x_start")) \
@@ -471,6 +514,35 @@ def _check_slope(params, num, layers, errors, warnings, add):
                                 "safety. Leave out any load that may be absent.")
     if water and (water[0][0] > min(xs) + 1e-6 or water[-1][0] < max(xs) - 1e-6):
         warnings.append("The water line does not cover the whole slope. It is continued level beyond its ends.")
+
+
+def crack_depth(gamma: float, phi: float, c: float, ru: float = 0.0) -> float:
+    """Depth of the tension zone behind a crest, z0 = 2c / (γ (1 - ru) √Ka). Rankine; Craig, Soil Mechanics."""
+    return 2 * c * math.tan(math.radians(45 + phi / 2)) / (gamma * (1 - ru))
+
+
+def _check_crack(params, num, top, height, errors, warnings):
+    depth, water = num("crack_depth"), num("crack_water")
+    if not depth:
+        if water:
+            errors.append("Enter the tension crack depth as well as the water depth in it.")
+        return
+    if water > depth:
+        errors.append(f"The water in the crack ({water:g} m) is deeper than the crack ({depth:g} m).")
+    if depth >= height:
+        errors.append(f"The tension crack ({depth:g} m) is not shallower than the slope is high ({height:g} m).")
+        return
+    if depth > height / 2:
+        warnings.append(f"Unusual value: the tension crack is deeper than half the slope height ({height / 2:g} m).")
+    theory = crack_depth(float(top["gamma"]), float(top["phi_k"]), float(top.get("c_k") or 0), num("ru"))
+    if theory == 0:
+        warnings.append("The top layer has no cohesion, so theory gives no tension crack. Check the crack depth.")
+    elif depth > 1.1 * theory:
+        warnings.append(f"The tension crack is deeper than the theoretical depth for this soil (about {theory:.1f} m).")
+    if is_blank(params.get("crack_water")):
+        warnings.append("Water depth in the crack was not given: the crack is taken as full of water.")
+    elif water == 0:
+        warnings.append("The tension crack is taken as dry. Check it full of water too, unless drainage is certain.")
 
 
 _CROSS_CHECKS = {"foundation": _check_foundation, "wall": _check_wall, "pile": _check_pile,
@@ -511,7 +583,7 @@ def method_limits(kind: str, params: dict, result: dict) -> list[str]:
             reasons.append("Long-term (consolidation) settlement of the clay was not calculated. "
                            "Enter the consolidation data.")
     elif kind == "wall":
-        if num("phi_k") == 0:
+        if any(float(layer["phi_k"]) == 0 for layer in params.get("backfill_layers") or [params]):
             reasons.append("Undrained (φ = 0) backfill: water-filled tension cracks and long-term drained "
                            "pressure are not covered.")
     elif kind == "pile":
@@ -526,12 +598,30 @@ def method_limits(kind: str, params: dict, result: dict) -> list[str]:
     elif kind == "sheet_pile":
         if num("phi_k") < 20:
             reasons.append("Below φ'k = 20° the soil is probably clay. Undrained behaviour is not covered.")
+        if params.get("support") == "free" and num("h_retained") > 6:
+            reasons.append("Cantilever walls higher than about 6 m are normally governed by movement, "
+                           "which is not calculated. Use a prop or anchor, or a deformation analysis.")
     elif kind == "slope":
         if result.get("boundary_warning"):
             reasons.append("The lowest factor of safety is at the edge of the search, so a lower one may exist outside it.")
         if result.get("seismic_boundary_warning"):
             reasons.append("The lowest earthquake factor of safety is at the edge of the search, "
                            "so a lower one may exist outside it.")
+        if _truthy(params.get("noncircular")):
+            found = [(row.get("noncircular"), row["fos_circular"]) for row in (result["comb1"], result["comb2"])]
+            quake = result["methods"]["seismic_bishop_tbdy2018"]
+            if quake["enabled"]:
+                found.append((result["methods"]["seismic_noncircular_tbdy2018"], quake["fos"]))
+            # Surfaces that need much tension are left out, so the critical circle may have no valid neighbour
+            if any(not f or not f.get("fos") or f["fos"] > 1.02 * circle for f, circle in found):
+                reasons.append("The non-circular search found no surface as low as the critical circle, because the "
+                               "soil near the crest would be in tension. Enter a tension crack and run again.")
+            if any(f and f.get("boundary_warning") for f, _ in found):
+                reasons.append("The lowest non-circular surface meets the edge of the ground profile, so a lower one "
+                               "may exist outside it.")
+        elif len({(float(v["phi_k"]), float(v.get("c_k") or 0)) for v in params.get("stratigraphy") or []}) > 1:
+            reasons.append("The ground is layered but only circles were checked. A surface that follows a weak layer "
+                           "can have a much lower factor of safety. Switch on the non-circular check.")
         if _truthy(params.get("tbdy2018_enabled")) and num("kh") == 0:
             reasons.append("The earthquake check has kh = 0, so it only repeats the static check. Enter the design kh.")
         ground = _points(params.get("slope_points"), "Slope", [])

@@ -1,12 +1,13 @@
 """
-sheet_pile_analysis.py — Free-earth support method for propped sheet piles.
+sheet_pile_analysis.py — Propped and cantilever sheet piles.
 
-Implements the classical Blum (1931) free-earth support method as presented
-in Craig's Soil Mechanics, 9th ed., §12.2, with EC7 DA1 partial factors.
+Propped walls use the classical Blum (1931) free-earth support method as
+presented in Craig's Soil Mechanics, 9th ed., §12.2. Cantilever walls use the
+simplified fixed-earth method. Both apply the EC7 DA1 partial factors.
 
-Scope of Sprint 10
-------------------
-  • Propped/anchored sheet pile in homogeneous cohesionless soil.
+Scope
+-----
+  • Propped/anchored or cantilever sheet pile in homogeneous cohesionless soil.
   • Rankine earth pressure coefficients (Ka, Kp).
   • Optional uniform surcharge on the retained surface.
   • Optional water table on the retained side, with water at the excavation
@@ -16,8 +17,8 @@ Scope of Sprint 10
   • Outputs: minimum embedment depth d_min, prop force T, pressure diagram,
     maximum bending moment and its depth, full DA1 result.
 
-NOT in scope (Sprint 10):
-  • Fixed-earth support / cantilever walls (Sprint 11).
+NOT in scope:
+  • Fixed-earth support of propped walls; wall movement.
   • Cohesive soils (c' > 0) in the embedded zone.
   • Interface friction (δ ≠ 0); Coulomb Ka/Kp (Sprint 11 upgrade).
   • Rowe's moment reduction (Sprint 11).
@@ -33,6 +34,17 @@ soil (z_prop = 0 means prop at the very top):
   3. Solve the resulting cubic equation in d (embedment depth) numerically.
   4. Compute prop force from horizontal equilibrium.
   5. Find maximum bending moment from the shear-force diagram.
+
+Cantilever walls: simplified fixed-earth method (Craig §12.1; Padfield & Mair 1984)
+-----------------------------------------------------------------------------------
+A cantilever turns about a point O near its toe. Below O the pressures reverse.
+
+  1. Replace the pressures below O by one force R acting at O.
+  2. Moments about O of the pressures above it give the depth d0 to O.
+  3. Horizontal equilibrium gives R.
+  4. Add 20 % of d0 below O, or more if the reversed pressure over that length
+     cannot supply R.
+  5. The largest moment is where the shear is zero, above O.
 
 EC7 DA1 partial factors (Table A.4 — GEO)
 -----------------------------------------
@@ -141,9 +153,14 @@ class SheetPileCombResult:
                    including the over-dig allowance.
     T_k          : Design prop force per unit width (kN/m). The name is kept
                    for saved projects; the value includes the action factors.
-    z_Mmax       : Depth of maximum bending moment below prop (m).
+    z_Mmax       : Depth of maximum bending moment below the prop (m), or below
+                   the top of a cantilever.
     M_max        : Maximum design bending moment per unit width (kN·m/m).
     converged    : True if the moment equation solver converged.
+    d0           : Cantilever only: depth of the turning point O below the
+                   design excavation level (m).
+    d_extra      : Cantilever only: length added below O (m).
+    R_toe        : Cantilever only: force R at O from the soil below it (kN/m).
     """
     label     : str
     gamma_phi : float
@@ -157,6 +174,9 @@ class SheetPileCombResult:
     converged : bool = True
     gamma_G   : float = 1.0
     gamma_Q   : float = 1.0
+    d0        : float | None = None
+    d_extra   : float | None = None
+    R_toe     : float | None = None
 
 
 @dataclass
@@ -204,15 +224,17 @@ class SheetPileResult:
         return max((self.comb1, self.comb2), key=lambda case: case.T_k)
 
     def summary(self) -> str:
+        cantilever = self.pile.is_cantilevered
         lines = [
-            f"SheetPile — Free-Earth Support (EC7 DA1)",
+            f"SheetPile — {'Cantilever' if cantilever else 'Free-Earth Support'} (EC7 DA1)",
             f"  Pile:        {self.pile.label}  h={self.pile.h_retained:.2f}m",
             f"  Soil:        {self.soil.name}  φ'={self.soil.phi_k:.1f}°  γ={self.soil.gamma:.1f} kN/m³",
             f"  Ka_k={self.Ka_k:.4f}  Kp_k={self.Kp_k:.4f}",
             f"  Governing:   {self.governing.label}  (φ'_d={self.governing.phi_d_deg:.2f}°)",
             f"  d_design:    {self.d_design:.4f} m  (includes over-dig {self.overdig:.2f} m)",
             f"  T (prop):    {self.T_design:.3f} kN/m",
-            f"  M_max:       {self.M_max_design:.3f} kN·m/m  @ z={self.moment_case.z_Mmax:.3f} m below prop",
+            f"  M_max:       {self.M_max_design:.3f} kN·m/m  @ z={self.moment_case.z_Mmax:.3f} m "
+            f"below {'top' if cantilever else 'prop'}",
             f"  Passes:      {'✅ YES' if self.passes else '❌ NO'}",
         ]
         if self.warnings:
@@ -318,9 +340,10 @@ def _net_pressure(
 
 def default_overdig(h: float, z_prop: float) -> float:
     """
-    Unplanned excavation allowance Δa for a supported wall (EC7 §9.3.2.2).
+    Unplanned excavation allowance Δa (EC7 §9.3.2.2).
 
-    10 % of the height between the prop and the excavation, at most 0.5 m.
+    10 % of the height between the prop and the excavation, at most 0.5 m. A
+    cantilever takes 10 % of its whole retained height: use z_prop = 0.
 
     :param h:      Retained height (m).
     :param z_prop: Prop depth below the top of the retained soil (m).
@@ -359,6 +382,49 @@ def _solve_toe(
         else:
             hi = mid
     return (lo + hi) / 2.0, True
+
+
+def _solve_cantilever(
+    load   : _NetPressure,
+    below  : _NetPressure,
+    dredge : float,
+    d_max  : float = 50.0,
+    tol    : float = _DEPTH_TOL,
+) -> tuple[float, float, float, float, float] | None:
+    """
+    Simplified fixed-earth solution for a wall with no prop.
+
+    Net pressure falls steadily below the dredge level, so the moment about a
+    depth z rises once and then falls: there is one turning point O.
+
+    :param load:   Net pressure above O.
+    :param below:  Net pressure below O, where the wall presses back into the
+                   retained soil. Also positive toward the excavation.
+    :return: (depth of O, length added below O, R at O, depth of peak moment,
+             peak moment), depths below top; None if O is deeper than d_max.
+    """
+    def crossing(f, lo: float, hi: float) -> float:
+        while hi - lo > tol:
+            mid = (lo + hi) / 2.0
+            if f(mid) > 0:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
+
+    limit = dredge + d_max
+    if load.moment_above(limit) > 0:
+        return None
+    pivot = crossing(load.moment_above, dredge, limit)
+    reaction = -load.force_above(pivot)
+
+    # 20 % of the depth to O, or the length whose reversed pressure supplies R
+    start, extra = below.force_above(pivot), 0.20 * (pivot - dredge)
+    if below.force_above(pivot + extra) - start < reaction:
+        extra = crossing(lambda x: reaction - below.force_above(pivot + x) + start, extra, d_max)
+
+    peak = crossing(load.force_above, dredge, pivot)
+    return pivot, extra, reaction, peak, load.moment_above(peak)
 
 
 def _max_bending_moment(
@@ -442,7 +508,7 @@ def analyse_sheet_pile_da1(
     factors: Factors = EN,
 ) -> SheetPileResult:
     """
-    Free-earth support analysis + EC7 DA1 verification.
+    Propped (free-earth) or cantilever (fixed-earth) analysis + EC7 DA1 verification.
 
     The minimum embedment depth is the larger of the DA1-C1 and DA1-C2 values.
     Envelope embedment, prop force and absolute peak moment separately.
@@ -458,13 +524,15 @@ def analyse_sheet_pile_da1(
       • Cohesionless soil in the embedded zone (c_k ignored for passive).
       • Hydrostatic water on both sides, at the excavation level in front.
         Seepage, uplift and hydraulic heave are not checked.
-      • Prop at fixed depth z_prop from top of retained soil.
+      • Prop at fixed depth z_prop from top of retained soil, or no prop.
+      • Wall movement is not calculated.
 
     Reference:
         Craig §12.2 — free-earth support method.
         EC7 EN 1997-1:2004, §9.7, Tables A.4/A.13.
 
-    :param pile:    SheetPile model. Must have support='propped'.
+    :param pile:    SheetPile model: support='propped', or support='free' with
+                    no prop for a cantilever.
     :param soil:    Soil with phi_k (degrees) and gamma (kN/m³).
     :param q:       Uniform surcharge on retained surface (kPa). Default 0.
     :param z_w:     Depth to water table from top of retained soil (m).
@@ -478,11 +546,12 @@ def analyse_sheet_pile_da1(
     # ── Validation ────────────────────────────────────────────────────────
     if soil.phi_k <= 0.0:
         raise ValueError(
-            f"Free-earth support requires cohesionless soil (φ'_k > 0), "
+            f"The method requires cohesionless soil (φ'_k > 0), "
             f"got φ'_k={soil.phi_k}"
         )
-    if pile.support != "propped":
-        raise ValueError("Only propped sheet piles are assessed. Cantilever calculations are not implemented.")
+    cantilever = pile.is_cantilevered
+    if not (cantilever or pile.is_propped):
+        raise ValueError("Support must be one prop, or a cantilever without a prop.")
     if q < 0.0:
         raise ValueError(f"Surcharge q must be ≥ 0, got {q}")
     if z_w is not None and z_w < 0.0:
@@ -529,20 +598,33 @@ def analyse_sheet_pile_da1(
         Kp_d    = kp_rankine(phi_d)
 
         load = _net_pressure(Ka_d, Kp_d, gamma, q, z_w, dredge, gamma_w, gamma_G, gamma_Q)
-        toe, conv = _solve_toe(load, dredge, z_prop)
+        d0 = d_extra = R_toe = None
+        if cantilever:
+            # Below O the passive side is behind the wall. The surcharge would
+            # help there, so it is left out.
+            below = _net_pressure(Kp_d, Ka_d, gamma, 0.0, z_w, dredge, gamma_w, gamma_G, gamma_Q)
+            solved = _solve_cantilever(load, below, dredge)
+            conv = solved is not None
+        else:
+            toe, conv = _solve_toe(load, dredge, z_prop)
 
         if not conv:
             raise ValueError(f"{label}: no converged embedment within 50 m; design withheld.")
-        T_k = load.force_above(toe)   # horizontal equilibrium
-        if T_k < 0:
-            raise ValueError(f"{label}: negative prop reaction is outside the supported model.")
-        z_M, M_max = _max_bending_moment(load, T_k, z_prop, toe)
+        if cantilever:
+            pivot, d_extra, R_toe, z_M, M_max = solved
+            toe, d0, T_k = pivot + d_extra, pivot - dredge, 0.0
+        else:
+            T_k = load.force_above(toe)   # horizontal equilibrium
+            if T_k < 0:
+                raise ValueError(f"{label}: negative prop reaction is outside the supported model.")
+            z_M, M_max = _max_bending_moment(load, T_k, z_prop, toe)
 
         results.append(SheetPileCombResult(
             label=label, gamma_phi=gamma_phi,
             phi_d_deg=phi_d, Ka_d=Ka_d, Kp_d=Kp_d,
             d_min=toe - h, T_k=T_k, z_Mmax=z_M, M_max=M_max,
             converged=conv, gamma_G=gamma_G, gamma_Q=gamma_Q,
+            d0=d0, d_extra=d_extra, R_toe=R_toe,
         ))
 
     comb1, comb2 = results
@@ -562,7 +644,7 @@ def analyse_sheet_pile_da1(
     if z_w is None:
         warnings_out.append(
             "No groundwater depth given: both sides assumed dry. Water behind the wall "
-            "greatly increases the required depth and prop force."
+            f"greatly increases the required depth and {'bending moment' if cantilever else 'prop force'}."
         )
     else:
         warnings_out.append(
@@ -574,8 +656,15 @@ def analyse_sheet_pile_da1(
             f"Over-dig allowance of {overdig:.2f} m is below the usual EC7 value of "
             f"{default_overdig(h, z_prop):.2f} m. Excavation level must be controlled on site."
         )
+    if cantilever:
+        warnings_out.append(
+            "Cantilever: wall movement and ground settlement are not calculated. They often "
+            "control the design, so check them separately."
+        )
+    # A cantilever's pressures reverse below O, so its diagram stops there.
+    diagram_end = dredge + governing.d0 if cantilever else h + d_design
     diagram = _build_pressure_diagram(
-        Ka_k, Kp_k, gamma, h, overdig, h + d_design, q=q, z_w=z_w, gamma_w=gamma_w,
+        Ka_k, Kp_k, gamma, h, overdig, diagram_end, q=q, z_w=z_w, gamma_w=gamma_w,
     )
 
     # Update pile with design embedment

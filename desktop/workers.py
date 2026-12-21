@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 from PySide6.QtWidgets import (
-    QComboBox, QGroupBox, QLineEdit, QMessageBox, QPlainTextEdit, QTableWidget, QWidget,
+    QCheckBox, QComboBox, QGroupBox, QLineEdit, QMessageBox, QPlainTextEdit, QTableWidget, QWidget,
 )
 
 from api import guards
@@ -118,7 +118,7 @@ class AnalysisPage(QWidget):
         for widget in panel.findChildren(QComboBox):
             if not isinstance(widget.parentWidget().parentWidget(), QTableWidget):
                 widget.currentIndexChanged.connect(self.invalidate_result)
-        for widget in panel.findChildren(QGroupBox):
+        for widget in [*panel.findChildren(QGroupBox), *panel.findChildren(QCheckBox)]:
             widget.toggled.connect(self.invalidate_result)
         for table in panel.findChildren(QTableWidget):
             table.itemChanged.connect(self.invalidate_result)

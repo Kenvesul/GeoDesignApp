@@ -89,7 +89,7 @@ class ProjectDashboard(QWidget):
         layout.addLayout(header_row)
 
         # Shared project metadata panel
-        meta_group = QGroupBox("Project Title Block (Synced to All Modules & Reports)")
+        meta_group = QGroupBox("Project Title Block (Synced to All Modules && Reports)")
         meta_grid = QGridLayout(meta_group)
         meta_grid.setHorizontalSpacing(16)
         meta_grid.setVerticalSpacing(8)

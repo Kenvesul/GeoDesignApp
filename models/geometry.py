@@ -1,4 +1,5 @@
 import math
+from dataclasses import dataclass
 
 
 class SlopeGeometry:
@@ -81,3 +82,49 @@ class SlipCircle:
     def x_right(self) -> float:
         """Rightmost x of the full circle."""
         return self.cx + self.r
+
+
+class SlipPolyline:
+    """
+    A trial failure surface of straight pieces, for non-circular slips.
+
+    :param points: (x, y) from left to right, from one ground exit to the other.
+                   With a tension crack the uphill end is the bottom of the crack.
+    """
+
+    def __init__(self, points):
+        self.points = [(float(x), float(y)) for x, y in points]
+        if len(self.points) < 2 or not all(math.isfinite(v) for p in self.points for v in p):
+            raise ValueError("A slip surface needs at least two finite points.")
+        if any(a[0] >= b[0] for a, b in zip(self.points, self.points[1:])):
+            raise ValueError("Slip surface x coordinates must increase from left to right.")
+
+    @property
+    def span(self) -> tuple[float, float]:
+        return self.points[0][0], self.points[-1][0]
+
+    def get_y_at_x(self, x: float) -> float | None:
+        for (x1, y1), (x2, y2) in zip(self.points, self.points[1:]):
+            if x1 <= x <= x2:
+                return y1 + (x - x1) * (y2 - y1) / (x2 - x1)
+        return None
+
+
+@dataclass(frozen=True)
+class TensionCrack:
+    """
+    Vertical crack at the uphill end of a slip surface.
+
+    The surface stops where it is ``depth`` below the ground: soil above the
+    crack bottom gives no strength. Water ``water`` deep in the crack pushes
+    the mass downslope with ½ γw water², one third of its height above the bottom.
+    """
+
+    depth: float
+    water: float = 0.0
+
+    def __post_init__(self):
+        if not (math.isfinite(self.depth) and self.depth > 0):
+            raise ValueError(f"Crack depth must be positive, got {self.depth}")
+        if not 0 <= self.water <= self.depth:
+            raise ValueError("Water in the crack must be between zero and the crack depth.")

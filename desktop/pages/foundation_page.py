@@ -111,7 +111,7 @@ class FoundationPage(AnalysisPage):
         left_layout.addWidget(soil_grp)
 
         # Geometry & loads group
-        geom_grp = QGroupBox("Footing Geometry & Characteristic Loads")
+        geom_grp = QGroupBox("Footing Geometry && Characteristic Loads")
         g_form = QFormLayout(geom_grp)
         g_form.setSpacing(6)
         self.b_field = QLineEdit("2.0")
@@ -134,7 +134,7 @@ class FoundationPage(AnalysisPage):
         left_layout.addWidget(geom_grp)
 
         # Elastic settlement group
-        sls_grp = QGroupBox("Elastic Settlement & SLS Limit")
+        sls_grp = QGroupBox("Elastic Settlement && SLS Limit")
         sls_form = QFormLayout(sls_grp)
         sls_form.setSpacing(6)
         self.es_field = QLineEdit("10000")

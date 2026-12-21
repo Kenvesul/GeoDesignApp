@@ -9,7 +9,8 @@ from core.slicer import create_slices
 from models.geometry import SlipCircle, SlopeGeometry
 from models.soil import Soil
 
-from .reference import sweep, trial
+from .ec7 import design_phi
+from .reference import circle_methods, surface_spencer, sweep, trial
 
 
 def reflect(points):
@@ -236,6 +237,52 @@ def layers():
 
 def water_line():
     return [(0, 1.5), (6, 1.5), (12, 0), (18, 0)]
+
+
+def surfaces():
+    """Tension cracks and non-circular surfaces: every factor on the app's surface, recalculated separately."""
+    ground, water = [(0, 10), (20, 10), (40, 0), (50, 0)], [(0, 6), (20, 6), (40, 0), (50, 0)]
+    seam = dict(stratigraphy=[dict(soil_name="fill", gamma=19, phi_k=28, c_k=8, depth_bottom=9),
+                              dict(soil_name="seam", gamma=18, phi_k=12, c_k=1, depth_bottom=9.6),
+                              dict(soil_name="base", gamma=20, phi_k=32, c_k=5, depth_bottom=None)])
+    quake = dict(tbdy2018_enabled=True, SDS=.8, FS=1.2, ground_class="ZC", kh=.1, kv=.05)
+    cases = (("crack full, ru", ground, dict(gamma=20, phi_k=10, c_k=32, ru=.2, crack_depth=3.5)),
+             ("crack half full, clay", reflect(ground), dict(gamma=18, phi_k=0, c_k=40, crack_depth=4, crack_water=2, model_floor=-5)),
+             ("weak seam, dry crack, water, load, earthquake", reflect(ground), dict(
+                 seam, **quake, crack_depth=1.5, crack_water=0, phreatic_surface_points=reflect(water),
+                 surcharge_kpa=10, surcharge_x_start=30, surcharge_x_end=48)))
+    for label, points, params in cases:
+        out = api.run_slope_analysis(dict(params, slope_points=points, noncircular=True, num_slices=40))
+        if not out["ok"]:
+            raise ValueError(out["errors"])
+        layers = params.get("stratigraphy") or [dict(params, depth_bottom=None)]
+        q = params.get("surcharge_kpa", 0)
+
+        def options(factor=1, load=1):
+            profile = [(10 - layer["depth_bottom"] if layer["depth_bottom"] else -999, layer["gamma"],
+                        design_phi(layer["phi_k"], factor), layer["c_k"]/(1.4 if factor > 1 and not layer["phi_k"] else factor))
+                       for layer in layers]
+            return dict(layers=profile, ru=params.get("ru", 0), water=params.get("phreatic_surface_points"),
+                        load=(params["surcharge_x_start"], params["surcharge_x_end"], q*load) if q else None)
+
+        high_left = points[0][1] > points[-1][1]
+        circle, crack = out["critical_circle"], out["crack"]
+        span = circle["span"]
+        if circle["crack_x"] is not None:
+            span = (circle["crack_x"], span[1]) if high_left else (span[0], circle["crack_x"])
+        filled = crack["water"] if circle["crack_x"] is not None else 0
+        ours = circle_methods(points, (circle["cx"], circle["cy"], circle["r"]), None, span, crack=filled, **options())
+        for name, field in (("bishop", "fos_char_circular"), ("ordinary", "fos_ordinary"), ("spencer", "fos_spencer")):
+            yield dict(case=label, quantity=f"{name}, circle", app=out[field], reference=ours[name])
+        found = [("C1", out["comb1"]["noncircular"], options(), {}),
+                 ("C2", out["comb2"]["noncircular"], options(1.25, 1.3), {})]
+        if params.get("kh"):
+            found.append(("earthquake", out["methods"]["seismic_noncircular_tbdy2018"], options(),
+                          dict(kh=params["kh"], kv=params["kv"])))
+        for name, row, given, forces in found:
+            check = surface_spencer(points, row["surface"], None, crack=crack["water"] if row["crack_used"] else 0,
+                                    **given, **forces)
+            yield dict(case=label, quantity=f"non-circular Spencer, {name}", app=row["fos"], reference=check["fos"])
 
 
 CIRCLE = (10.5, 7.5, math.hypot(1.5, 7.5))

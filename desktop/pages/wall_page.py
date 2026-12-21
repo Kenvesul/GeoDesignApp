@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 import api
 from desktop.widgets.export_bar import ExportBar
+from desktop.widgets.layer_table import LayerTable
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
@@ -56,6 +57,18 @@ WALL_PRESETS = {
         "shear_key_depth": 0.0, "shear_key_width": 0.0,
         "counterfort_spacing": 3.0, "counterfort_thickness": 0.35,
         "distinct_found": False,
+    },
+    "Layered Backfill — 5 m, Fill over Sand": {
+        "wall_type": "cantilever", "soil_model": "layered",
+        "layers": [
+            {"soil_name": "Fill", "gamma": 17.0, "phi_k": 28.0, "c_k": 0.0, "depth_bottom": 2.0},
+            {"soil_name": "Sand", "gamma": 19.0, "phi_k": 34.0, "c_k": 0.0, "depth_bottom": None},
+        ],
+        "H_wall": 5.0, "B_base": 4.5, "B_toe": 0.9,
+        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.5,
+        "surcharge_kpa": 10.0, "delta_wall": 0.0, "beta_backfill": 0.0,
+        "shear_key_depth": 0.0, "shear_key_width": 0.0,
+        "distinct_found": True, "gamma_found": 20.0, "phi_k_found": 35.0, "c_k_found": 0.0,
     },
 }
 
@@ -102,7 +115,18 @@ class WallPage(AnalysisPage):
 
         # Backfill soil group
         bf_grp = QGroupBox("Retained Backfill Soil")
-        bf_form = QFormLayout(bf_grp)
+        bf_box = QVBoxLayout(bf_grp)
+        profile_row = QHBoxLayout()
+        profile_row.addWidget(QLabel("Profile type"))
+        self.soil_model_combo = QComboBox()
+        self.soil_model_combo.addItem("One soil", "homogeneous")
+        self.soil_model_combo.addItem("Level layers", "layered")
+        self.soil_model_combo.currentIndexChanged.connect(self._toggle_soil_model)
+        profile_row.addWidget(self.soil_model_combo, 1)
+        bf_box.addLayout(profile_row)
+        self.one_soil_box = QWidget()
+        bf_form = QFormLayout(self.one_soil_box)
+        bf_form.setContentsMargins(0, 0, 0, 0)
         bf_form.setSpacing(6)
         self.soil_picker = SoilPicker()
         self.soil_picker.currentIndexChanged.connect(self._apply_selected_soil)
@@ -113,6 +137,12 @@ class WallPage(AnalysisPage):
         bf_form.addRow("Unit weight γ (kN/m³)", self.gamma_field)
         bf_form.addRow("Friction angle φ'k (°)", self.phi_field)
         bf_form.addRow("Cohesion c'k (kPa)", self.c_field)
+        bf_box.addWidget(self.one_soil_box)
+        self.layers_box = LayerTable(WALL_PRESETS["Layered Backfill — 5 m, Fill over Sand"]["layers"])
+        self.layers_box.table.setToolTip("Depths run from the top of the wall. Leave the last one blank.\n"
+                                         "Level ground only. The soil under the base is entered below.")
+        self.layers_box.hide()
+        bf_box.addWidget(self.layers_box)
         left_layout.addWidget(bf_grp)
 
         # Optional separate foundation soil
@@ -130,7 +160,7 @@ class WallPage(AnalysisPage):
         left_layout.addWidget(self.found_soil_grp)
 
         # Wall geometry group
-        geom_grp = QGroupBox("Wall Geometry & Earth Pressure")
+        geom_grp = QGroupBox("Wall Geometry && Earth Pressure")
         g_form = QFormLayout(geom_grp)
         g_form.setSpacing(6)
         self.wall_type_combo = QComboBox()
@@ -255,6 +285,13 @@ class WallPage(AnalysisPage):
         })
         self._push_status("Idle", "No wall run yet.", None)
 
+    def _toggle_soil_model(self) -> None:
+        layered = self.soil_model_combo.currentData() == "layered"
+        self.one_soil_box.setVisible(not layered)
+        self.layers_box.setVisible(layered)
+        if layered:       # there is no single backfill soil to assume under the base
+            self.found_soil_grp.setChecked(True)
+
     def _toggle_counterfort(self) -> None:
         is_cf = self.wall_type_combo.currentData() == "counterfort"
         self.cf_spacing_field.setEnabled(is_cf)
@@ -275,6 +312,8 @@ class WallPage(AnalysisPage):
     def export_state(self) -> dict:
         return {
             "wall_type": self.wall_type_combo.currentData(),
+            "soil_model": self.soil_model_combo.currentData(),
+            "layers": self.layers_box.read(),
             "gamma": self.gamma_field.text(), "phi_k": self.phi_field.text(), "c_k": self.c_field.text(),
             "distinct_found": self.found_soil_grp.isChecked(),
             "gamma_found": self.gamma_found_field.text(),
@@ -297,6 +336,9 @@ class WallPage(AnalysisPage):
             if idx >= 0:
                 self.wall_type_combo.setCurrentIndex(idx)
         self._toggle_counterfort()
+        self.soil_model_combo.setCurrentIndex(int(state.get("soil_model") == "layered"))
+        if state.get("layers"):
+            self.layers_box.load(state["layers"])
         if "distinct_found" in state:
             self.found_soil_grp.setChecked(bool(state["distinct_found"]))
         for key, field in (
@@ -329,8 +371,7 @@ class WallPage(AnalysisPage):
         wt = self.wall_type_combo.currentData()
         payload: dict = {
             **self._design_inputs(),
-            "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Backfill",
-            **self._numbers("gamma", "phi_k", "c_k", "H_wall", "B_base", "B_toe", "surcharge_kpa",
+            **self._numbers("H_wall", "B_base", "B_toe", "surcharge_kpa",
                             "delta_wall", "beta_backfill", "shear_key_depth", "shear_key_width"),
             **self._numbers("t_stem_base", "t_stem_top", "t_base", required=True),
             "wall_type": wt,
@@ -339,6 +380,11 @@ class WallPage(AnalysisPage):
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
         }
+        if self.soil_model_combo.currentData() == "layered":
+            payload["backfill_layers"] = self.layers_box.read()
+        else:
+            payload["soil_name"] = self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Backfill"
+            payload.update(self._numbers("gamma", "phi_k", "c_k"))
         if wt == "counterfort":
             payload.update(self._numbers("counterfort_spacing", "counterfort_thickness", required=True))
         if self.found_soil_grp.isChecked():
@@ -389,8 +435,11 @@ class WallPage(AnalysisPage):
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
         status = self._show_status(result)
-        self.ka_label.setText(f"{result.get('Ka', '-')} / {result.get('Kp', '-')}")
-        self.kp_label.setText(str(result.get("Kp", "-")))
+        layers = result.get("backfill_layers")
+        ka = " | ".join(f"{a['ka_c1']:.3f}" for a in layers) + " (by layer)" if layers else (
+            f"{result.get('Ka', '-')} / {result.get('Kp', '-')}")
+        self.ka_label.setText(ka)
+        self.kp_label.setText(str(result.get("Kp") or "-"))
         self.warning_label.setText(self._bullets(result.get("warnings")))
         c2 = result.get("comb2", {})
         self.slide_label.setText(str(c2.get("sliding", {}).get("fos_d", "-")))
@@ -442,7 +491,7 @@ class WallPage(AnalysisPage):
         self.export_bar.set_enabled_state(True)
         self._push_status(
             status,
-            f"Ka={result.get('Ka', '-')}, C2 slide={c2.get('sliding', {}).get('fos_d', '-')}",
+            f"Ka={'by layer' if layers else result.get('Ka', '-')}, C2 slide={c2.get('sliding', {}).get('fos_d', '-')}",
             result.get("passes"),
         )
 

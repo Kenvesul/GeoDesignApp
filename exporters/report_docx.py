@@ -43,6 +43,8 @@ from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
 from exporters import verdict
+from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows
+from exporters.wall_rows import ka_text, wall_input_rows
 
 if TYPE_CHECKING:
     from models.soil import Soil
@@ -332,7 +334,7 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
     para.paragraph_format.space_before = Pt(4)
     para.paragraph_format.space_after  = Pt(8)
 
-    label_run = para.add_run("EC7 DA1 circular check only: ")
+    label_run = para.add_run(f"EC7 DA1 {getattr(verification, 'surfaces', 'circular')} check only: ")
     label_run.bold      = True
     label_run.font.size = Pt(11)
 
@@ -484,7 +486,7 @@ def generate_slope_report_docx(
     # ── 3. EC7 DA1 verification ──────────────────────────────────────────────
     _section_heading(doc, "2.  EC7 DA1 Verification  (EN 1997-1:2004 §2.4.7.3)")
     _da1_table(doc, verification)
-    doc.add_paragraph("DA1 circular numerical check only")
+    doc.add_paragraph(f"DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only")
     _verdict_paragraph(doc, verification)
     for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
         doc.add_paragraph(line)
@@ -771,22 +773,7 @@ def generate_wall_report_docx(
 
     # ── 1. Input Parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters  (EC7 §9)")
-    s  = analysis["soil"]
-    fs = analysis.get("foundation_soil", s)
-    w  = analysis["wall"]
-    inp_rows = [
-        ("Backfill name",             s["name"],                    ""),
-        ("Backfill γ / φ'k / c'k",   f"{s['gamma']:.1f} / {s['phi_k']:.1f} / {s['c_k']:.1f}", "kN/m³ / ° / kPa"),
-        ("Foundation soil φ'k",       f"{fs['phi_k']:.1f}",         "°"),
-        ("Retained height H",         f"{w['H_wall']:.2f}",         "m"),
-        ("Base width B",              f"{w['B_base']:.2f}",         "m"),
-        ("Toe projection b_toe",      f"{w['B_toe']:.2f}",          "m"),
-        ("Heel projection b_heel",    f"{w.get('b_heel', '—')}",    "m"),
-        ("Stem thickness (base/top)", f"{w['t_stem_base']:.2f} / {w['t_stem_top']:.2f}", "m"),
-        ("Base slab thickness",       f"{w['t_base']:.2f}",         "m"),
-        (f"Ka ({analysis.get('active_model', 'active')})",              f"{analysis['Ka']:.4f}",      "—"),
-        ("Kp (Rankine)",              f"{analysis['Kp']:.4f}",      "—"),
-    ]
+    inp_rows = wall_input_rows(analysis)
     tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
     tbl.style = "Table Grid"
     for txt, cell in zip(["Parameter", "Value", "Unit"], tbl.rows[0].cells):
@@ -818,7 +805,7 @@ def generate_wall_report_docx(
         fg     = _C_PASS if c["passes"] else _C_FAIL
         bg     = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
         vals   = [
-            c["label"], f"{c['ka']:.4f}", f"{c['Pa']:.1f}",
+            c["label"], ka_text(c), f"{c['Pa']:.1f}",
             f"{sl['fos_d']:.3f}", "✓" if sl["passes"] else "✗",
             f"{ov['fos_d']:.3f}", "✓" if ov["passes"] else "✗",
             f"{br['utilisation']:.3f}", "✓" if br["passes"] else "✗",
@@ -898,8 +885,7 @@ def generate_sheet_pile_report_docx(
     inp_rows = [
         ("Wall label", wall.get("label", "Sheet Pile"), ""),
         ("Retained height h", f"{wall.get('h_retained', '—')}", "m"),
-        ("Support type", wall.get("support", "propped"), ""),
-        ("Prop depth z_prop", f"{wall.get('z_prop', '—')}", "m"),
+        *support_rows(analysis),
         ("Water depth behind wall", "dry both sides" if wall.get("z_w") is None
          else f"{wall['z_w']} (front at excavation level)", "m"),
         ("Over-dig allowance, included in d_min", f"{wall.get('overdig', 0):.2f}", "m"),
@@ -923,7 +909,8 @@ def generate_sheet_pile_report_docx(
     doc.add_paragraph()
 
     _section_heading(doc, "2.  EC7 DA1 Results")
-    da1_hdrs = ["Comb", "phi_d (deg)", "Ka_d", "Kp_d", "d_min (m)", "T_d (kN/m)", "M_max,d", "Overall"]
+    cantilever = is_cantilever(analysis)
+    da1_hdrs = ["Comb", "phi_d (deg)", "Ka_d", "Kp_d", "d_min (m)", "R at O (kN/m)" if cantilever else "T_d (kN/m)", "M_max,d", "Overall"]
     tbl2 = doc.add_table(rows=3, cols=len(da1_hdrs))
     tbl2.style = "Table Grid"
     for txt, cell in zip(da1_hdrs, tbl2.rows[0].cells):
@@ -941,7 +928,7 @@ def generate_sheet_pile_report_docx(
             f"{comb.get('Ka_d', '—')}",
             f"{comb.get('Kp_d', '—')}",
             f"{comb.get('d_min', '—')}",
-            f"{comb.get('T_k', '—')}",
+            f"{comb.get('R_toe' if cantilever else 'T_k', '—')}",
             f"{comb.get('M_max', '—')}",
             "GOV" if is_gov else "",
         ]
@@ -954,6 +941,8 @@ def generate_sheet_pile_report_docx(
             _set_cell_borders(cell)
     doc.add_paragraph()
 
+    doc.add_paragraph(f"M_max,d (kN·m/m): largest value {analysis.get('M_max_design', '—')}, "
+                      f"{analysis.get('z_Mmax_design', '—')} m below the {moment_level(analysis)}.")
     _section_heading(doc, "3.  Verdict")
     vp = doc.add_paragraph()
     run = vp.add_run(verdict.sentence(analysis))

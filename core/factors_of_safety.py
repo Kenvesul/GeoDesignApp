@@ -1,7 +1,8 @@
 """
 factors_of_safety.py – EC7 Design Approach 1 (DA1) verification gate.
 
-Applies Eurocode 7 Design Approach 1 to circular slope stability analysis.
+Applies Eurocode 7 Design Approach 1 to slope stability analysis on circular
+and, when requested, non-circular slip surfaces.
 DA1 requires TWO calculation combinations; the governing (lower FoS_d)
 combination controls the design decision.
 
@@ -49,13 +50,17 @@ import math
 
 from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from models.soil   import Soil, cohesion_factor
-from models.geometry import SlopeGeometry
+from models.geometry import SlopeGeometry, TensionCrack
 from core.search   import grid_search, SearchResult
 from models.stratigraphy import Stratigraphy, SoilLayer
 
 from core.seepage import PhreaticSurface
+
+if TYPE_CHECKING:
+    from core.noncircular import NoncircularResult
 
 
 # ============================================================
@@ -103,8 +108,10 @@ class CombinationResult:
     phi_d          : Design friction angle φ'_d (degrees).
     c_d            : Design cohesion c'_d (kN/m²).
     search_result  : Full SearchResult from grid_search() with design soil.
-    fos_d          : Design Factor of Safety = search_result.fos_min (–).
+    fos_d          : Design Factor of Safety (–): the lower of search_result.fos_min
+                     and, when it was requested, the non-circular factor.
     passes         : True if fos_d ≥ FOS_D_LIMIT (1.0).
+    noncircular    : Lowest non-circular surface, or None when not requested or not found.
     """
     label         : str
     gamma_phi     : float
@@ -114,6 +121,7 @@ class CombinationResult:
     search_result : SearchResult
     fos_d         : float
     passes        : bool
+    noncircular   : "NoncircularResult | None" = None
 
     def summary_line(self) -> str:
         tick = '✅ PASS' if self.passes else '❌ FAIL'
@@ -345,12 +353,19 @@ def verify_slope_da1(
     surcharge_x_end: float | None = None,
     surcharge_factor: float | None = None,
     factors: Factors = EN,
+    crack: TensionCrack | None = None,
+    noncircular: bool = False,
+    characteristic: SearchResult | None = None,
 ) -> VerificationResult:
     """EC7 DA1 verification for homogeneous or layered circular slope analyses.
 
     Combination 2 multiplies the surcharge by ``surcharge_factor``: 1.3 for a
     variable load, 1.0 for a permanent one. Combination 1 keeps characteristic
-    actions, so its result is also the characteristic factor of safety.
+    actions, so its result is also the characteristic factor of safety. Pass
+    ``characteristic`` to reuse that search when it has already been run.
+
+    A tension crack and the water in it are not factored. ``noncircular`` also
+    searches surfaces of straight pieces and keeps the lower factor.
     """
     if stratigraphy is None and soil is None:
         raise ValueError("Provide either 'soil' (uniform) or 'stratigraphy' (multi-layer).")
@@ -372,71 +387,44 @@ def verify_slope_da1(
         surcharge_kpa=surcharge_kpa,
         surcharge_x_start=surcharge_x_start,
         surcharge_x_end=surcharge_x_end,
+        crack=crack,
     )
+
+    def combination(label, gamma_phi, gamma_c, soils, search):
+        found = None
+        if noncircular:
+            from core.noncircular import search_noncircular   # NumPy is only loaded when this is used
+            found = search_noncircular(
+                slope, **soils, circle=search.critical_circle, ru=ru, phreatic_surface=phreatic_surface,
+                surcharge_kpa=search_kwargs["surcharge_kpa"], surcharge_x_start=surcharge_x_start,
+                surcharge_x_end=surcharge_x_end, crack=crack,
+                model_floor=search.search_zone.get("model_floor"), num_slices=max(40, num_slices),
+            )
+        fos_d = min(search.fos_min, found.fos) if found else search.fos_min
+        top = soils["stratigraphy"].layers[0].soil if "stratigraphy" in soils else soils["soil"]
+        return CombinationResult(label=label, gamma_phi=gamma_phi, gamma_c=gamma_c, phi_d=top.phi_k, c_d=top.c_k,
+                                 search_result=search, fos_d=fos_d, passes=fos_d >= FOS_D_LIMIT, noncircular=found)
 
     if stratigraphy is not None:
-        stratigraphy_c1 = _factored_stratigraphy(stratigraphy, M1_GAMMA_PHI, M1_GAMMA_C)
-        search_c1 = grid_search(
-            slope,
-            soil=None,
-            stratigraphy=stratigraphy_c1,
-            **search_kwargs,
-        )
-        phi_d_c1 = stratigraphy_c1.layers[0].soil.phi_k
-        c_d_c1 = stratigraphy_c1.layers[0].soil.c_k
+        soils = dict(stratigraphy=_factored_stratigraphy(stratigraphy, M1_GAMMA_PHI, M1_GAMMA_C))
+        soils_c2 = dict(stratigraphy=_factored_stratigraphy(stratigraphy, factors.m2_phi, factors.m2_c, factors.m2_cu))
+        top_phi = stratigraphy.layers[0].soil.phi_k
     else:
         assert soil is not None
-        soil_c1 = _factored_soil(soil, M1_GAMMA_PHI, M1_GAMMA_C)
-        search_c1 = grid_search(slope, soil_c1, **search_kwargs)
-        phi_d_c1 = soil_c1.phi_k
-        c_d_c1 = soil_c1.c_k
+        soils = dict(soil=_factored_soil(soil, M1_GAMMA_PHI, M1_GAMMA_C))
+        soils_c2 = dict(soil=_factored_soil(soil, factors.m2_phi, factors.m2_c, factors.m2_cu))
+        top_phi = soil.phi_k
 
-    comb1 = CombinationResult(
-        label="DA1-C1",
-        gamma_phi=M1_GAMMA_PHI,
-        gamma_c=M1_GAMMA_C,
-        phi_d=phi_d_c1,
-        c_d=c_d_c1,
-        search_result=search_c1,
-        fos_d=search_c1.fos_min,
-        passes=search_c1.fos_min >= FOS_D_LIMIT,
-    )
+    search_c1 = characteristic or grid_search(slope, **soils, **search_kwargs)
+    comb1 = combination("DA1-C1", M1_GAMMA_PHI, M1_GAMMA_C, soils, search_c1)
 
-    if surcharge_factor is None:
-        surcharge_factor = factors.a2_q
-    search_kwargs["surcharge_kpa"] = surcharge_kpa * surcharge_factor
-    if stratigraphy is not None:
-        stratigraphy_c2 = _factored_stratigraphy(stratigraphy, factors.m2_phi, factors.m2_c, factors.m2_cu)
-        search_c2 = grid_search(
-            slope,
-            soil=None,
-            stratigraphy=stratigraphy_c2,
-            **search_kwargs,
-        )
-        phi_d_c2 = stratigraphy_c2.layers[0].soil.phi_k
-        c_d_c2 = stratigraphy_c2.layers[0].soil.c_k
-    else:
-        assert soil is not None
-        soil_c2 = _factored_soil(soil, factors.m2_phi, factors.m2_c, factors.m2_cu)
-        search_c2 = grid_search(slope, soil_c2, **search_kwargs)
-        phi_d_c2 = soil_c2.phi_k
-        c_d_c2 = soil_c2.c_k
-
-    comb2 = CombinationResult(
-        label="DA1-C2",
-        gamma_phi=factors.m2_phi,
-        gamma_c=cohesion_factor(
-            (stratigraphy.layers[0].soil if stratigraphy is not None else soil).phi_k,
-            factors.m2_c, factors.m2_cu),
-        phi_d=phi_d_c2,
-        c_d=c_d_c2,
-        search_result=search_c2,
-        fos_d=search_c2.fos_min,
-        passes=search_c2.fos_min >= FOS_D_LIMIT,
-    )
+    search_kwargs["surcharge_kpa"] = surcharge_kpa * (factors.a2_q if surcharge_factor is None else surcharge_factor)
+    search_c2 = grid_search(slope, **soils_c2, **search_kwargs)
+    comb2 = combination("DA1-C2", factors.m2_phi, cohesion_factor(top_phi, factors.m2_c, factors.m2_cu),
+                        soils_c2, search_c2)
 
     governing = comb2 if comb2.fos_d <= comb1.fos_d else comb1
-    fos_char = search_c1.fos_min
+    fos_char = comb1.fos_d
 
     fos_d_da2 = fos_char / R2_GAMMA_R
     da2 = DA2Result(
@@ -455,6 +443,11 @@ def verify_slope_da1(
         all_warnings.append(f"[C1] {w}")
     for w in search_c2.warnings:
         all_warnings.append(f"[C2] {w}")
+    for comb, tag in ((comb1, "C1"), (comb2, "C2")):
+        if comb.noncircular:
+            all_warnings.extend(f"[{tag}] Non-circular: {w}" for w in comb.noncircular.warnings)
+        elif noncircular:
+            all_warnings.append(f"[{tag}] No valid non-circular surface was found. Only circles were checked.")
 
     return VerificationResult(
         soil_char=soil,

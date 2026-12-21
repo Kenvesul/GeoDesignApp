@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -29,10 +30,11 @@ import api
 from desktop.project_file import parse_polyline
 from api import guards
 from desktop.widgets.export_bar import ExportBar
+from desktop.widgets.layer_table import LayerTable
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
-from desktop.workers import AnalysisPage, cell_value
+from desktop.workers import AnalysisPage
 
 
 SLOPE_PRESETS = {
@@ -52,6 +54,7 @@ SLOPE_PRESETS = {
             {"soil_name": "third", "gamma": 20.38, "phi_k": 20, "c_k": 7.84, "depth_bottom": 75},
             {"soil_name": "bottom", "gamma": 17.64, "phi_k": 30, "c_k": 0, "depth_bottom": None},
         ],
+        "noncircular": True,
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 0.0,
         "tbdy2018_enabled": False,
         "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
@@ -156,31 +159,13 @@ class SlopePage(AnalysisPage):
         h_form.addRow("Cohesion c'k (kPa)", self.c_field)
         soil_v.addWidget(self.homog_box)
 
-        # Layered stratigraphy container
-        self.strat_box = QWidget()
-        s_v = QVBoxLayout(self.strat_box)
-        s_v.setContentsMargins(0, 0, 0, 0)
-        s_v.setSpacing(6)
-        self.strat_table = QTableWidget(0, 5)
-        self.strat_table.setHorizontalHeaderLabels(["Layer", "γ", "φ'k (°)", "c'k", "z_bot (m)"])
-        self.strat_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.strat_table.setMinimumHeight(115)
-        s_v.addWidget(self.strat_table)
-        sb_row = QHBoxLayout()
-        add_l = QPushButton("+ Add Layer")
-        add_l.clicked.connect(lambda: self._append_strat_row())
-        rem_l = QPushButton("- Remove")
-        rem_l.clicked.connect(self._remove_strat_row)
-        sb_row.addWidget(add_l)
-        sb_row.addWidget(rem_l)
-        s_v.addLayout(sb_row)
-        self._load_strat_layers(SLOPE_PRESETS["Greco Layered Clay (GeoStudio §2.13)"]["layers"])
+        self.strat_box = LayerTable(SLOPE_PRESETS["Greco Layered Clay (GeoStudio §2.13)"]["layers"])
         self.strat_box.hide()
         soil_v.addWidget(self.strat_box)
         left_layout.addWidget(soil_grp)
 
         # 2. Geometry & Surcharge group
-        geom_grp = QGroupBox("Slope Geometry & Crest Surcharge")
+        geom_grp = QGroupBox("Slope Geometry && Crest Surcharge")
         g_form = QFormLayout(geom_grp)
         g_form.setSpacing(6)
         self.points_field = QPlainTextEdit("0,0\n6,0\n12,3\n18,3")
@@ -217,7 +202,23 @@ class SlopePage(AnalysisPage):
         w_form.addRow("Phreatic points", self.phreatic_field)
         left_layout.addWidget(water_grp)
 
-        # 4. TBDY 2018 Seismic Check group (checkable)
+        # 4. Tension crack and slip surface shape
+        surface_grp = QGroupBox("Tension Crack && Slip Surfaces")
+        c_form = QFormLayout(surface_grp)
+        c_form.setSpacing(6)
+        self.crack_depth_field = QLineEdit("")
+        self.crack_depth_field.setPlaceholderText("No crack")
+        self.crack_water_field = QLineEdit("")
+        self.crack_water_field.setPlaceholderText("Full of water")
+        self.noncircular_check = QCheckBox("Also check non-circular surfaces (Spencer)")
+        self.noncircular_check.setToolTip(
+            "Searches surfaces of straight pieces that can follow a weak layer, for every check on this page.")
+        c_form.addRow("Tension crack depth (m)", self.crack_depth_field)
+        c_form.addRow("Water depth in crack (m)", self.crack_water_field)
+        c_form.addRow(self.noncircular_check)
+        left_layout.addWidget(surface_grp)
+
+        # 5. TBDY 2018 Seismic Check group (checkable)
         self.seismic_grp = QGroupBox("TBDY 2018 Pseudo-Static Seismic Check")
         self.seismic_grp.setCheckable(True)
         self.seismic_grp.setChecked(False)
@@ -238,8 +239,8 @@ class SlopePage(AnalysisPage):
         eq_form.addRow("Vertical kv", self.kv_field)
         left_layout.addWidget(self.seismic_grp)
 
-        # 5. Search Zone & Grid Settings
-        zone_grp = QGroupBox("Critical Circle Search Zone & Grid")
+        # 6. Search Zone & Grid Settings
+        zone_grp = QGroupBox("Critical Circle Search Zone && Grid")
         z_grid = QGridLayout(zone_grp)
         z_grid.setSpacing(6)
         self.xc_min_field = QLineEdit(""); self.xc_min_field.setPlaceholderText("Auto")
@@ -314,7 +315,7 @@ class SlopePage(AnalysisPage):
         summary_layout.addWidget(self.fos_label, 0, 3)
         summary_layout.addWidget(QLabel("Method / Mechanism"), 1, 0)
         summary_layout.addWidget(self.method_label, 1, 1)
-        summary_layout.addWidget(QLabel("Governing EC7 DA1 (circle)"), 1, 2)
+        summary_layout.addWidget(QLabel("Governing EC7 DA1"), 1, 2)
         summary_layout.addWidget(self.governing_label, 1, 3)
         summary_layout.addWidget(QLabel("Ordinary / Spencer"), 2, 0)
         summary_layout.addWidget(self.crosscheck_label, 2, 1)
@@ -379,6 +380,7 @@ class SlopePage(AnalysisPage):
             "yc_max": self.yc_max_field, "r_min": self.r_min_field, "r_max": self.r_max_field,
             "model_floor": self.floor_field, "n_cx": self.n_cx_field, "n_cy": self.n_cy_field,
             "n_r": self.n_r_field, "num_slices": self.num_slices_field,
+            "crack_depth": self.crack_depth_field, "crack_water": self.crack_water_field,
         })
         self._push_status("Idle", "No slope run yet.", None)
 
@@ -393,44 +395,6 @@ class SlopePage(AnalysisPage):
         ph = self.water_mode_combo.currentData() == "phreatic"
         self.ru_field.setEnabled(not ph)
         self.phreatic_field.setVisible(ph)
-
-    def _append_strat_row(self, layer: dict | None = None) -> None:
-        ld = layer or {"soil_name": f"Layer {self.strat_table.rowCount() + 1}", "gamma": 19.0, "phi_k": 25.0, "c_k": 10.0, "depth_bottom": None}
-        r = self.strat_table.rowCount()
-        self.strat_table.insertRow(r)
-        self.strat_table.setItem(r, 0, QTableWidgetItem(str(ld.get("soil_name", f"Layer {r + 1}"))))
-        self.strat_table.setItem(r, 1, QTableWidgetItem(str(ld.get("gamma", 19.0))))
-        self.strat_table.setItem(r, 2, QTableWidgetItem(str(ld.get("phi_k", 25.0))))
-        self.strat_table.setItem(r, 3, QTableWidgetItem(str(ld.get("c_k", 0.0))))
-        db = ld.get("depth_bottom")
-        self.strat_table.setItem(r, 4, QTableWidgetItem("" if db in (None, "", "inf") else str(db)))
-
-    def _load_strat_layers(self, layers: list[dict]) -> None:
-        self.strat_table.setRowCount(0)
-        for ld in layers:
-            self._append_strat_row(ld)
-
-    def _remove_strat_row(self) -> None:
-        if self.strat_table.rowCount() <= 1:
-            return
-        row = self.strat_table.currentRow()
-        if row < 0:
-            row = self.strat_table.rowCount() - 1
-        self.strat_table.removeRow(row)
-
-    def _read_strat_layers(self) -> list[dict]:
-        layers = []
-        for r in range(self.strat_table.rowCount()):
-            name = self.strat_table.item(r, 0).text().strip() if self.strat_table.item(r, 0) else f"Layer {r + 1}"
-            gamma, phi_k, c_k, bottom = (cell_value(self.strat_table.item(r, col)) for col in range(1, 5))
-            layers.append({
-                "soil_name": name,
-                "gamma": gamma,
-                "phi_k": phi_k,
-                "c_k": c_k,
-                "depth_bottom": None if bottom == "" else bottom,
-            })
-        return layers
 
     def _apply_preset(self) -> None:
         data = self.preset_combo.currentData()
@@ -452,7 +416,7 @@ class SlopePage(AnalysisPage):
             "gamma": self.gamma_field.text(),
             "phi_k": self.phi_field.text(),
             "c_k": self.c_field.text(),
-            "layers": self._read_strat_layers() if self.strat_table.rowCount() else [],
+            "layers": self.strat_box.read(),
             "slope_points": self.points_field.toPlainText(),
             "surcharge_kpa": self.surcharge_field.text(),
             "surcharge_x_start": self.surcharge_x0_field.text(),
@@ -478,6 +442,9 @@ class SlopePage(AnalysisPage):
             "n_cy": self.n_cy_field.text(),
             "n_r": self.n_r_field.text(),
             "num_slices": self.num_slices_field.text(),
+            "crack_depth": self.crack_depth_field.text(),
+            "crack_water": self.crack_water_field.text(),
+            "noncircular": self.noncircular_check.isChecked(),
         }
 
     def load_state(self, state: dict) -> None:
@@ -489,7 +456,7 @@ class SlopePage(AnalysisPage):
         self._toggle_soil_model()
 
         if "layers" in state:
-            self._load_strat_layers(state["layers"])
+            self.strat_box.load(state["layers"])
         if "slope_points" in state:
             self.points_field.setPlainText(str(state["slope_points"]))
         wm = state.get("water_mode", "ru")
@@ -502,8 +469,10 @@ class SlopePage(AnalysisPage):
 
         self.seismic_grp.setChecked(bool(state.get("tbdy2018_enabled", False)))
         for field in (self.xc_min_field, self.xc_max_field, self.yc_min_field, self.yc_max_field,
-                      self.r_min_field, self.r_max_field, self.surcharge_x0_field, self.surcharge_x1_field):
+                      self.r_min_field, self.r_max_field, self.surcharge_x0_field, self.surcharge_x1_field,
+                      self.crack_depth_field, self.crack_water_field):
             field.clear()
+        self.noncircular_check.setChecked(bool(state.get("noncircular", False)))
         self.surcharge_type_combo.setCurrentIndex(int(state.get("surcharge_type") == "permanent"))
         self.floor_field.setText("" if state.get("model_floor") is None else str(state["model_floor"]))
         if state.get("ground_class"):
@@ -519,6 +488,7 @@ class SlopePage(AnalysisPage):
             ("r_min", self.r_min_field), ("r_max", self.r_max_field),
             ("n_cx", self.n_cx_field), ("n_cy", self.n_cy_field),
             ("n_r", self.n_r_field), ("num_slices", self.num_slices_field),
+            ("crack_depth", self.crack_depth_field), ("crack_water", self.crack_water_field),
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
@@ -546,7 +516,9 @@ class SlopePage(AnalysisPage):
             "slope_points": points,
             "surcharge_type": self.surcharge_type_combo.currentData(),
             **self._numbers("surcharge_kpa", "surcharge_x_start", "surcharge_x_end", "n_cx", "n_cy", "n_r",
-                            "num_slices", "xc_min", "xc_max", "yc_min", "yc_max", "r_min", "r_max", "model_floor"),
+                            "num_slices", "xc_min", "xc_max", "yc_min", "yc_max", "r_min", "r_max", "model_floor",
+                            "crack_depth", "crack_water"),
+            "noncircular": self.noncircular_check.isChecked(),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
@@ -554,7 +526,7 @@ class SlopePage(AnalysisPage):
         }
 
         if self.soil_model_combo.currentData() == "layered":
-            payload["stratigraphy"] = self._read_strat_layers()
+            payload["stratigraphy"] = self.strat_box.read()
             payload["soil_name"] = "Layered Profile"
         else:
             payload["soil_name"] = self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Soil"
@@ -598,7 +570,7 @@ class SlopePage(AnalysisPage):
 
         self.run_button.setEnabled(False)
         self.result_badge.set_running()
-        self.plot_canvas.show_message("Running critical slip-circle search…")
+        self.plot_canvas.show_message("Searching for the critical slip surface…")
         self.heatmap_canvas.show_message("Computing FoS contour surface…")
         self._push_status("Running", "Slope search in progress.", None)
 
@@ -628,8 +600,14 @@ class SlopePage(AnalysisPage):
 
         fos_char = result.get("fos_char", "-")
         mech = result.get("governing_mechanism", "circular")
-        self.fos_label.setText(f"{fos_char}  (circ={result.get('fos_char_circular', fos_char)})")
-        self.method_label.setText("Dry planar" if mech == "infinite_slope" else result.get("method", "-"))
+        methods = result.get("methods") or {}
+        surface, quake = (methods.get(key) or {} for key in ("noncircular_spencer", "seismic_noncircular_tbdy2018"))
+        shapes = f"circ={result.get('fos_char_circular', fos_char)}"
+        if surface.get("enabled"):
+            shapes += f", non-circ={surface['fos']}"
+        self.fos_label.setText(f"{fos_char}  ({shapes})")
+        self.method_label.setText({"infinite_slope": "Dry planar", "noncircular": "Spencer, non-circular"}.get(
+            mech, result.get("method", "-")))
         self.governing_label.setText(str(result.get("governing_combination", "-")))
 
         ord_v = result.get("fos_ordinary")
@@ -642,8 +620,10 @@ class SlopePage(AnalysisPage):
 
         tbdy = (result.get("standards") or {}).get("TBDY2018") or {}
         if tbdy.get("enabled"):
+            lowest = min(tbdy["fos"], quake.get("fos", tbdy["fos"]))
+            met = tbdy.get("passes") and quake.get("passes", True)
             self.seismic_label.setText(
-                f"FoS={tbdy.get('fos')} (target {'met' if tbdy.get('passes') else 'not met'}, min 1.10)\n"
+                f"FoS={lowest} (target {'met' if met else 'not met'}, min 1.10)\n"
                 "Compliance not assessed"
             )
         else:

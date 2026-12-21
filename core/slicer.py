@@ -16,12 +16,15 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from models.geometry import SlopeGeometry, SlipCircle
+from models.geometry import SlipCircle, SlipPolyline, SlopeGeometry, TensionCrack
 from models.soil import Soil
 
 if TYPE_CHECKING:
     from models.stratigraphy import Stratigraphy
     from core.seepage import PhreaticSurface
+
+GAMMA_W = 9.81   # kN/m³, water standing in a tension crack
+ON_BOUNDARY = 1e-7   # m. A straight base this close below a layer boundary lies in the upper layer
 
 
 # ---------------------------------------------------------------------------
@@ -69,6 +72,11 @@ class Slice:
         # Base inclination α (radians) – set by create_slices
         self.alpha  = 0.0
         self.inertia_arm = None
+        # Water in a tension crack, on the uphill slice only: force and arm / radius
+        self.thrust = 0.0
+        self.thrust_arm = 0.0
+        # Non-circular surfaces: arms of V, base normal and base shear / length scale
+        self.arms: tuple[float, float, float] | None = None
         self.soil   = soil
 
         # Per-slice pore pressure u (kPa) at the slip surface.
@@ -130,6 +138,30 @@ def _find_circle_slope_intersections(slope: SlopeGeometry, circle: SlipCircle):
     # search evaluates every disconnected arc and records its chosen span.
     return max(spans, default=None,
                key=lambda p: abs(slope.get_y_at_x(p[0])-slope.get_y_at_x(p[1])))
+
+
+def _slides_right(slope: SlopeGeometry) -> bool:
+    return slope.points[0][1] > slope.points[-1][1]
+
+
+def crack_station(slope: SlopeGeometry, circle: SlipCircle, span: tuple[float, float],
+                  crack: TensionCrack | None) -> float | None:
+    """x where an arc meets the bottom of a tension crack, or None.
+
+    The arc leaves the crack zone where it is crack.depth below ground. That
+    must be on its uphill part, where the base still dips downslope. A shallower
+    arc never reaches the crack bottom and is analysed without a crack.
+    """
+    if crack is None:
+        return None
+    lowered = SlopeGeometry([(x, y - crack.depth) for x, y in slope.points])
+    right = _slides_right(slope)
+    ends = [arc[0] if right else arc[1] for arc in closed_arcs(lowered, circle)
+            if span[0] - 1e-9 <= arc[0] and arc[1] <= span[1] + 1e-9]
+    if not ends:
+        return None
+    x = min(ends) if right else max(ends)
+    return x if (x < circle.cx if right else x > circle.cx) else None
 
 
 def _default_crest_interval(slope: SlopeGeometry) -> tuple[float, float] | None:
@@ -250,7 +282,7 @@ def _integrate_layer_weight(
 
 def create_slices(
     slope: SlopeGeometry,
-    circle: SlipCircle,
+    circle: SlipCircle | SlipPolyline,
     soil: "Soil | None" = None,
     num_slices: int = 10,
     stratigraphy: "Stratigraphy | None" = None,
@@ -258,14 +290,15 @@ def create_slices(
     surcharge_kpa: float = 0.0,
     surcharge_x_start: float | None = None,
     surcharge_x_end: float | None = None,
+    crack: TensionCrack | None = None,
 ) -> list[Slice]:
     """
-    Divide a closed arc into at least num_slices columns. Extra edges at
+    Divide the mass above a slip surface into at least num_slices columns. Extra edges at
     changes in load, terrain, water line and layer crossings prevent narrow
     regions being lost to midpoint sampling. Base soil supplies strength.
 
     :param slope:        Ground surface geometry.
-    :param circle:       Trial slip circle.
+    :param circle:       Trial slip circle, or a polyline for a non-circular surface.
     :param soil:         Uniform Soil (use this OR stratigraphy, not both).
     :param num_slices:   Number of slices N (recommend 10–20).
     :param stratigraphy: Multi-layer Stratigraphy (optional; overrides soil).
@@ -273,6 +306,8 @@ def create_slices(
                           surface over the crest interval (kPa).
     :param surcharge_x_start: Start x-coordinate of the surcharge footprint.
     :param surcharge_x_end:   End x-coordinate of the surcharge footprint.
+    :param crack:        Tension crack at the uphill end (optional). A polyline
+                         must already start at the bottom of the crack.
     :return:             List of Slice objects, ordered left to right.
     :raises ValueError:  If neither soil nor stratigraphy is supplied, or if
                          no valid sliding mass is found.
@@ -286,7 +321,8 @@ def create_slices(
     if not math.isfinite(surcharge_kpa) or surcharge_kpa < 0.0:
         raise ValueError(f"surcharge_kpa must be >= 0, got {surcharge_kpa}")
 
-    bounds = _find_circle_slope_intersections(slope, circle)
+    polyline = isinstance(circle, SlipPolyline)
+    bounds = circle.span if polyline else _find_circle_slope_intersections(slope, circle)
     if bounds is None:
         raise ValueError(
             "No valid sliding mass found: the slip circle does not intersect "
@@ -294,6 +330,13 @@ def create_slices(
         )
 
     x_start, x_end = bounds
+    right_slide = _slides_right(slope)
+    cracked = polyline and crack is not None
+    if not polyline:
+        x_crack = crack_station(slope, circle, bounds, crack)
+        if x_crack is not None:
+            cracked = True
+            x_start, x_end = (x_crack, x_end) if right_slide else (x_start, x_crack)
     slice_width     = (x_end - x_start) / num_slices
     slices: list[Slice] = []
     surcharge_interval = _resolve_surcharge_interval(
@@ -310,21 +353,32 @@ def create_slices(
         cuts.update(surcharge_interval)
     if phreatic_surface is not None:
         cuts.update(x for x, _ in phreatic_surface.points)
+    if polyline:
+        cuts.update(x for x, _ in circle.points)
     if stratigraphy is not None:
         for depth in stratigraphy.layer_boundaries()[1:]:
             level = crest-depth
-            dy = circle.cy-level
-            if math.isclose(dy, circle.r, rel_tol=1e-13, abs_tol=1e-12):
-                # Tangency has a single root, not two roundoff-width slivers.
-                cuts.add(circle.cx)
-            elif 0 <= dy < circle.r:
-                dx = math.sqrt((circle.r-dy)*(circle.r+dy))
-                cuts.update((circle.cx-dx, circle.cx+dx))
+            if polyline:
+                for (x, y), (x2, y2) in zip(circle.points, circle.points[1:]):
+                    if min(y, y2) < level < max(y, y2):
+                        cuts.add(x+(x2-x)*(level-y)/(y2-y))
+            else:
+                dy = circle.cy-level
+                if math.isclose(dy, circle.r, rel_tol=1e-13, abs_tol=1e-12):
+                    # Tangency has a single root, not two roundoff-width slivers.
+                    cuts.add(circle.cx)
+                elif 0 <= dy < circle.r:
+                    dx = math.sqrt((circle.r-dy)*(circle.r+dy))
+                    cuts.update((circle.cx-dx, circle.cx+dx))
             for (x, y), (x2, y2) in zip(slope.points, slope.points[1:]):
                 if min(y, y2) < level < max(y, y2):
                     cuts.add(x+(x2-x)*(level-y)/(y2-y))
 
-    direction = 1 if slope.points[0][1] > slope.points[-1][1] else -1
+    direction = 1 if right_slide else -1
+    if polyline:
+        # Moments are taken about a point above the middle of the surface
+        centre = ((x_start+x_end)/2, crest + (x_end-x_start)/2)
+        radius = x_end - x_start
     edges = [x_start, *sorted(x for x in cuts if x_start < x < x_end), x_end]
     for left, right in zip(edges, edges[1:]):
         slice_width = right-left
@@ -337,7 +391,7 @@ def create_slices(
         if y_surf is None or y_circ is None or y_surf <= y_circ:
             raise ValueError("Slice outside the closed sliding mass.")
         if stratigraphy is not None:
-            z_base = max(0.0, crest - y_circ)
+            z_base = max(0.0, crest - y_circ - (ON_BOUNDARY if polyline else 0.0))
             slice_soil = stratigraphy.get_soil_at_depth(z_base)
         else:
             slice_soil = soil  # type: ignore[assignment]
@@ -360,17 +414,27 @@ def create_slices(
             s.surface_surcharge = s.weight_surcharge
             s.weight += s.weight_surcharge
 
-        # Base angle α from circle geometry
-        dx      = x_mid - circle.cx
-        dy      = circle.cy - y_circ          # always > 0 for lower arc
-        s.alpha = math.atan2(-direction * dx, dy)
+        if polyline:
+            drop = circle.get_y_at_x(left) - circle.get_y_at_x(right)
+            s.alpha = math.atan2(direction * drop, right - left)
+            x_arm = direction * (centre[0] - x_mid) / radius    # positive uphill of the centre
+            y_arm = (centre[1] - y_circ) / radius
+            sn, cs = math.sin(s.alpha), math.cos(s.alpha)
+            s.arms = (x_arm, x_arm*cs - y_arm*sn, x_arm*sn + y_arm*cs)
+            top, scale = centre[1], radius
+        else:
+            # Base angle α from circle geometry
+            dx      = x_mid - circle.cx
+            dy      = circle.cy - y_circ          # always > 0 for lower arc
+            s.alpha = math.atan2(-direction * dx, dy)
+            top, scale = circle.cy, circle.r
         # Moment arm of horizontal inertia / radius, not the base ordinate.
         z = y_surf
         first_moment = 0.0
         for segment in s.layer_segments:
             first_moment += segment["weight"] * (z - segment["height"]/2)
             z -= segment["height"]
-        s.inertia_arm = (circle.cy - first_moment/s.weight_soil) / circle.r
+        s.inertia_arm = (top - first_moment/s.weight_soil) / scale
 
         # ── Per-slice pore pressure (Sprint 9) ────────────────────────────
         # If a PhreaticSurface is provided, compute u at the slip circle base.
@@ -381,4 +445,9 @@ def create_slices(
 
         slices.append(s)
 
+    if cracked and crack.water > 0:
+        x_crack = x_start if right_slide else x_end
+        end = slices[0 if right_slide else -1]
+        end.thrust = GAMMA_W * crack.water**2 / 2
+        end.thrust_arm = (top - circle.get_y_at_x(x_crack) - crack.water/3) / scale
     return slices

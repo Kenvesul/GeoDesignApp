@@ -64,8 +64,7 @@ def plot_retaining_wall(\
     t_base  = float(w.get("t_base", 0.3))
     t_bot   = float(w.get("t_stem_base", 0.35))
     t_top   = float(w.get("t_stem_top", 0.25))
-    Ka      = float(analysis.get("Ka", 0.33))
-    gamma   = float(s["gamma"])
+    layers  = analysis.get("backfill_layers") or []
     gov     = analysis.get("comb2", analysis.get("comb1", {}))
 
     # ── Coordinate system ─────────────────────────────────────────────────────
@@ -94,6 +93,10 @@ def plot_retaining_wall(\
     fill_xs = [x_stem_right, x_stem_rtop, x_stem_rtop, x_fill_right, x_fill_right, x_stem_right]
     fill_ys = [0.0,          H,            H,            H,           0.0,           0.0]
     ax.fill(fill_xs, fill_ys, color=_C_SOIL_RET, alpha=_ALPHA_FILL, zorder=2)
+    for a in layers[:-1]:
+        if a["bottom"] < H:
+            ax.plot([x_stem_rtop + (x_stem_right - x_stem_rtop) * a["bottom"] / H, x_fill_right],
+                    [H - a["bottom"]] * 2, color="#5D4037", linewidth=1.0, linestyle="--", zorder=4)
 
     # ── Ground surface line (retained side) ───────────────────────────────────
     ax.plot([x_stem_rtop, x_fill_right], [H, H],
@@ -122,48 +125,46 @@ def plot_retaining_wall(\
     ax.add_patch(stem_poly)
 
     # ── Active earth pressure diagram ─────────────────────────────────────────
-    # pa(z) = Ka * gamma * z on the plane at the heel, down to the base underside.
-    # The sketch shows level fill; a slope adds height at the heel.
+    # Unfactored soil pressure of Combination 1 on the plane at the heel, down to the
+    # base underside. The sketch shows level fill; a slope adds height at the heel.
     rise = float(w.get("b_heel") or 0.0) * math.tan(math.radians(float(w.get("beta_backfill") or 0.0)))
     H_plane = H + t_base + rise
-    pa_base = Ka * gamma * H_plane   # kPa at base underside
+    pieces = analysis["pressure"]    # [z_top, z_bottom, p_top, p_bottom], z down from the backfill surface
+    pa_base = pieces[-1][3] if pieces else 0.0
+    pa_max = max((max(p[2:]) for p in pieces), default=0.0)
 
-    # Scale to plot coordinates: 1 kPa → 0.01 * B / pa_base * B (normalised)
-    # Choose a display scale so pa_base maps to ~0.35*H in x
-    if pa_base > 0:
-        pressure_scale = 0.35 * H / pa_base   # m/kPa
-    else:
-        pressure_scale = 0.01
+    # The largest pressure is drawn 0.35 H wide, to the LEFT of the stem (toward the excavation).
+    pressure_scale = 0.35 * H / pa_max if pa_max > 0 else 0.01   # m/kPa
+    pa_x_base = x_stem_left - pa_max * pressure_scale
 
-    # Pressure diagram extends to the LEFT of the stem's left face
-    # (active acts toward excavation side)
-    pa_x_top  = x_stem_left                    # no pressure at top
-    pa_x_base = x_stem_left - pa_base * pressure_scale   # pressure at base
-
-    pres_xs = [pa_x_top, pa_x_base, x_stem_left, pa_x_top]
-    pres_ys = [H,        -t_base,    -t_base,      H]
+    pres_xs, pres_ys = [x_stem_left], [H]
+    for z1, z2, p1, p2 in pieces:
+        pres_xs += [x_stem_left - p1 * pressure_scale, x_stem_left - p2 * pressure_scale]
+        pres_ys += [H - z * (H + t_base) / H_plane for z in (z1, z2)]
+    pres_xs.append(x_stem_left)
+    pres_ys.append(-t_base)
     ax.fill(pres_xs, pres_ys, color=_C_ACTIVE, alpha=0.25, zorder=3)
-    ax.plot([pa_x_top, pa_x_base, x_stem_left],
-            [H,        -t_base,    -t_base],
-            color=_C_ACTIVE, linewidth=1.5, zorder=4)
+    ax.plot(pres_xs, pres_ys, color=_C_ACTIVE, linewidth=1.5, zorder=4)
 
     # Pressure label
     ax.text(pa_x_base - 0.05, 0.08,
-            f"p_a = {pa_base:.1f} kPa\n(Ka·γ·{H_plane:.2f} m)",
+            f"p_a = {pa_base:.1f} kPa\nat {H_plane:.2f} m",
             ha="right", va="bottom", fontsize=7, color=_C_ACTIVE,
             bbox=dict(boxstyle="round,pad=0.2", facecolor="white",
                       edgecolor=_C_ACTIVE, alpha=0.85))
 
     # Resultant force arrow
-    Pa = analysis.get("comb1", {}).get("Pa", 0.5 * Ka * gamma * H_plane**2)   # kN/m, soil only
-    arm = H_plane / 3.0 - t_base
+    Pa = analysis["comb1"]["Pa"]   # kN/m, soil only
+    turning = sum((z2 - z1) * (p1 * (H_plane - (z1 + z2) / 2) + (p2 - p1) / 2 * (H_plane - z1 / 3 - 2 * z2 / 3))
+                  for z1, z2, p1, p2 in pieces)
+    arm = (turning / Pa if Pa > 0 else H_plane / 3.0) - t_base
     ax.annotate(
         "", xy=(x_stem_left, arm),
-        xytext=(x_stem_left - pa_base * pressure_scale * 0.66, arm),
+        xytext=(x_stem_left - pa_max * pressure_scale * 0.66, arm),
         arrowprops=dict(arrowstyle="-|>", color=_C_ARROW, lw=1.5),
         zorder=5,
     )
-    ax.text(x_stem_left - pa_base * pressure_scale * 0.33, arm + 0.08,
+    ax.text(x_stem_left - pa_max * pressure_scale * 0.33, arm + 0.08,
             f"Pa = {Pa:.1f} kN/m", ha="center", fontsize=7, color=_C_ARROW)
 
     # ── Dimension annotations ─────────────────────────────────────────────────
@@ -189,7 +190,7 @@ def plot_retaining_wall(\
     br  = gov.get("bearing", {})
     lines = [
         f"Governing: {gov.get('label', '?')}",
-        f"Ka = {Ka:.4f}",
+        "Ka by layer" if layers else f"Ka = {gov['ka']:.4f}",
         f"Sliding  FoS_d = {sl.get('fos_d', '?'):.3f}" if isinstance(sl.get('fos_d'), float) else "Sliding FoS_d = ?",
         f"Overturn FoS_d = {ov.get('fos_d', '?'):.3f}" if isinstance(ov.get('fos_d'), float) else "Overturn FoS_d = ?",
         f"Bearing  η     = {br.get('utilisation', '?'):.3f}" if isinstance(br.get('utilisation'), float) else "Bearing η = ?",
@@ -205,9 +206,17 @@ def plot_retaining_wall(\
     )
 
     # ── Soil label ────────────────────────────────────────────────────────────
-    ax.text(x_fill_right - 0.1, H / 2,
-            f"{s['name']}\nγ = {s['gamma']:.1f} kN/m³\nφ' = {s.get('phi_k', '?'):.1f}°",
-            ha="right", va="center", fontsize=7, color="#5D4037", alpha=0.8)
+    if layers:
+        for a in layers:
+            if a["top"] < H:
+                low = min(a["bottom"], H)
+                ax.text(x_fill_right - 0.1, H - (a["top"] + 3 * low) / 4,
+                        f"{a['name']}: γ {a['gamma']:.1f}, φ' {a['phi_k']:.1f}°, c' {a['c_k']:.1f}",
+                        ha="right", va="center", fontsize=7, color="#5D4037", alpha=0.9, zorder=7)
+    else:
+        ax.text(x_fill_right - 0.1, H / 2,
+                f"{s['name']}\nγ = {s['gamma']:.1f} kN/m³\nφ' = {s['phi_k']:.1f}°",
+                ha="right", va="center", fontsize=7, color="#5D4037", alpha=0.8)
 
     # ── Axes tidying ──────────────────────────────────────────────────────────
     x_min = min(pa_x_base - 0.3, -0.6)

@@ -2,8 +2,8 @@
 
 > **AI verification warning: not approved for design.** The two slope
 > counterexamples no longer pass. On 21 December 2026 the audit returned
-> 0 HOLD and 18 REVIEW flags: 13 explained in the
-> [correction report](docs/ENGINEERING_CORRECTIONS.md) and 5 values less cautious
+> 0 HOLD and 19 REVIEW flags: 13 explained in the
+> [correction report](docs/ENGINEERING_CORRECTIONS.md) and 6 values less cautious
 > than a [published example](docs/VALIDATION.md). Recalculate old projects from
 > inputs before comparing or exporting. No geotechnical engineer has reviewed the
 > software yet. See also the [original audit](docs/ENGINEERING_VERIFICATION.md).
@@ -24,11 +24,11 @@ GeoDesignApp is a teaching and calculation-exploration application with five geo
 
 | Module | Methods & Capabilities | Standard | Example coverage (not overall validation) |
 |---|---|---|---|
-| **Slope Stability** | Bishop Simplified, Ordinary (Fellenius) & Spencer (1967) cross-checks, infinite-slope check, multi-layer stratigraphy, phreatic surface or `r_u`, crest surcharge, TBDY 2018 pseudo-static seismic (`kh`/`kv`), FoS contour heatmap, full slice audit & search diagnostics | EC7 §11 (DA1/DA2/DA3) & TBDY 2018 | Dry planar hand check; other slope analogues and comparison tests |
+| **Slope Stability** | Bishop Simplified, Ordinary (Fellenius) & Spencer (1967) cross-checks, infinite-slope check, non-circular surfaces (Spencer), tension crack with water, multi-layer stratigraphy, phreatic surface or `r_u`, crest surcharge, TBDY 2018 pseudo-static seismic (`kh`/`kv`), FoS contour heatmap, full slice audit & search diagnostics | EC7 §11 (DA1/DA2/DA3) & TBDY 2018 | Dry planar hand check; other slope analogues and comparison tests |
 | **Spread Foundations** | EC7 Annex D bearing capacity (strip/pad/rectangular, `e_B`/`e_L`, inclined `Hk`), sliding, Steinbrenner immediate settlement, Boussinesq + Terzaghi primary consolidation & `t_95` | EC7 §6, Annex D | Dry centered strip hand check; settlement regression tests |
-| **Retaining Walls** | Cantilever, L-wall & counterfort walls, Rankine/Coulomb (`δ`, `β`), distinct foundation soil, GEO sliding & bearing (shear key noted, not credited), **EQU overturning**, base pressure middle-third check, stem `M_max`/`V_max` | EC7 §9, Tables A.2–A.4 | JRC A.4 thrust; sliding hand checks |
+| **Retaining Walls** | Cantilever, L-wall & counterfort walls, Rankine/Coulomb (`δ`, `β`), layered backfill (Rankine, level ground), distinct foundation soil, GEO sliding & bearing (shear key noted, not credited), **EQU overturning**, base pressure middle-third check, stem `M_max`/`V_max` | EC7 §9, Tables A.2–A.4 | JRC A.4 thrust; sliding hand checks |
 | **Axial Pile Capacity** | Driven, bored & CFA piles (concrete/steel), multi-layer soil profile with Tomlinson α-method (clay) & Meyerhof β-method (sand), groundwater depth, Skempton/Meyerhof base resistance, EC7 R1 & R4 factors | EC7 §7, Tables A.6/A.7 | One-layer clay shaft/base arithmetic check |
-| **Embedded Sheet Piles** | Blum free-earth support solver (propped top/mid/custom `z_prop`), surcharge, water on both sides, unplanned excavation allowance; cantilever not assessed, embedment `d_design`, prop force `T`, `M_max` & depth `z_Mmax`, two-panel section + pressure diagram | EC7 §9.7 | Dry top-prop force and moment equilibrium check |
+| **Embedded Sheet Piles** | Free-earth support solver (propped top/mid/custom `z_prop`) and cantilever walls (simplified fixed-earth), surcharge, water on both sides, unplanned excavation allowance; movement not calculated, embedment `d_design`, prop force `T`, `M_max` & depth `z_Mmax`, two-panel section + pressure diagram | EC7 §9.7 | Dry top-prop force and moment equilibrium check |
 
 ---
 

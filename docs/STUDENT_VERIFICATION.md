@@ -59,10 +59,11 @@ They check a calculation and its input/output mapping, not every option.
 
 ### Boundary exercise you can run
 
-Use the dry 6 m sheet-pile example above. Select **Cantilever** and run. Then
-switch back to a top prop, set water-table depth to **6.5 m**, and run again.
-Both should give an input explanation, not a design result. The original
-software produced plausible-looking numbers for both unsupported cases.
+Use the dry 6 m sheet-pile example above with a top prop, set water-table depth
+to **6.5 m**, and run. This should give an input explanation, not a design
+result. Then clear the water, select **Cantilever** and compare the embedment
+and moment with the propped wall. The original software produced
+plausible-looking numbers for both cases without covering either.
 This is a synthetic edge check inspired by the need to separate the
 support and water assumptions, not a simulation of Nicoll Highway.
 

@@ -134,7 +134,7 @@ def test_malformed_requests_return_errors_and_never_raise(kind, bad):
     ("pile", layers(c_k=10), "ignored for sand"), ("pile", dict(z_w=30), "below the pile toe"),
     ("sheet_pile", dict(c_k=10), "Cohesion is ignored"), ("sheet_pile", dict(h_retained=14), "Retained height"),
     ("slope", dict(phreatic_surface_points=[[10, 0], [30, 5]]), "whole slope"),
-    ("slope", dict(slope_points=[[0, 0], [10, 0], [14, 10], [45, 10]], c_k=30), "Tension cracks"),
+    ("slope", dict(slope_points=[[0, 0], [10, 0], [14, 10], [45, 10]], c_k=30), "Wedge and toppling"),
 ])
 def test_doubtful_input_runs_with_a_warning(kind, change, text):
     out = RUN[kind][0]({**RUN[kind][2], **change})

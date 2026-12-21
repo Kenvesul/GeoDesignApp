@@ -18,27 +18,32 @@ that differs by more than SAME must name them. No input is tuned to improve a ma
 import argparse
 import sys
 from functools import partial
-from math import exp, pi, radians, sin, tan
+from math import atan2, cos, exp, hypot, inf, pi, radians, sin, sqrt, tan
 from pathlib import Path
 from typing import NamedTuple
+
+import numpy as np
 
 import api
 from core.bearing_capacity import bearing_resistance_ec7
 from core.limit_equilibrium import bishop_simplified, ordinary_method, spencer_method
 from core.pile_capacity import _run_pile_combination
 from core.seepage import PhreaticSurface
-from core.sheet_pile_analysis import _max_bending_moment, _net_pressure, _solve_toe
+from core.sheet_pile_analysis import _max_bending_moment, _net_pressure, _NetPressure, _solve_cantilever, _solve_toe
 from core.slicer import create_slices
 from core.wall_analysis import analyse_wall_da1
 from models.foundation import Foundation
-from models.geometry import SlipCircle, SlopeGeometry
+from models.geometry import SlipCircle, SlipPolyline, SlopeGeometry, TensionCrack
 from models.pile import Pile
 from models.soil import Soil
+from models.stratigraphy import SoilLayer, Stratigraphy
 from models.surcharge import UniformSurcharge
 from models.wall_geometry import RetainingWall
 
 from . import ec7
-from .reference import circle_methods, root, sheet, sweep
+from .reference import (
+    arc_corners, cantilever, circle_methods, lowest_ordinary, rankine_cantilever, root, sheet, surface_spencer, sweep,
+)
 from .slopes import case_inputs, reflect
 
 SAME = .02              # app and publication within this band need no explanation
@@ -50,6 +55,8 @@ ORR = "https://www.is-argebau.de/Dokumente/42310413.pdf"
 SLIDE1 = "https://www.rocscience.com/downloads/slide/Slide_VerificationManual_Part1.pdf"
 SLIDE2 = "https://www.rocscience.com/downloads/slide/Slide_VerificationManual_Part2.pdf"
 GEOSTUDIO = "https://files.seequent.com/PDFs/Geostudio-Slope%20Stability%20Verification%20Manual-Oct2022.pdf"
+ANBAR = "https://uoanbar.edu.iq/eStoreImages/Bank/32562.pdf"
+FHWA = "https://rosap.ntl.bts.gov/view/dot/58542/dot_58542_DS1.pdf"
 LODALEN = ("https://bentleysystems.service-now.com/sys_attachment.do"
            "?sys_id=09696321976e125081d373b0f053af62")
 
@@ -94,14 +101,14 @@ class Row(NamedTuple):
 # Published examples the app cannot run. Not counted as evidence.
 NOT_COVERED = (
     ("Orr Example 4, piles from load tests", f"{ORR}#page=21", "No correlation factors for load tests."),
-    ("Orr Example 6, cantilever sheet pile", f"{ORR}#page=29", "Only propped or anchored walls are calculated."),
     ("Orr Example 7, anchored quay wall", f"{ORR}#page=33", "No tidal lag or seepage around the toe."),
     ("JRC A.3.5, consolidation of a layered clay", f"{JRC}#page=126",
      "Stress and compressibility are read from graphs, so the case cannot be repeated from numbers."),
     ("ACADS 1(c) and 1(d)", f"{SLIDE1}#page=16", "Sloping soil layers."),
-    ("ACADS 1(b)", f"{SLIDE1}#page=12", "Tension crack."),
     ("Eurocode 7 earth dam", f"{GEOSTUDIO}#page=100", "Needs a seepage calculation."),
-    ("Fredlund and Krahn, weak layer", f"{SLIDE1}#page=79", "The slip surface is not a circle."),
+    ("Arai and Tagyo 2", f"{SLIDE1}#page=62", "Sloping soil layers."),
+    ("Zhu 2003, layered slope with a crack and earthquake load", f"{SLIDE2}#page=31", "Sloping soil layers."),
+    ("Baker and Leshchinsky 2001, dam with a clay core", f"{SLIDE2}#page=6", "Vertical zones of soil."),
 )
 
 
@@ -243,7 +250,21 @@ def walls():
         yield row(f"{_name(key)} stem design moment, kNm/m", moment, theirs["stem_M"], stem["M_Ed"], plain["stem_M"])
 
 
-# ── Anchored sheet pile ───────────────────────────────────────────────────────
+    # The source gives the pressure on a 6 m plane. In the app that is the stem plus the base slab.
+    for n, page, phi, thrust, arm in ((1, 13, 30, 100.5, 1.96), (2, 19, 36, 83.67, None)):
+        out = _ok(api.run_wall_analysis, H_wall=5.5, t_base=.5, B_base=4, B_toe=1, t_stem_base=.4, t_stem_top=.4,
+                  backfill_layers=[dict(gamma=16, phi_k=30, depth_bottom=3), dict(gamma=19, phi_k=phi)],
+                  gamma_found=19, phi_k_found=34)
+        force, moment = ec7.layered_active([(3, 16, 30, 0), (99, 19, phi, 0)], 6)[:2]
+        row = partial(Row, "Retaining wall", f"FHWA NHI-99-026, Exercise {n}, two layers", f"{FHWA}#page={page}",
+                      "screen")
+        yield row("active thrust, kN/m", thrust, force, out["comb1"]["Pa"], force)
+        if arm:       # Exercise 2 prints "about 2.0 m", but its own numbers give 2.08 m
+            yield row("height of the thrust, m", arm, moment/force,
+                      out["equ_overturn"]["MO_perm_char"]/out["comb1"]["Pa"], moment/force)
+
+
+# ── Sheet piles ────────────────────────────────────────────────────────────────
 
 def sheet_piles():
     row = partial(Row, "Sheet pile", "JRC A.7, anchored wall", f"{JRC}#page=152")
@@ -271,6 +292,40 @@ def sheet_piles():
                 ("anchor force, kN/m", force, t, "T_k"), ("bending moment, kNm/m", moment, m, "M_max")):
             yield row("screen", f"{_name(key)} {quantity}", printed, theirs, screen[key][field],
                       check[field], "high", rankine)
+    yield from _cantilevers()
+
+
+def _cantilevers():
+    """Walls without a prop."""
+    screen = _ok(api.run_sheet_pile_analysis, h_retained=3, phi_k=37, gamma=20, q=10, z_w=1.5, prop_type="cantilever")
+    cause = ("The screen has no wall friction (Rankine) and hydrostatic water. The source uses friction of 2/3 φ' and "
+             "lets the water pressure fall along the seepage path.")
+    for key, page, ka, kp, depth, moment in (("comb1", 31, .21, 8.6, 3.40, 128), ("comb2", 31, .27, 5.5, 4.73, 163)):
+        f = ec7.COMBINATIONS[key]
+        reading = ec7.orr_cantilever(ka, kp, f["g"], f["q"])
+        check = rankine_cantilever(3, 20, ec7.design_phi(37, f["phi"]), 10, 1.5, f["g"], f["q"], overdig=.3)
+        row = partial(Row, "Sheet pile", "Orr Example 6, cantilever wall", f"{ORR}#page={page}", "screen")
+        yield row(f"{_name(key)} depth below the planned level, m", depth, reading[0], screen[key]["d_min"],
+                  check["d_min"], "high", cause)
+        yield row(f"{_name(key)} bending moment, kNm/m", moment, reading[1], screen[key]["M_max"], check["M_max"],
+                  "high", cause)
+
+    # Water at one level on both sides, so only the unit weight changes at 2 m.
+    ka = ec7.rankine(32)
+    dry, wet = 15.9, 19.33 - 9.81
+    load, below = (_NetPressure(0, ((0, k*dry), (2, k*(wet - dry)), (5, -wet/k))) for k in (ka, 1/ka))
+    pivot, extra, _, _, moment = _solve_cantilever(load, below, 5)
+
+    def side(k):
+        return lambda z: k*(dry*np.minimum(z, 2) + wet*np.maximum(0, z - 2)) - wet/k*np.maximum(0, z - 5)
+
+    check = cantilever(side(ka), side(1/ka), 5)
+    row = partial(Row, "Sheet pile", "University of Anbar Example 4.1, cantilever wall", f"{ANBAR}#page=14", "engine")
+    yield row("theoretical depth, m", 5.46, check["full_depth"], pivot - 5 + extra,
+              check["d0"] + max(.2*check["d0"], check["needed"]), "high",
+              "The source solves force and moment together, then adds 30 %. The app finds the depth from moments alone "
+              "and adds 20 %, which covers the difference.", .015)    # its own equation gives 5.40, printed with 4.74 as 4.8
+    yield row("bending moment, kNm/m", 209.39, check["M_max"], moment, check["M_max"])
 
 
 # ── Piles ─────────────────────────────────────────────────────────────────────
@@ -339,15 +394,28 @@ def _slope_cases():
     def simple(points, gamma, phi, c, **more):
         return dict(slope_points=points, gamma=gamma, phi_k=phi, c_k=c, **more)
 
+    lower = "The app finds a lower surface than the source."
     yield "ACADS 1(a), simple slope", f"{SLIDE1}#page=8", known["acads"], 20, dict(bishop=.987), {}
+    yield ("ACADS 1(b), crack full of water", f"{SLIDE1}#page=12",
+           simple(reflect([(20, 25), (30, 25), (50, 35), (70, 35)]), 20, 10, 32, crack_depth=3.8703, crack_water=3.8703),
+           20, dict(bishop=1.596, spencer=1.592), {})
+    yield ("ACADS 3(a), thin weak seam", f"{SLIDE1}#page=32",
+           dict(slope_points=reflect([(20, 27.75), (43, 27.75), (67.5, 40), (84, 40)]), noncircular=True, model_floor=20,
+                stratigraphy=[dict(soil_name=name, gamma=18.84, phi_k=phi, c_k=c, depth_bottom=z)
+                              for name, phi, c, z in (("top", 20, 28.5, 13), ("seam", 10, 0, 13.5),
+                                                      ("base", 20, 28.5, None))]), 20,
+           dict(noncircular=1.258), dict(noncircular=lower + " The range accepted by the source is 1.24 to 1.27."))
     yield ("Arai and Tagyo 1, dry", f"{SLIDE1}#page=59",
-           simple(reflect([(0, 15), (18, 15), (48, 35), (66, 35)]), 18.82, 15, 41.65), 0, dict(bishop=1.409), {})
-    yield "Arai and Tagyo 3, with water", f"{SLIDE1}#page=65", known["arai"], 0, dict(bishop=1.117), {}
+           simple(reflect([(0, 15), (18, 15), (48, 35), (66, 35)]), 18.82, 15, 41.65, noncircular=True), 0,
+           dict(bishop=1.409, noncircular=1.388), {})
+    yield ("Arai and Tagyo 3, with water", f"{SLIDE1}#page=65", dict(known["arai"], noncircular=True), 0,
+           dict(bishop=1.117, noncircular=1.094), {})
     yield ("Yamagami and Ueta 1988", f"{SLIDE1}#page=68",
-           simple(reflect([(0, 5), (5, 5), (15, 10), (25, 10)]), 17.64, 10, 9.8), 0,
-           dict(ordinary=1.282, bishop=1.348), {})
+           simple(reflect([(0, 5), (5, 5), (15, 10), (25, 10)]), 17.64, 10, 9.8, noncircular=True), 0,
+           dict(ordinary=1.282, bishop=1.348, noncircular=1.324), {})
     yield ("Spencer 1969, ru = 0.5", f"{SLIDE1}#page=71",
-           simple([(0, 40), (10, 40), (70, 10), (80, 10)], 18, 40, 10.8, ru=.5), 0, dict(spencer=1.02), {})
+           simple([(0, 40), (10, 40), (70, 10), (80, 10)], 18, 40, 10.8, ru=.5, noncircular=True), 0,
+           dict(spencer=1.02, noncircular=1.01), {})
     yield "Low 1989, layered clay", f"{SLIDE1}#page=83", known["low"], 0, dict(bishop=1.439), {}
     yield "Li and Lumb, ru = 0.2", f"{SLIDE1}#page=117", known["li_lumb"], 0, dict(bishop=1.339), {}
     for case, page, soil, value in (
@@ -362,15 +430,33 @@ def _slope_cases():
            dict(spencer=2.76), dict(spencer=""))
     yield ("Yamagami 2000, without piles", f"{SLIDE2}#page=40",
            simple(reflect([(-6, 0), (0, 0), (8, 4), (12, 4)]), 15.68, 10, 4.9), -10, dict(bishop=1.10), {})
+    ordinary = ("The source searches for the lowest Ordinary factor. The app reports the Ordinary factor of the "
+                "Bishop circle, for comparison only.")
     ground, water = ([(x*FT, y*FT) for x, y in line] for line in (
         ((0, 150), (70, 150), (170, 100), (245, 100)), ((0, 140), (70, 140), (170, 100), (245, 100))))
     yield ("Pockoski and Duncan 2000, slope 1", f"{SLIDE2}#page=42",
            simple(ground, 120*PCF, 30, 300*PSF, phreatic_surface_points=water), 75*FT,
            dict(ordinary=1.05, bishop=1.29, spencer=1.30),
-           dict(ordinary="The source searches for the lowest Ordinary factor. The app reports the Ordinary "
-                         "factor of the Bishop circle, for comparison only."))
+           dict(ordinary=ordinary))
+    water = [(x*FT, y*FT) for x, y in ((0, 140), (70, 140), (170, 100), (240, 100))]
+    yield ("Pockoski and Duncan 2000, slope 2, dry crack", f"{SLIDE2}#page=43",
+           simple([(x*FT, y*FT) for x, y in ((0, 150), (70, 150), (170, 100), (240, 100))], 120*PCF, 30, 300*PSF,
+                  phreatic_surface_points=water, crack_depth=5.5*FT, crack_water=0), 75*FT,
+           dict(ordinary=1.03, bishop=1.29, spencer=1.30), dict(ordinary=ordinary))
+    yield ("Pockoski and Duncan 2000, slope 3, clay layer and dry crack", f"{SLIDE2}#page=44",
+           dict(slope_points=[(x*FT, y*FT) for x, y in ((0, 150), (75, 150), (200, 100), (270, 100))],
+                stratigraphy=[dict(soil_name="sandy clay", gamma=130*PCF, phi_k=35, c_k=300*PSF, depth_bottom=60*FT),
+                              dict(soil_name="plastic clay", gamma=130*PCF, phi_k=25, c_k=0, depth_bottom=None)],
+                phreatic_surface_points=[(x*FT, y*FT) for x, y in ((0, 140), (75, 140), (200, 100), (270, 100))],
+                crack_depth=6*FT, crack_water=0, noncircular=True, model_floor=85*FT), 85*FT,
+           dict(bishop=1.42, spencer=1.42, noncircular=1.40), dict(noncircular=lower))
     yield ("Greco 1996, layered slope", f"{GEOSTUDIO}#page=32", known["greco"], 0, dict(bishop=1.412),
-           dict(bishop="The source's slip surface is not a circle (its Figure 38). The app searches circles only."))
+           dict(bishop="The source's slip surface is not a circle (its Figure 38). This row is the app's circle only. The "
+                       "app does not pass a layered slope on circles alone; its non-circular check is in the next row."))
+    deep = [dict(layer, depth_bottom=74 if layer["depth_bottom"] == 75 else layer["depth_bottom"])
+            for layer in known["greco"]["stratigraphy"]]
+    yield ("Greco 1996, layered slope, non-circular", f"{SLIDE1}#page=73",
+           dict(known["greco"], stratigraphy=deep, noncircular=True), 0, dict(noncircular=1.398), {})
     yield "James Bay dykes", f"{GEOSTUDIO}#page=97", known["james_bay"], 5.5, dict(bishop=1.461), {}
     yield "Lodalen 1954 landslide", f"{LODALEN}#page=130", known["lodalen"], 0, dict(bishop=.951), {}
 
@@ -392,6 +478,42 @@ def slopes():
             yield Row("Slope", "Fredlund and Krahn 1977, given circle", f"{SLIDE1}#page=78", "engine",
                       f"{name.capitalize()} factor, {label}", value, check[name], method(slices, ru=ru).fos, check[name])
 
+    # Fredlund and Krahn's circle, cut off by a weak layer 1 ft thick
+    back, cut, toe = (sqrt(circle[2]**2 - (circle[1] - y*FT)**2) for y in (60, 15, 20))
+    surface = (arc_corners(circle, (circle[0] - back, circle[0] - cut), 40)
+               + arc_corners(circle, (circle[0] + cut, circle[0] + toe), 10))
+    layers = [(16*FT, *soil), (15*FT, 120*PCF, 10, 0)]
+    profile = Stratigraphy([SoilLayer(Soil("FK", *soil), 44*FT), SoilLayer(Soil("weak", 120*PCF, 10, 0), inf)])
+    for label, ru, line, value in (("dry", 0, None, 1.373), ("ru = 0.25", .25, None, 1.118),
+                                   ("water line", 0, water, 1.245)):
+        slices = create_slices(SlopeGeometry(points), SlipPolyline(surface), stratigraphy=profile, num_slices=100,
+                               phreatic_surface=PhreaticSurface(line) if line else None)
+        check = surface_spencer(points, surface, None, ru=ru, water=line, layers=layers)["fos"]
+        yield Row("Slope", "Fredlund and Krahn 1977, circle cut by a weak layer", f"{SLIDE1}#page=79", "engine",
+                  f"Spencer factor, {label}", value, check, spencer_method(slices, ru=ru).fos, check)
+
+    points = reflect([(20, 27.75), (43, 27.75), (67.5, 40), (84, 40)])
+    surface = reflect([(20, 0), (41.85, 27.75), (44, 26.5), (63.5, 27), (73.31, 40), (84, 0)])[1:-1]
+    profile = Stratigraphy([SoilLayer(Soil(name, 18.84, phi, c), z) for name, phi, c, z in (
+        ("top", 20, 28.5, 13), ("seam", 10, 0, 13.5), ("base", 20, 28.5, inf))])
+    check = surface_spencer(points, surface, None, layers=[(27, 18.84, 20, 28.5), (26.5, 18.84, 10, 0)])["fos"]
+    slices = create_slices(SlopeGeometry(points), SlipPolyline(surface), stratigraphy=profile, num_slices=100)
+    yield Row("Slope", "ACADS 3(b), given surface in a weak seam", f"{SLIDE1}#page=35", "engine", "Spencer factor",
+              1.277, check, spencer_method(slices).fos, check)
+
+    # Priest's block on one plane has an exact solution
+    points, crack = [(0, 30), (60 - 17.321, 30), (60, 0), (85, 0)], TensionCrack(15, 3.75)
+    top = 60 - 25.981
+    area = (30*(60 - 17.321 - top) + 30*17.321/2) - 15*25.981/2
+    slope, length = atan2(15, 25.981), hypot(15, 25.981)
+    lift, thrust = 9.81*3.75*length/2, 9.81*3.75**2/2
+    exact = ((20*length + (25*area*cos(slope) - lift - thrust*sin(slope))*tan(radians(30)))
+             / (25*area*sin(slope) + thrust*cos(slope)))
+    slices = create_slices(SlopeGeometry(points), SlipPolyline([(top, 15), (60, 0)]), soil=Soil("rock", 25, 30, 20),
+                           num_slices=100, crack=crack, phreatic_surface=PhreaticSurface([(0, 18.75), (top, 18.75), (60, 0)]))
+    yield Row("Slope", "Priest 1993, block below a crack with water", f"{SLIDE2}#page=38", "engine", "Factor on a plane",
+              1.049, exact, spencer_method(slices).fos, exact)
+
     for case, link, params, bottom, values, causes in _slope_cases():
         out = _ok(api.run_slope_analysis, num_slices=40, **params)
         points = params["slope_points"]
@@ -401,16 +523,28 @@ def slopes():
                    layer["phi_k"], layer["c_k"]) for layer in params.get("stratigraphy", ())] or None
         options = dict(layers=layers, ru=params.get("ru", 0), water=params.get("phreatic_surface_points"))
         found = out["critical_circle"]
-        replay = circle_methods(points, (found["cx"], found["cy"], found["r"]), soil, found["span"], **options)
+        crack = out["crack"] or dict(depth=0, water=0, x=None)
+        span, filled = (found["span"], 0) if crack["x"] is None else ((crack["x"], found["span"][1]), crack["water"])
+        replay = circle_methods(points, (found["cx"], found["cy"], found["r"]), soil, span, crack=filled, **options)
         # The till below the James Bay clay is impenetrable in the source.
         trials = dict(options, layers=layers[:-1]) if case.startswith("James") else options
-        best = sweep(points, layers[0][1:] if layers else soil, bottom, n=80, divisions=12, **trials)
-        theirs = circle_methods(points, best["circle"], soil, best["span"], **options)
+        best = sweep(points, layers[0][1:] if layers else soil, bottom, n=80, divisions=12,
+                     crack=(crack["depth"], crack["water"]), **trials)
+        theirs = circle_methods(points, best["circle"], soil, best["span"], crack=crack["water"], **options)
+        if "ordinary" in causes:
+            theirs["ordinary"] = lowest_ordinary(points, soil, best, bottom, drop=crack["depth"], **options)
+        other = out["methods"]["noncircular_spencer"]
+        if other["enabled"]:
+            replay["noncircular"] = theirs["noncircular"] = surface_spencer(
+                points, other["surface"], soil, crack=crack["water"] if other["crack_used"] else 0, **options)["fos"]
         for name, value in values.items():
-            field = {"ordinary": "fos_ordinary", "bishop": "fos_char_circular", "spencer": "fos_spencer"}[name]
-            yield Row("Slope", case, link, "screen", f"{name.capitalize()} factor", value, theirs[name], out[field],
+            field = {"ordinary": "fos_ordinary", "bishop": "fos_char_circular", "spencer": "fos_spencer"}.get(name)
+            yield Row("Slope", case, link, "screen", "Non-circular Spencer factor" if field is None else
+                      f"{name.capitalize()} factor", value, theirs[name], other["fos"] if field is None else out[field],
                       replay[name], "low", causes.get(name, ""),
-                      reading_tol=OTHER_SURFACE if name in causes else .02, app_tol=.004)
+                      # The lowest Ordinary factor is searched here in finer steps than in the source
+                      reading_tol=.02 if name not in causes else .04 if name == "ordinary" else OTHER_SURFACE,
+                      app_tol=.004)
 
     # Combination 2 with a permanent load. The source gives the water line only as a drawing.
     points = reflect([(0, 5), (30, 5), (50, 15), (80, 15)])
@@ -482,7 +616,7 @@ replace a review by a qualified geotechnical engineer. See [REVIEW_CHECKLIST.md]
 | App | GeoDesignApp. |
 | Independent check | Separate code with the app's assumptions. It must return the app's number. |
 | ᴱ | Run on the app's equations with options the screens do not offer, such as the source's wall friction. |
-| * | The source used another slip surface, so its number cannot be recalculated on the app's circle. |
+| * | The source used another slip surface, so its number cannot be recalculated on the app's surface. |
 
 Within {SAME:.0%} counts as the same. "Safer" means the app is more cautious than the source, "less safe" means less
 cautious. C1 and C2 are the two combinations of Design Approach 1.

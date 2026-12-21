@@ -102,7 +102,7 @@ class PilePage(AnalysisPage):
         left_layout.addLayout(preset_row)
 
         # Pile properties group
-        pile_grp = QGroupBox("Pile Geometry & Installation")
+        pile_grp = QGroupBox("Pile Geometry && Installation")
         pile_form = QFormLayout(pile_grp)
         pile_form.setSpacing(8)
 

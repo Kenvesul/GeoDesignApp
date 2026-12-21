@@ -7,7 +7,8 @@ import api
 from core.bearing_capacity import bearing_factors_ec7
 from core.boussinesq import stress_below_centre
 
-from .reference import sheet
+from . import ec7
+from .reference import rankine_cantilever, sheet
 
 
 def calculate(fn, p):
@@ -19,7 +20,7 @@ def calculate(fn, p):
 
 def check(label, value, expected, tolerance, *, kind="analytic"):
     return dict(label=label, actual=value, reference=expected, absolute_tolerance=tolerance,
-                difference=value-expected, within=abs(value-expected) <= tolerance, kind=kind)
+                difference=value-expected, within=bool(abs(value-expected) <= tolerance), kind=kind)
 
 
 def design_phi(phi, factor):
@@ -110,6 +111,24 @@ def walls():
                 1, 0, kind="guard")
 
 
+    level = [(2, 17, 28, 0), (4, 19, 35, 0), (99, 20, 26, 5)]
+    layered = calculate(api.run_wall_analysis, dict(
+        H_wall=5, B_base=3.9, B_toe=.9, t_stem_base=.5, t_stem_top=.5, t_base=.6, surcharge_kpa=10,
+        gamma_found=20, phi_k_found=34, c_k_found=0, backfill_layers=[
+            dict(gamma=g, phi_k=phi, c_k=c, depth_bottom=None if z == 99 else z) for z, g, phi, c in level]))
+    for key in ("comb1", "comb2"):
+        args = (5, 3.9, .9, .5, .6, None, None, 0, 10, key)
+        options = dict(phi_found=34, gamma_found=20, layers=level)
+        ref, out = ec7.wall(*args, **options), layered[key]
+        for name, value, target, tol in (
+                ("H kN/m", out["sliding"]["H_drive"], ref["H"], .05),
+                ("overturning kNm/m", out["overturn"]["MO"], ref["M_overturning"], .1),
+                ("restoring kNm/m", out["overturn"]["MR"], ref["M_restoring"], .1),
+                ("bearing use", out["bearing"]["utilisation"], ec7.worst_wall(*args, **options)["bearing_use"], .002),
+                ("stem M kNm/m", layered["stem"]["design"][key]["M_Ed"], ref["stem_M"], .1)):
+            yield check(f"three-layer backfill {name} {key}", value, target, tol)
+
+
 def piles():
     def run(lengths, strengths, g=200, q=50, alpha=None):
         return calculate(api.run_pile_analysis, dict(
@@ -154,7 +173,18 @@ def sheets():
         unsafe = out["ok"] and bool(out["passes"]) and not all(
             out[k]["converged"] for k in ("comb1", "comb2"))
         yield check(f"nonconverged PASS phi={phi}", int(unsafe), 0, 0, kind="guard")
-    for case in (dict(prop_type="cantilever"), dict(z_w=6), dict(z_w=6.5)):
+    for h, phi, q, water in ((3, 37, 10, 1.5), (4, 30, 0, None), (5, 34, 20, 2)):
+        out = calculate(api.run_sheet_pile_analysis,
+                        dict(h_retained=h, gamma=20, phi_k=phi, q=q, z_w=water, prop_type="cantilever"))
+        for key, g, g_g, g_q in (("comb1", 1, 1.35, 1.5), ("comb2", 1.25, 1, 1.3)):
+            ref = rankine_cantilever(h, 20, design_phi(phi, g), q, water, g_g, g_q, overdig=min(.5, .1*h))
+            label = f"cantilever h={h} phi={phi} q={q} water={water} {key}"
+            for metric, theirs, tol in (("d0", "d0", .001), ("R_toe", "R", .05), ("d_min", "d_min", .001),
+                                        ("M_max", "M_max", .05), ("z_Mmax", "peak_from_top", .001)):
+                yield check(f"{label} {metric}", out[key][metric], ref[theirs], tol)
+            short = out[key]["d0"] + out[key]["d_extra"] < ref["full_depth"]
+            yield check(f"{label} shorter than force and moment equilibrium need", int(short), 0, 0, kind="guard")
+    for case in (dict(support="fixed"), dict(prop_type="cantilever", z_prop=-2), dict(z_w=6), dict(z_w=6.5)):
         out = api.run_sheet_pile_analysis(dict(base, **case))
         yield check(f"reject {case}", int(not out["ok"] and "d_design" not in out),
                     1, 0, kind="guard")

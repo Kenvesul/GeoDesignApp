@@ -227,6 +227,8 @@ def ordinary_method(
     """
     if not slices:
         raise ValueError("slices list is empty — cannot compute FoS.")
+    if slices[0].arms is not None:
+        raise ValueError("The Ordinary method needs a circular surface.")
     # Allow ru=0 even when slice.u values are set (they override the scalar ru).
     _has_per_slice_u = any(getattr(s, "u", None) is not None for s in slices)
     if not _has_per_slice_u and not (0.0 <= ru < 1.0):
@@ -259,10 +261,14 @@ def ordinary_method(
         # Pore pressure already resolved (per-slice or scalar ru)
         # Effective normal force on the base
         n_eff = s.weight * cos_a - u * arc_len           # kN/m
+        if s.thrust:                                     # water in a tension crack
+            n_eff -= s.thrust * sin_a
 
         # Resistance and driving contributions
         resist  = c_prime * arc_len + n_eff * math.tan(phi_rad)
         driving = s.weight * sin_a
+        if s.thrust:
+            driving += s.thrust * s.thrust_arm
 
         sum_resist  += resist
         sum_driving += driving
@@ -300,9 +306,11 @@ def ordinary_method(
 # ============================================================
 
 def _actions(slices, ru, kh, kv):
-    """Vertical load, horizontal inertia and external moment divided by R.
+    """Vertical load, horizontal load, driving term, pore pressure and external moment / R.
 
-    Surcharge is a vertical surface force, not an attached seismic mass.
+    Horizontal loads are inertia and the water in a tension crack. On a circle
+    the driving term is the external moment. On a polyline it is the load along
+    the base. Surcharge is a vertical surface force, not an attached seismic mass.
     Positive kv is upward. Water pressures are unchanged by the inertial load.
     """
     if not slices:
@@ -317,8 +325,16 @@ def _actions(slices, ru, kh, kv):
             raise ValueError("Seismic action requires a slice centroid and circle radius.")
         vertical = s.weight - kv * s.weight_soil
         horizontal = kh * s.weight_soil
-        drive = vertical * math.sin(s.alpha) + horizontal * (s.inertia_arm or 0)
-        rows.append((vertical, horizontal, drive, u))
+        moment = horizontal * (s.inertia_arm or 0)
+        if s.thrust:
+            horizontal += s.thrust
+            moment += s.thrust * s.thrust_arm
+        if s.arms is None:
+            drive = moment = vertical * math.sin(s.alpha) + moment
+        else:
+            drive = vertical * math.sin(s.alpha) + horizontal * math.cos(s.alpha)
+            moment += vertical * s.arms[0]
+        rows.append((vertical, horizontal, drive, u, moment))
     _validate_driving_sum(sum(row[2] for row in rows), sum(s.weight for s in slices),
                           "Net driving moment / radius")
     return rows
@@ -332,10 +348,12 @@ def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) ->
     """
     if max_iter < 1 or not math.isfinite(tol) or tol <= 0:
         raise ValueError("Positive iteration limit and tolerance required.")
+    if slices and slices[0].arms is not None:
+        raise ValueError("Bishop's method needs a circular surface.")
     actions = _actions(slices, ru, kh, kv)
     drive = sum(row[2] for row in actions)
     terms = []
-    for s, (vertical, _, _, u) in zip(slices, actions):
+    for s, (vertical, _, _, u, _) in zip(slices, actions):
         t = math.tan(math.radians(s.soil.phi_k))
         a = s.soil.c_k * s.b + (vertical - u * s.b) * t
         cosine = math.cos(s.alpha)
@@ -363,7 +381,7 @@ def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) ->
             hi = fos
 
     results, data, tensile = [], [], []
-    for s, (vertical, _, d, u), (a, offset) in zip(slices, actions, terms):
+    for s, (vertical, _, d, u, _), (a, offset) in zip(slices, actions, terms):
         resistance = fos * a / (fos + offset)
         # Vertical equilibrium: N' cos(alpha) = V - u*b - T sin(alpha).
         effective = (vertical - u*s.b - resistance/fos*math.sin(s.alpha)) / math.cos(s.alpha)
@@ -386,20 +404,24 @@ def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) ->
 
 def spencer_method(slices, ru=0.0, max_iter=100, tol=1e-7, theta_tol=1e-7,
                    kh=0.0, kv=0.0) -> FoSResult:
-    """Parallel interslice forces on a specified circular surface.
+    """Parallel interslice forces on a specified circular or polyline surface.
 
     Positive x is downslope, y upwards. The interslice imbalance is
     X*(1, -lambda), lambda=tan(theta). Eliminate X between the horizontal
     and vertical slice equations to obtain N. Solve global horizontal force
-    and moment about the centre simultaneously, independently of Bishop.
+    and moment about the centre simultaneously, independently of Bishop. On a
+    polyline the base normals also have a moment about the chosen centre.
     """
     if max_iter < 1 or min(tol, theta_tol) <= 0:
         raise ValueError("Positive iteration limit and tolerances required.")
     actions = _actions(slices, ru, kh, kv)
     drive = sum(row[2] for row in actions)
     scale = sum(row[0] for row in actions)
+    polyline = slices[0].arms is not None
+    external = sum(row[4] for row in actions)
+    moment_scale = scale if polyline else drive
     terms = []
-    for s, (vertical, horizontal, _, u) in zip(slices, actions):
+    for s, (vertical, horizontal, _, u, _) in zip(slices, actions):
         sn, cs = math.sin(s.alpha), math.cos(s.alpha)
         if cs <= 1e-9:
             raise ValueError("Spencer: near-vertical slice base.")
@@ -409,7 +431,7 @@ def spencer_method(slices, ru=0.0, max_iter=100, tol=1e-7, theta_tol=1e-7,
 
     def balance(f, lam, detail=None):
         force = moment = 0.0
-        for sn, cs, vertical, horizontal, t, strength in terms:
+        for i, (sn, cs, vertical, horizontal, t, strength) in enumerate(terms):
             # N*(cos + lambda*sin) + T*(sin - lambda*cos) = V - lambda*H
             # T = (c*l + (N-u*l)*tan(phi)) / F
             arm = sn-lam*cs
@@ -419,10 +441,14 @@ def spencer_method(slices, ru=0.0, max_iter=100, tol=1e-7, theta_tol=1e-7,
             normal = (vertical-lam*horizontal-arm*strength/f)/denominator
             shear = (strength+normal*t)/f
             force += horizontal+normal*sn-shear*cs
-            moment += shear
+            if polyline:
+                _, normal_arm, shear_arm = slices[i].arms
+                moment += shear*shear_arm + normal*normal_arm
+            else:
+                moment += shear
             if detail is not None:
                 detail.append((normal, shear))
-        return force/scale, (moment-drive)/drive
+        return force/scale, (moment-external)/moment_scale
 
     # Start from ordinary resistance, keeping away from the initial poles.
     estimate = sum(a + t*(v*cs-h*sn) for sn, cs, v, h, t, a in terms)/drive
@@ -463,7 +489,7 @@ def spencer_method(slices, ru=0.0, max_iter=100, tol=1e-7, theta_tol=1e-7,
         raise ValueError("Spencer force and moment residuals did not converge.")
     results, data = [], []
     tension = False
-    for s, (_, _, driving, u), (normal, shear) in zip(slices, actions, detail):
+    for s, (_, _, driving, u, _), (normal, shear) in zip(slices, actions, detail):
         resistance = f*shear
         effective = normal-u*s.b/math.cos(s.alpha)
         tension |= effective < -1e-8

@@ -35,7 +35,7 @@ from types import SimpleNamespace
 
 from core import guards
 from models.soil          import Soil
-from models.geometry      import SlopeGeometry, SlipCircle
+from models.geometry      import SlopeGeometry, SlipCircle, TensionCrack
 from models.foundation    import Foundation
 from models.wall_geometry import RetainingWall
 from models.surcharge     import UniformSurcharge
@@ -168,9 +168,10 @@ def _check(kind: str, params: dict) -> tuple[dict, list[str], list[str]]:
     except ValueError as exc:
         return params, [str(exc)], []
     params = {key: value for key, value in params.items() if not guards.is_blank(value)}
-    if kind == "pile" and isinstance(params.get("layers"), (list, tuple)):
-        params["layers"] = [{key: value for key, value in layer.items() if not guards.is_blank(value)}
-                            if isinstance(layer, dict) else layer for layer in params["layers"]]
+    layer_key = {"pile": "layers", "wall": "backfill_layers"}.get(kind)
+    if isinstance(params.get(layer_key), (list, tuple)):
+        params[layer_key] = [{key: value for key, value in layer.items() if not guards.is_blank(value)}
+                             if isinstance(layer, dict) else layer for layer in params[layer_key]]
     params["_basis"] = basis
     errors, warnings = guards.check_inputs(kind, params)
     if basis.jurisdiction == "TR":
@@ -185,9 +186,15 @@ def _check(kind: str, params: dict) -> tuple[dict, list[str], list[str]]:
 
 def _backfill_cohesion_limit(params: dict, result: dict, analyse, warnings: list) -> list[str]:
     """A wall may not pass only because cohesion in the backfill removes the thrust."""
-    if not (float(params.get("c_k", 0)) > 0 and float(params["phi_k"]) > 0 and result["passes"]):
+    layers = params.get("backfill_layers") or [params]
+    if not result["passes"] or not any(float(s.get("c_k", 0)) > 0 and float(s["phi_k"]) > 0 for s in layers):
         return []
-    dry = analyse({**params, "c_k": 0.0, "c_k_found": params.get("c_k_found", params["c_k"])})
+    if params.get("backfill_layers"):
+        # An undrained layer keeps its strength: guards.method_limits deals with it.
+        without = {"backfill_layers": [{**s, "c_k": 0.0} if float(s["phi_k"]) > 0 else s for s in layers]}
+    else:
+        without = {"c_k": 0.0, "c_k_found": params.get("c_k_found", params["c_k"])}
+    dry = analyse({**params, **without})
     if dry.get("passes"):
         warnings.append("Backfill cohesion lowers the calculated thrust and stem moment. The stability checks "
                         "also pass without it.")
@@ -273,8 +280,8 @@ def _soil_from_params(params: dict, prefix: str = "") -> Soil:
     )
 
 
-def _parse_stratigraphy(params: dict) -> Stratigraphy | None:
-    layers_raw = params.get("stratigraphy")
+def _parse_stratigraphy(params: dict, key: str = "stratigraphy") -> Stratigraphy | None:
+    layers_raw = params.get(key)
     if not layers_raw:
         return None
 
@@ -448,6 +455,45 @@ def _serialise_slice_data(slice_data: list[dict]) -> list[dict]:
     return serialised
 
 
+def _parse_crack(params: dict) -> TensionCrack | None:
+    """Tension crack from the inputs. With no water depth given the crack is taken as full, the safer case."""
+    depth = float(params.get("crack_depth") or 0)
+    if not depth:
+        return None
+    water = params.get("crack_water")
+    return TensionCrack(depth, depth if guards.is_blank(water) else float(water))
+
+
+def _crack_notes(crack, search, soil, ru) -> list[str]:
+    """What the crack did, or why one should be tried."""
+    if crack is None:
+        depth = guards.crack_depth(soil.gamma, soil.phi_k, soil.c_k, ru)
+        if search.best_fos_result.tensile_slices and depth > 0.1:
+            return [f"There is tension in the soil near the crest. Enter a tension crack and compare the results. "
+                    f"The theoretical depth is about {depth:.1f} m."]
+        return []
+    if search.crack is None:
+        return ["The crack does not lower the static circular factor of safety, so the value without a crack is given."]
+    return []
+
+
+def _surface_dict(found) -> dict | None:
+    """Critical non-circular surface for the results, or None."""
+    if not found:
+        return None
+    solved = found.fos_result
+    return dict(fos=round(found.fos, 4), surface=[[round(x, 6), round(y, 6)] for x, y in found.surface.points],
+                crack_used=found.crack is not None, theta_deg=solved.theta_deg,
+                force_residual=solved.force_residual, moment_residual=solved.moment_residual,
+                n_tested=found.n_tested, boundary_warning=found.boundary_warning)
+
+
+def _noncircular_method(found, method: str, limit: float) -> dict:
+    if not found:
+        return dict(enabled=False)
+    return dict(_surface_dict(found), enabled=True, method=method, min_fos_required=limit, passes=found.fos >= limit)
+
+
 def _dry_planar_check(slope, soil, stratigraphy, phreatic_surface, ru, surcharge):
     """Narrow educational check; never substitutes for an EC7 design check."""
     result = dict(fos=None, beta_deg=None, phi_deg=None, reason=None)
@@ -492,7 +538,9 @@ def slope_check_lines(analysis: dict) -> list[str]:
             lines.append(f"Dry planar app threshold {planar['min_fos_required']:.2f}: "
                          f"{'met' if planar['passes'] else 'not met'}.")
     for key, label in (("static_bishop", "Static Bishop circular"),
-                       ("seismic_bishop_tbdy2018", "Pseudo-static Bishop circular")):
+                       ("seismic_bishop_tbdy2018", "Pseudo-static Bishop circular"),
+                       ("noncircular_spencer", "Static Spencer non-circular"),
+                       ("seismic_noncircular_tbdy2018", "Pseudo-static Spencer non-circular")):
         check = (analysis.get("methods") or {}).get(key) or {}
         if check.get("enabled"):
             lines.append(f"{label}: FoS {check['fos']:.4f}; "
@@ -503,10 +551,20 @@ def slope_check_lines(analysis: dict) -> list[str]:
         elif key == "seismic_bishop_tbdy2018":
             lines.append(f"{label}: not run.")
     if "ec7_da_passes" in analysis:
-        lines.append("EC7 DA1 circular checks: " +
+        lines.append(f"EC7 DA1 {'circular and non-circular' if analysis.get('noncircular_requested') else 'circular'} checks: " +
                      ("both combinations met the numerical criterion."
                       if analysis["ec7_da_passes"] else "one or both combinations did not meet the numerical criterion."))
     lines.append("Ordinary and Spencer use the Bishop-selected circle, not independent searches.")
+    for name in ("comb1", "comb2"):
+        comb = analysis.get(name) or {}
+        if comb.get("noncircular"):
+            lines.append(f"{comb['label']}: circular {comb['fos_circular']:.4f}, "
+                         f"non-circular {comb['noncircular']['fos']:.4f}.")
+    crack = analysis.get("crack")
+    if crack:
+        where = "the critical circle does not use it" if crack["x"] is None else f"critical circle ends in it at x={crack['x']:.3f} m"
+        lines.append(f"Tension crack: {crack['depth']:g} m deep, {crack['water']:g} m of water; {where}. "
+                     "Every surface is checked with and without it.")
     earthquake = (analysis.get("standards") or {}).get("TBDY2018", {})
     if earthquake.get("enabled"):
         lines.append("TBDY 2018 inputs (not automatic compliance): " + ", ".join(
@@ -829,10 +887,17 @@ def run_wall_analysis(params: dict) -> dict:
     Optional: soil_name, c_k, t_stem_base, t_stem_top, t_base,
               surcharge_kpa, gamma_found, phi_k_found, c_k_found
 
+    Layered backfill: backfill_layers = [{soil_name, gamma, phi_k, c_k, depth_bottom}]
+    from the top of the wall down, instead of gamma, phi_k and c_k. The last layer
+    has no depth_bottom. gamma_found and phi_k_found are then required.
+
     Returns (schema v1.1):
         ok, version, analysis_type, errors,
-        soil (backfill), foundation_soil, wall,
+        soil (backfill), backfill_layers, foundation_soil, wall,
         Ka, Kp, comb1, comb2, passes, warnings
+    soil values, Ka, Kp and each ka are None for a layered backfill; the values per
+    layer are in backfill_layers. pressure lists the unfactored soil pressure of C1
+    as [z_top, z_bottom, p_top, p_bottom].
 
     Each comb includes:
         label, ka, Pa, sliding {H_drive, R_slide, fos_d, passes},
@@ -845,19 +910,26 @@ def run_wall_analysis(params: dict) -> dict:
         EC7 §9, Tables A.3/A.4. Craig §11.4. Bond & Harris Ch.14.
     """
     def _run():
-        backfill = Soil(params.get("soil_name", "Backfill"),
-                        float(params["gamma"]),
-                        float(params["phi_k"]),
-                        float(params.get("c_k", 0.0)))
+        backfill = _parse_stratigraphy(params, "backfill_layers")
+        layered = backfill is not None
+        if not layered:
+            backfill = Soil(params.get("soil_name", "Backfill"),
+                            float(params["gamma"]),
+                            float(params["phi_k"]),
+                            float(params.get("c_k", 0.0)))
         # Falling back on truthiness would replace a valid zero strength input.
         def foundation_value(key, fallback):
             value = params.get(key)
             return float(fallback if value in (None, "") else value)
 
-        found_s = Soil("Foundation",
-                       foundation_value("gamma_found", params["gamma"]),
-                       foundation_value("phi_k_found", params["phi_k"]),
-                       foundation_value("c_k_found", params.get("c_k", 0.0)))
+        if layered:
+            found_s = Soil("Foundation", float(params["gamma_found"]), float(params["phi_k_found"]),
+                           foundation_value("c_k_found", 0.0))
+        else:
+            found_s = Soil("Foundation",
+                           foundation_value("gamma_found", params["gamma"]),
+                           foundation_value("phi_k_found", params["phi_k"]),
+                           foundation_value("c_k_found", params.get("c_k", 0.0)))
         # Sprint 6: wall_type, shear key, counterfort geometry
         wall = RetainingWall(
             h_wall               = float(params["H_wall"]),
@@ -911,8 +983,9 @@ def run_wall_analysis(params: dict) -> dict:
 
         def _c(c):
             return dict(label=c.label,
-                        ka=round(c.ka, 4), Pa=round(c.Pa, 2), phi_d=c.phi_d, c_d=c.c_d,
-                        ka_horizontal=round(c.ka * math.cos(math.radians(wall.delta_wall)), 6),
+                        ka=None if layered else round(c.ka, 4), Pa=round(c.Pa, 2), phi_d=c.phi_d, c_d=c.c_d,
+                        ka_horizontal=None if layered else round(
+                            c.ka * math.cos(math.radians(wall.delta_wall)), 6),
                         sliding=_sl(c.sliding),
                         overturn=_ov(c.overturn),
                         base_press=_bp(c.base_press),
@@ -939,8 +1012,15 @@ def run_wall_analysis(params: dict) -> dict:
             version       = _VERSION,
             analysis_type = "wall",
             errors        = [],
-            soil          = dict(name=backfill.name, gamma=backfill.gamma,
+            soil          = dict(name="Layered backfill", gamma=None, phi_k=None, c_k=None) if layered else
+                            dict(name=backfill.name, gamma=backfill.gamma,
                                  phi_k=backfill.phi_k, c_k=backfill.c_k),
+            backfill_layers = [
+                dict(name=a.soil.name, top=a.top, bottom=a.bottom, gamma=a.soil.gamma, phi_k=a.soil.phi_k,
+                     c_k=a.soil.c_k, ka_c1=round(a.ka, 4), ka_c2=round(b.ka, 4))
+                for a, b in zip(res.comb1.layers, res.comb2.layers)
+            ] if layered else [],
+            pressure      = [[round(v, 4) for v in piece] for piece in res.comb1.pressure],
             foundation_soil = dict(name=found_s.name, gamma=found_s.gamma,
                                    phi_k=found_s.phi_k, c_k=found_s.c_k),
             wall          = dict(H_wall=wall.h_wall, B_base=wall.b_base,
@@ -952,16 +1032,16 @@ def run_wall_analysis(params: dict) -> dict:
                                  wall_type=wall.wall_type,
                                  shear_key_depth=wall.shear_key_depth,
                                  counterfort_spacing=wall.counterfort_spacing),
-            Ka            = round(res.comb1.ka, 4),
-            Kp            = round(kp_rankine(backfill.phi_k), 4),
+            Ka            = None if layered else round(res.comb1.ka, 4),
+            Kp            = None if layered else round(kp_rankine(backfill.phi_k), 4),
             comb1         = _c(res.comb1),
             comb2         = _c(res.comb2),
             equ_overturn  = equ_dict,
             surcharge_kpa = q, delta_wall=wall.delta_wall,
             active_model = "Coulomb" if wall.delta_wall or wall.beta_backfill else "Rankine",
             stem          = dict(
-                ka      = round(res.stem.ka,    4),
-                phi_d   = round(res.stem.phi_d, 3),
+                ka      = None if layered else round(res.stem.ka,    4),
+                phi_d   = None if layered else round(res.stem.phi_d, 3),
                 q_sur   = round(res.stem.q_sur, 2),
                 M_max   = round(res.stem.M_max, 3),
                 V_max   = round(res.stem.V_max, 3),
@@ -1378,7 +1458,7 @@ def validate_pile_params(params: dict) -> list:
 @_guarded("sheet_pile")
 def run_sheet_pile_analysis(params: dict) -> dict:
     """
-    Run a free-earth support sheet pile analysis (EC7 DA1).
+    Run a propped or cantilever sheet pile analysis (EC7 DA1).
 
     Input dict keys
     ───────────────
@@ -1391,12 +1471,15 @@ def run_sheet_pile_analysis(params: dict) -> dict:
         z_prop       float  Prop depth from excavation datum (m).
                             Negative = above excavation (default = −h_retained,
                             i.e. prop at top of retained soil).
+        support      str    'propped' (default), or 'free' for a cantilever,
+                            which must not have a z_prop.
         q            float  Uniform surcharge on retained surface (kPa, default 0).
         z_w          float  Depth to water table from top of retained soil (m).
                             None / omitted = dry analysis. When given, water
                             also stands at excavation level in front.
         overdig      float  Unplanned excavation allowance (m). Omitted =
-                            10 % of the height below the prop, max 0.5 m.
+                            10 % of the height below the prop (of the whole
+                            height for a cantilever), max 0.5 m.
         label        str    Human-readable label for the wall (default 'Sheet Pile').
         n_diagram    int    Number of embedded-zone points in pressure diagram
                             (default 20).
@@ -1413,9 +1496,10 @@ def run_sheet_pile_analysis(params: dict) -> dict:
         comb1, comb2    dict  — per-combination results
         governing       str   — 'DA1-C1' or 'DA1-C2'
         d_design        float
-        T_design        float  prop force (kN/m)
+        T_design        float  prop force (kN/m); 0 for a cantilever
         M_max_design    float  max bending moment (kN·m/m)
-        z_Mmax_design   float  depth of M_max below prop (m)
+        z_Mmax_design   float  depth of M_max below the prop, or below the
+                               top of a cantilever (m)
         pressure_diagram list[dict]  — [{z, z_datum, p_a, p_p, u, p_net}, …]
         passes          bool
 
@@ -1469,6 +1553,9 @@ def run_sheet_pile_analysis(params: dict) -> dict:
                 "z_Mmax":    round(c.z_Mmax, 4),
                 "M_max":     round(c.M_max, 4),
                 "converged": c.converged,
+                "d0":        None if c.d0 is None else round(c.d0, 4),
+                "d_extra":   None if c.d_extra is None else round(c.d_extra, 4),
+                "R_toe":     None if c.R_toe is None else round(c.R_toe, 4),
             }
 
         diagram = [
@@ -1512,7 +1599,7 @@ def run_sheet_pile_analysis(params: dict) -> dict:
             "M_max_design":   round(res.M_max_design, 4),
             "z_Mmax_design":  round(res.moment_case.z_Mmax, 4),
             "moment_combination": res.moment_case.label,
-            "prop_combination": res.prop_case.label,
+            "prop_combination": res.prop_case.label if pile.is_propped else None,
             "pressure_diagram": diagram,
             "passes":         res.passes,
         }
@@ -1579,8 +1666,10 @@ def _representative_soil(
 def _plot_context(analysis, stratigraphy, phreatic_surface, surcharge):
     seismic = (analysis.get("methods") or {}).get("seismic_bishop_tbdy2018") or {}
     circle = seismic.get("critical_circle") if seismic.get("enabled") else None
+    surface = (analysis.get("methods") or {}).get("noncircular_spencer") or {}
     return dict(stratigraphy=stratigraphy, phreatic_surface=phreatic_surface,
-                surcharge=surcharge, seismic_circle=dict(circle, fos=seismic["fos"]) if circle else None)
+                surcharge=surcharge, seismic_circle=dict(circle, fos=seismic["fos"]) if circle else None,
+                crack=analysis.get("crack"), noncircular=surface if surface.get("enabled") else None)
 
 
 def _rebuild_context(analysis: dict):
@@ -1669,70 +1758,29 @@ def run_slope_analysis(params: dict) -> dict:
         phreatic_surface = _parse_phreatic_surface(params)
         surcharge = _resolve_surcharge_payload(params)
 
+        crack = _parse_crack(params)
+        noncircular = guards._truthy(params.get("noncircular"))
+
         search_zone = _search_zone_from_params(params, slope)
-        sr = grid_search(
-            slope,
-            soil=soil,
-            ru=ru,
-            search_zone=search_zone,
-            n_cx=search_zone["n_cx"],
-            n_cy=search_zone["n_cy"],
-            n_r=search_zone["n_r"],
-            num_slices=ns,
-            stratigraphy=stratigraphy,
-            phreatic_surface=phreatic_surface,
-            surcharge_kpa=surcharge["surcharge_kpa"],
-            surcharge_x_start=surcharge["surcharge_x_start"],
-            surcharge_x_end=surcharge["surcharge_x_end"],
-        )
-        seismic_sr = None
+        ground = dict(soil=soil, stratigraphy=stratigraphy, phreatic_surface=phreatic_surface,
+                      **{key: surcharge[key] for key in ("surcharge_kpa", "surcharge_x_start", "surcharge_x_end")})
+        search = dict(ground, ru=ru, search_zone=search_zone, num_slices=ns, crack=crack,
+                      **{key: search_zone[key] for key in ("n_cx", "n_cy", "n_r")})
+        sr = grid_search(slope, **search)
+        seismic_sr = seismic_surface = None
         if tbdy2018["enabled"]:
-            seismic_sr = grid_search(
-                slope,
-                soil=soil,
-                ru=ru,
-                search_zone=search_zone,
-                n_cx=search_zone["n_cx"],
-                n_cy=search_zone["n_cy"],
-                n_r=search_zone["n_r"],
-                num_slices=ns,
-                stratigraphy=stratigraphy,
-                phreatic_surface=phreatic_surface,
-                surcharge_kpa=surcharge["surcharge_kpa"],
-                surcharge_x_start=surcharge["surcharge_x_start"],
-                surcharge_x_end=surcharge["surcharge_x_end"],
-                kh=kh,
-                kv=kv,
-            )
+            seismic_sr = grid_search(slope, **search, kh=kh, kv=kv)
+            if noncircular:
+                from core.noncircular import search_noncircular
+                seismic_surface = search_noncircular(
+                    slope, **ground, ru=ru, kh=kh, kv=kv, crack=crack, circle=seismic_sr.critical_circle,
+                    model_floor=seismic_sr.search_zone["model_floor"], num_slices=max(40, ns))
         factors = params["_basis"].factors
         factor = factors.a2_q if surcharge["surcharge_type"] == "variable" else 1.0
-        ver = verify_slope_da1(
-            slope,
-            soil=soil,
-            ru=ru,
-            search_zone=search_zone,
-            n_cx=search_zone["n_cx"],
-            n_cy=search_zone["n_cy"],
-            n_r=search_zone["n_r"],
-            num_slices=ns,
-            stratigraphy=stratigraphy,
-            phreatic_surface=phreatic_surface,
-            surcharge_kpa=surcharge["surcharge_kpa"],
-            surcharge_x_start=surcharge["surcharge_x_start"],
-            surcharge_x_end=surcharge["surcharge_x_end"],
-            surcharge_factor=factor, factors=factors,
-        )
-        slices = create_slices(
-            slope,
-            sr.critical_circle,
-            soil=soil,
-            num_slices=ns,
-            stratigraphy=stratigraphy,
-            phreatic_surface=phreatic_surface,
-            surcharge_kpa=surcharge["surcharge_kpa"],
-            surcharge_x_start=surcharge["surcharge_x_start"],
-            surcharge_x_end=surcharge["surcharge_x_end"],
-        )
+        ver = verify_slope_da1(slope, **search, surcharge_factor=factor, factors=factors,
+                               noncircular=noncircular, characteristic=sr)
+        static_surface = ver.comb1.noncircular
+        slices = create_slices(slope, sr.critical_circle, num_slices=ns, crack=sr.crack, **ground)
         circ = sr.critical_circle
 
         planar_check = _dry_planar_check(slope, representative_soil, stratigraphy, phreatic_surface, ru, surcharge)
@@ -1744,6 +1792,9 @@ def run_slope_analysis(params: dict) -> dict:
         else:
             fos_char = fos_char_circular
             governing_mechanism = "circular"
+        if static_surface and static_surface.fos < fos_char:
+            fos_char = static_surface.fos
+            governing_mechanism = "noncircular"
 
         # Cross-check Ordinary (Fellenius) & Spencer (1967) on the critical circle
         _ru_eval = 0.0 if phreatic_surface is not None else ru
@@ -1771,6 +1822,8 @@ def run_slope_analysis(params: dict) -> dict:
                 gamma_phi=c.gamma_phi, gamma_c=c.gamma_c,
                 sum_resist=c.search_result.best_fos_result.sum_resist,
                 sum_driving=c.search_result.best_fos_result.sum_driving,
+                fos_circular=round(c.search_result.fos_min, 4),
+                noncircular=_surface_dict(c.noncircular),
                 phi_d=round(c.phi_d, 3),
                 c_d=round(c.c_d, 3),
                 fos_d=round(c.fos_d, 4),
@@ -1788,8 +1841,12 @@ def run_slope_analysis(params: dict) -> dict:
             planar_check.update(min_fos_required=STATIC_BISHOP_MIN_FOS,
                                 passes=fos_inf >= STATIC_BISHOP_MIN_FOS)
         overall_passes = static_passes and seismic_passes and planar_check.get("passes", True)
+        static_noncircular = _noncircular_method(static_surface, "Spencer (1967), non-circular", STATIC_BISHOP_MIN_FOS)
+        seismic_noncircular = _noncircular_method(
+            seismic_surface, "Spencer (1967) pseudo-static, non-circular", EARTHQUAKE_BISHOP_MIN_FOS)
+        overall_passes = overall_passes and all(m.get("passes", True) for m in (static_noncircular, seismic_noncircular))
 
-        static_circle = dict(cx=circ.cx, cy=circ.cy, r=circ.r, span=list(circ.span))
+        static_circle = dict(cx=circ.cx, cy=circ.cy, r=circ.r, span=list(circ.span), crack_x=sr.crack_x)
         static_method = dict(
             enabled=True,
             method="Bishop Simplified",
@@ -1808,7 +1865,7 @@ def run_slope_analysis(params: dict) -> dict:
         tbdy_standard = dict(enabled=False)
         if seismic_sr is not None:
             sc = seismic_sr.critical_circle
-            seismic_circle = dict(cx=sc.cx, cy=sc.cy, r=sc.r, span=list(sc.span))
+            seismic_circle = dict(cx=sc.cx, cy=sc.cy, r=sc.r, span=list(sc.span), crack_x=seismic_sr.crack_x)
             seismic_method = dict(
                 enabled=True,
                 method="Bishop Simplified pseudo-static, TBDY 2018 check",
@@ -1847,6 +1904,10 @@ def run_slope_analysis(params: dict) -> dict:
             checks.append(("infinite_slope", fos_inf, STATIC_BISHOP_MIN_FOS))
         if seismic_sr is not None:
             checks.append(("seismic_bishop_tbdy2018", seismic_sr.fos_min, EARTHQUAKE_BISHOP_MIN_FOS))
+        if static_surface:
+            checks.append(("noncircular_spencer", static_surface.fos, STATIC_BISHOP_MIN_FOS))
+        if seismic_surface:
+            checks.append(("seismic_noncircular_tbdy2018", seismic_surface.fos, EARTHQUAKE_BISHOP_MIN_FOS))
         name, value, limit = min(checks, key=lambda row: row[1]/row[2])
         governing = dict(method=name, fos=round(value, 4), min_fos_required=limit, passes=value >= limit)
 
@@ -1857,6 +1918,13 @@ def run_slope_analysis(params: dict) -> dict:
             warnings.append(direction_warning)
         if seismic_sr:
             warnings.extend("Seismic: " + message for message in seismic_sr.warnings)
+            if noncircular:
+                warnings.extend("Seismic non-circular: " + message for message in (
+                    seismic_surface.warnings if seismic_surface else ["no valid surface was found."]))
+        if stratigraphy is None and soil.phi_k == 0 and static_surface and static_surface.fos < .97*sr.fos_min:
+            warnings.append("In deep uniform clay the non-circular factor is on the safe side. The circle is closer to "
+                            "the exact solution.")
+        warnings.extend(_crack_notes(crack, sr, stratigraphy.layers[0].soil if stratigraphy else soil, ru))
         if surcharge["surcharge_kpa"] > 0.0:
             if surcharge["surcharge_x_start"] is None:
                 warnings.append("Default surcharge covers the full horizontal crest.")
@@ -1887,6 +1955,8 @@ def run_slope_analysis(params: dict) -> dict:
             phreatic_surface_points=_serialise_phreatic_surface(phreatic_surface),
             surcharge=dict(surcharge),
             surcharge_factor_c2=factor,
+            crack=dict(depth=crack.depth, water=crack.water, x=sr.crack_x) if crack else None,
+            noncircular_requested=noncircular,
             slope_points=[list(p) for p in pts],
             ru=ru,
             kh=kh,
@@ -1961,6 +2031,8 @@ def run_slope_analysis(params: dict) -> dict:
                     warning=spencer_warning,
                 ),
                 seismic_bishop_tbdy2018=seismic_method,
+                noncircular_spencer=static_noncircular,
+                seismic_noncircular_tbdy2018=seismic_noncircular,
             ),
             standards=dict(
                 TBDY2018=tbdy_standard,
@@ -2030,7 +2102,8 @@ def _export_slope_report(writer, analysis, out_path, project, job_ref, calc_by, 
     verification = SimpleNamespace(
         comb1=combos[0], comb2=combos[1], passes=analysis["ec7_da_passes"],
         governing=next(c for c in combos if c.label == analysis["governing_combination"]),
-        fos_char=sr.fos_min, fos_d_min=analysis["fos_d"], warnings=[],
+        fos_char=min(sr.fos_min, combos[0].fos_d), fos_d_min=analysis["fos_d"], warnings=[],
+        surfaces="circular and non-circular" if analysis.get("noncircular_requested") else "circular",
         not_assessed=analysis.get("not_assessed"),
     )
     slices = [SimpleNamespace(x=row["x"], b=row["width"], alpha=math.radians(row["alpha"]),

@@ -54,7 +54,27 @@ def bearing(b, length, q, gamma, phi, cu=0.0, v=0.0, h=0.0, s_gamma=None):
             + .5*gamma*b*n_gamma*s_gamma*r**(m + 1))
 
 
-def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_found,
+def layered_active(layers, depth, factors=(1.0, 1.0, 1.0), q=0.0, n=8000):
+    """Rankine pressure of level layers [(bottom, gamma, phi, c)], added up in thin strips.
+
+    factors divide tan phi, c and cu (phi = 0). Returns force and moment at depth from
+    the soil, the same from a surface load q, and the weight per unit area above depth.
+    """
+    dz = depth/n
+    weight = soil = soil_m = load = load_m = 0.0
+    for i in range(n):
+        z = (i + .5)*dz
+        gamma, phi, c = next(layer[1:] for layer in layers if z < layer[0])
+        ka = rankine(design_phi(phi, factors[0]))
+        c /= factors[1] if phi else factors[2]
+        p = max(0.0, ka*(weight + gamma*dz/2) - 2*c*sqrt(ka))*dz
+        soil, soil_m = soil + p, soil_m + p*(depth - z)
+        load, load_m = load + ka*q*dz, load_m + ka*q*dz*(depth - z)
+        weight += gamma*dz
+    return soil, soil_m, load, load_m, weight
+
+
+def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_found, layers=None,
          concrete=24.0, embed=None, base_friction=None, ka_h=None, heavy=False, heel_load=False):
     """One cantilever wall check per metre run, uniform stem, thrust parallel to the backfill.
 
@@ -62,8 +82,14 @@ def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_f
     base_friction: fixed angle (degrees), or None for 2/3 of the design foundation angle
     embed:         soil depth in front above the base underside, or None for the slab thickness
     heavy:         weights take the unfavourable factor; heel_load puts q above the heel
+    layers:        level Rankine layers [(bottom, gamma, phi, c)] instead of gamma and phi (beta = 0)
     """
     f = COMBINATIONS[comb]
+    if layers:
+        strength = (f["phi"], f["phi"], f["cu"])
+        whole = layered_active(layers, h + base, strength, q)
+        above = layered_active([(z, g, p, 0) for z, g, p, _ in layers], h, strength, q)
+        gamma, phi = above[4]/h, layers[0][2]      # gamma: only the weight on the heel
     phi_d, found_d = design_phi(phi, f["phi"]), design_phi(phi_found, f["phi"])
     heel = b - toe - stem
     rise = heel*tan(radians(beta))
@@ -72,6 +98,13 @@ def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_f
         ka_h = rankine_sloping(phi_d, beta)*cos(radians(beta))
     slope = tan(radians(beta))
     soil_h, load_h = f["g"]*ka_h*gamma*plane**2/2, f["q"]*ka_h*q*plane
+    overturning = soil_h*plane/3 + load_h*plane/2
+    stem_v = ka_h*(f["g"]*gamma*h*h/2 + f["q"]*q*h)
+    stem_m = ka_h*(f["g"]*gamma*h**3/6 + f["q"]*q*h*h/2)
+    if layers:
+        soil_h, load_h = f["g"]*whole[0], f["q"]*whole[2]
+        overturning = f["g"]*whole[1] + f["q"]*whole[3]
+        stem_v, stem_m = f["g"]*above[0] + f["q"]*above[2], f["g"]*above[1] + f["q"]*above[3]
     weights = [(concrete*stem*h, toe + stem/2), (concrete*b*base, b/2),
                (gamma*heel*h, b - heel/2), (gamma*heel*rise/2, b - heel/3)]
     g = f["g"] if heavy else 1.0
@@ -80,7 +113,6 @@ def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_f
     vertical = (soil_h + load_h)*slope
     n = dead + surcharge + vertical
     restoring = g*sum(w*x for w, x in weights) + surcharge*(b - heel/2) + vertical*b
-    overturning = soil_h*plane/3 + load_h*plane/2
     e = abs(b/2 - (restoring - overturning)/n)
     width = b - 2*e
     horizontal = soil_h + load_h
@@ -90,8 +122,7 @@ def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_f
     return dict(ka_h=ka_h, H=horizontal, N=n, M_overturning=overturning, M_restoring=restoring,
                 e=e, B_eff=width, R=resistance, bearing_use=n/resistance,
                 R_sliding=n*tan(radians(angle)), sliding_use=horizontal/(n*tan(radians(angle))),
-                stem_V=ka_h*(f["g"]*gamma*h*h/2 + f["q"]*q*h),
-                stem_M=ka_h*(f["g"]*gamma*h**3/6 + f["q"]*q*h*h/2))
+                stem_V=stem_v, stem_M=stem_m)
 
 
 def worst_wall(*args, **kwargs):
@@ -138,3 +169,49 @@ def anchored(height, gamma, ka, kp, g, d=None):
     force = g*gamma/2*(ka*(height + d)**2 - kp*d*d)
     zero = sqrt(2*force/(g*gamma*ka))
     return d, force, zero, force*zero - g*ka*gamma*zero**3/6
+
+
+def orr_cantilever(ka, kp, g, gq, height=3, overdig=.3, dry=1.5, gamma=20, q=10, gw=9.81):
+    """Orr 2005 Example 6, Tables 6.1 and 6.2: design depth and largest bending moment.
+
+    Water behind the wall stands dry below the ground, in front at the design
+    level. The head falls in a straight line along the seepage path. The toe is
+    the point where moments balance; dd below it supplies the horizontal force.
+    """
+    j = height - dry
+
+    def zero(fn, lo, hi):
+        rising = fn(hi) > 0
+        for _ in range(80):
+            mid = (lo + hi)/2
+            lo, hi = (lo, mid) if (fn(mid) > 0) == rising else (mid, hi)
+        return lo
+
+    def head(d):
+        return 2*(d + j)*(d - overdig)/(2*d + j - overdig)
+
+    def forces(z, d):
+        """(force, arm about z) for soil, surcharge and water above z; toe at d, seepage pressures linear."""
+        back, front, h = z + j, z - overdig, head(d)
+        behind, ahead = gw*h*back/(d + j), gw*h*front/(d - overdig)
+        return ((g*ka*gamma*dry**2/2, back + dry/3), (g*ka*gamma*dry*back, back/2),
+                (g*ka*(gamma*back - behind)*back/2, back/3), (gq*ka*q*(height + z), (height + z)/2),
+                (g*behind*back/2, back/3), (-g*kp*(gamma*front - ahead)*front/2, front/3), (-g*ahead*front/2, front/3))
+
+    def force(z, d):
+        return sum(f for f, _ in forces(z, d))
+
+    def moment(z, d):
+        return sum(f*arm for f, arm in forces(z, d))
+
+    d = zero(lambda d: moment(d, d), overdig + .5, 20)
+
+    def balance(dd):
+        slope = (head(d + dd) - head(d))/2
+        behind, ahead = gw*(head(d) + slope), gw*(head(d) + slope)
+        passive = kp*(gamma*(dry + j + d + dd/2) - behind + q)*dd
+        active = g*ka*(gamma*(d - overdig + dd/2) - ahead)*dd
+        return force(d, d) + passive - active
+
+    dd = zero(balance, 0, d)
+    return d + dd, moment(zero(lambda z: force(z, d), overdig + .01, d), d)

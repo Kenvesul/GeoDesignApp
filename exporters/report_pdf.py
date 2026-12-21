@@ -51,6 +51,8 @@ from core.factors_of_safety import VerificationResult
 from core.search            import SearchResult
 from core.slicer            import Slice
 from exporters              import verdict
+from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows
+from exporters.wall_rows    import ka_text, wall_input_rows
 from exporters.plot_slope   import plot_slope_stability
 
 
@@ -321,7 +323,7 @@ def _verdict_block(verification: VerificationResult, st) -> Table:
               f"(FoS_char = {verification.fos_char:.4f})")
 
     data = [
-        [_plain("DA1 circular check only: " + text, style)],
+        [_plain(f"DA1 {getattr(verification, 'surfaces', 'circular')} check only: " + text, style)],
         [_plain(detail, st["body"])],
     ]
     t = Table(data, colWidths=[INNER_W])
@@ -407,7 +409,7 @@ def generate_slope_report(
     story.append(Spacer(1, 4 * mm))
 
     # ── 4. Verdict ────────────────────────────────────────────────────────
-    story.append(_plain("3. DA1 circular numerical check only", st["h2"]))
+    story.append(_plain(f"3. DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only", st["h2"]))
     story.append(_verdict_block(verification, st))
     for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
         story.append(_plain(line, st["body"]))
@@ -694,9 +696,6 @@ def generate_wall_report(
 
     # ── 1. Input Parameters ─────────────────────────────────────────────────
     story.append(_plain("1. Input Parameters", st["h2"]))
-    s   = analysis["soil"]        # backfill
-    fs  = analysis.get("foundation_soil", s)
-    w   = analysis["wall"]
     def _row(lbl, val, unit=""):
         return [_plain(lbl, st["cell_bold"]),
                 _plain(str(val), st["cell"]),
@@ -705,17 +704,7 @@ def generate_wall_report(
         [_plain("Parameter", st["cell_bold"]),
          _plain("Value",     st["cell_bold"]),
          _plain("Unit",      st["cell_bold"])],
-        _row("Backfill name",          s["name"]),
-        _row("Backfill γ / φ'k / c'k", f"{s['gamma']:.1f} / {s['phi_k']:.1f} / {s['c_k']:.1f}", "kN/m³ / ° / kPa"),
-        _row("Foundation soil φ'k",    f"{fs['phi_k']:.1f}", "°"),
-        _row("Retained height H",      f"{w['H_wall']:.2f}", "m"),
-        _row("Base width B",           f"{w['B_base']:.2f}", "m"),
-        _row("Toe projection b_toe",   f"{w['B_toe']:.2f}",  "m"),
-        _row("Heel projection b_heel", f"{w.get('b_heel', '—')}", "m"),
-        _row("Stem thickness (base/top)", f"{w['t_stem_base']:.2f} / {w['t_stem_top']:.2f}", "m"),
-        _row("Base slab thickness",    f"{w['t_base']:.2f}", "m"),
-        _row(f"Ka ({analysis.get('active_model', 'active')})",           f"{analysis['Ka']:.4f}"),
-        _row("Kp (Rankine)",           f"{analysis['Kp']:.4f}"),
+        *(_row(*row) for row in wall_input_rows(analysis)),
     ]
     inp_t = Table(inp_data, colWidths=[INNER_W*0.50, INNER_W*0.30, INNER_W*0.20])
     inp_t.setStyle(TableStyle([
@@ -746,7 +735,7 @@ def generate_wall_report(
         sl = c["sliding"];  ov = c["overturn"];  br = c["bearing"]
         da1_rows.append([
             _plain(c["label"],              st["cell"]),
-            _plain(f"{c['ka']:.4f}",        st["cell"]),
+            _plain(ka_text(c),              st["cell"]),
             _plain(f"{c['Pa']:.1f}",        st["cell"]),
             _plain(f"{sl['fos_d']:.3f}",    st["cell_bold"]),
             _plain("✓" if sl["passes"] else "✗", st["cell_bold"]),
@@ -1287,7 +1276,7 @@ def _generate_sheet_pile_section(
 
     hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Sheet Pile")
     story += [hdr, Spacer(1, 5*mm)]
-    story.append(_plain("Free-Earth Support — EC7 DA1 Results", st["h2"]))
+    story.append(_plain(f"{'Cantilever' if is_cantilever(a) else 'Free-Earth Support'} — EC7 DA1 Results", st["h2"]))
 
     w   = a.get("wall", {})
     def _row(lbl, val, unit=""):
@@ -1307,9 +1296,9 @@ def _generate_sheet_pile_section(
         _row("γ_G / γ_Q / γ_φ  C1; C2", "; ".join(
             f"{c.get('gamma_G', '—')} / {c.get('gamma_Q', '—')} / {c.get('gamma_phi', '—')}"
             for c in (a.get("comb1", {}), a.get("comb2", {})))),
-        _row("Prop force T (design)",     f"{a.get('T_design','—'):.3f}" if isinstance(a.get('T_design'), float) else str(a.get('T_design','—')), "kN/m"),
+        *(_row(*r) for r in support_rows(a)),
         _row("Max bending moment M_max",  f"{a.get('M_max_design','—'):.3f}" if isinstance(a.get('M_max_design'), float) else str(a.get('M_max_design','—')), "kN·m/m"),
-        _row("Depth of M_max below prop", f"{a.get('z_Mmax_design','—'):.4f}" if isinstance(a.get('z_Mmax_design'), float) else str(a.get('z_Mmax_design','—')), "m"),
+        _row(f"Depth of M_max below {moment_level(a)}", f"{a.get('z_Mmax_design','—'):.4f}" if isinstance(a.get('z_Mmax_design'), float) else str(a.get('z_Mmax_design','—')), "m"),
         _row("Governing combination",     a.get("governing","—")),
         _row("Ka_k / Kp_k",              f"{a.get('Ka_k','—'):.4f} / {a.get('Kp_k','—'):.4f}" if isinstance(a.get('Ka_k'), float) else "—"),
     ]

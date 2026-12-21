@@ -17,6 +17,7 @@ GeoDesignApp/
 │   ├── limit_equilibrium.py
 │   ├── materials.py
 │   ├── mechanics.py
+│   ├── noncircular.py
 │   ├── pile_capacity.py
 │   ├── rankine_coulomb.py
 │   ├── search.py
@@ -44,6 +45,7 @@ GeoDesignApp/
 │   │   ├── __init__.py
 │   │   ├── export_bar.py
 │   │   ├── input_panel.py
+│   │   ├── layer_table.py
 │   │   ├── plot_canvas.py
 │   │   ├── result_badge.py
 │   │   └── soil_picker.py
@@ -74,7 +76,10 @@ GeoDesignApp/
 │   ├── plot_slope.py
 │   ├── plot_wall.py
 │   ├── report_docx.py
-│   └── report_pdf.py
+│   ├── report_pdf.py
+│   ├── sheet_pile_rows.py
+│   ├── verdict.py
+│   └── wall_rows.py
 ├── models/
 │   ├── __init__.py
 │   ├── foundation.py
@@ -89,11 +94,13 @@ GeoDesignApp/
 │   ├── test_api.py
 │   ├── test_app.py
 │   ├── test_bearing_capacity.py
+│   ├── test_cantilever_sheet_pile.py
 │   ├── test_data_layer.py
 │   ├── test_desktop_ui.py
 │   ├── test_exporters.py
 │   ├── test_factors_of_safety.py
 │   ├── test_foundation_check.py
+│   ├── test_layered_backfill.py
 │   ├── test_limit_equilibrium.py
 │   ├── test_pile.py
 │   ├── test_project_files.py
@@ -107,6 +114,7 @@ GeoDesignApp/
 │   ├── test_settlement.py
 │   ├── test_sheet_pile.py
 │   ├── test_slicer.py
+│   ├── test_slope_cracks_and_surfaces.py
 │   ├── test_slope_verification_manuals.py
 │   ├── test_stratigraphy.py
 │   ├── test_v3_enhancements.py   ← NEW v3.0

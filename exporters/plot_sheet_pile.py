@@ -21,6 +21,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
 from exporters import verdict
+from exporters.sheet_pile_rows import is_cantilever
 
 
 _C_SOIL_RET = "#D4B483"
@@ -47,6 +48,7 @@ def plot_sheet_pile(
     total_l = h_ret + d_des
     z_prop = wall.get("z_prop")
     support = str(wall.get("support", "propped"))
+    cantilever = is_cantilever(analysis)
     overdig = float(wall.get("overdig") or 0.0)
     z_w = wall.get("z_w")
     t_des = float(analysis.get("T_design", 0.0))
@@ -106,6 +108,20 @@ def plot_sheet_pile(
             ha="left", va="center", fontsize=7.5, fontweight="bold", color=_C_PROP, zorder=6,
         )
 
+    # A cantilever turns about O. The pressures below O are replaced by the force R.
+    if cantilever:
+        combs = (analysis["comb1"], analysis["comb2"])
+        gov = next(c for c in combs if c["label"] == analysis["governing"])
+        pivot = overdig + gov["d0"]
+        for ax, x in ((ax_sec, 0.0), (ax_prs, 0.0)):
+            ax.plot(x, pivot, marker="o", color="white", markeredgecolor="#7C3AED", markersize=7, zorder=8)
+        ax_sec.annotate("", xy=(-0.12, pivot), xytext=(-1.7, pivot),
+                        arrowprops=dict(arrowstyle="-|>", color="#7C3AED", lw=2.0), zorder=7)
+        ax_sec.text(0.35, pivot, f"O, d0 = {gov['d0']:.2f} m\nR = {gov['R_toe']:.0f} kN/m",
+                    fontsize=7.2, color="#7C3AED", fontweight="bold", va="center", zorder=7)
+        ax_prs.text(0.02, pivot + 0.02 * total_l, "Below O the pressures reverse (force R)",
+                    transform=ax_prs.get_yaxis_transform(), fontsize=7, color="#7C3AED", va="top", zorder=7)
+
     # Mark M_max depth
     if z_mmax_rel is not None:
         z_anchor = float(z_prop) if z_prop is not None else -h_ret
@@ -154,14 +170,14 @@ def plot_sheet_pile(
         f"Ka_k / Kp_k: {analysis.get('Ka_k', 0):.3f} / {analysis.get('Kp_k', 0):.3f}",
         f"d_design  : {d_des:.3f} m (over-dig {overdig:.2f})",
         f"L_total   : {total_l:.3f} m",
-        f"T_design  : {t_des:.2f} kN/m",
+        *([] if cantilever else [f"T_design  : {t_des:.2f} kN/m"]),
         f"M_max     : {m_max:.2f} kN·m/m",
         verdict.mark(analysis),
     ]
     ax_prs.text(
-        0.97, 0.04, "\n".join(info),
+        *((0.03, 0.96) if cantilever else (0.97, 0.04)), "\n".join(info),
         transform=ax_prs.transAxes,
-        ha="right", va="bottom", fontsize=7.5, family="monospace",
+        ha="left" if cantilever else "right", va="top" if cantilever else "bottom", fontsize=7.5, family="monospace",
         bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor=verdict_col, linewidth=1.6, alpha=0.92),
         color="#0F172A", zorder=7,
     )
