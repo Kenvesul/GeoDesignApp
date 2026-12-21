@@ -87,4 +87,4 @@ python -m pytest tests/test_pyslope_parity.py -v
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Read the [disclaimer](DISCLAIMER.md) for engineering calculations.
