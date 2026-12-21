@@ -1,0 +1,842 @@
+[
+  {
+    "group": "foundations",
+    "label": "JRC A.3.1 Nq M=1",
+    "actual": 48.93325270205936,
+    "reference": 48.87,
+    "absolute_tolerance": 0.09774,
+    "difference": 0.06325270205936562,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "foundations",
+    "label": "JRC A.3.1 Ngamma M=1",
+    "actual": 74.89912273566651,
+    "reference": 74.8,
+    "absolute_tolerance": 0.1496,
+    "difference": 0.09912273566651209,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "foundations",
+    "label": "JRC A.3.1 Nq M=1.25",
+    "actual": 23.194626996533565,
+    "reference": 23.17,
+    "absolute_tolerance": 0.046340000000000006,
+    "difference": 0.024626996533562817,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "foundations",
+    "label": "JRC A.3.1 Ngamma M=1.25",
+    "actual": 27.74454889291141,
+    "reference": 27.72,
+    "absolute_tolerance": 0.055439999999999996,
+    "difference": 0.024548892911411713,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "foundations",
+    "label": "footing Rd C1 kN e=0",
+    "actual": 5771.6,
+    "reference": 5771.595627155522,
+    "absolute_tolerance": 0.006,
+    "difference": 0.004372844477984472,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "footing Rd C1 kN e=0.2",
+    "actual": 4173.34,
+    "reference": 4173.33641924391,
+    "absolute_tolerance": 0.006,
+    "difference": 0.0035807560898319934,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "footing Rd C1 kN e=0.99",
+    "actual": 26.85,
+    "reference": 26.85276645108626,
+    "absolute_tolerance": 0.006,
+    "difference": -0.0027664510862592806,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "Boussinesq kPa 2x4 at 2",
+    "actual": 48.070133272508535,
+    "reference": 48.07013327250834,
+    "absolute_tolerance": 1e-05,
+    "difference": 1.9184653865522705e-13,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "Boussinesq kPa 2x2 at 0.5",
+    "actual": 92.98650158644432,
+    "reference": 92.98650158644358,
+    "absolute_tolerance": 1e-05,
+    "difference": 7.389644451905042e-13,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "Boussinesq kPa 4x8 at 25",
+    "actual": 2.381254675761073,
+    "reference": 2.3812546757610726,
+    "absolute_tolerance": 1e-05,
+    "difference": 4.440892098500626e-16,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "consolidation mm one",
+    "actual": 94.7,
+    "reference": 94.70414848815733,
+    "absolute_tolerance": 0.01,
+    "difference": -0.004148488157326824,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "t95 years one",
+    "actual": 4.52,
+    "reference": 4.516,
+    "absolute_tolerance": 0.01,
+    "difference": 0.0039999999999995595,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "consolidation mm layers",
+    "actual": 94.7,
+    "reference": 94.70414848815733,
+    "absolute_tolerance": 0.01,
+    "difference": -0.004148488157326824,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "t95 years layers",
+    "actual": 4.52,
+    "reference": 4.516,
+    "absolute_tolerance": 0.01,
+    "difference": 0.0039999999999995595,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "foundations",
+    "label": "t95 label with U=0.5",
+    "actual": 4.52,
+    "reference": 4.516,
+    "absolute_tolerance": 0.01,
+    "difference": 0.0039999999999995595,
+    "within": true,
+    "kind": "label"
+  },
+  {
+    "group": "foundations",
+    "label": "JRC A.3 immediate mm",
+    "actual": 16.87,
+    "reference": 14,
+    "absolute_tolerance": 1,
+    "difference": 2.870000000000001,
+    "within": false,
+    "kind": "different model"
+  },
+  {
+    "group": "foundations",
+    "label": "reject e_B=1",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "foundations",
+    "label": "reject e_B=1.1",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "foundations",
+    "label": "reject Hk=5000",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "foundations",
+    "label": "reject L=0",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "foundations",
+    "label": "unsupported z_w=0 changes Rd or warns",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "walls",
+    "label": "wall H kN/m comb1",
+    "actual": 126.25,
+    "reference": 126.25,
+    "absolute_tolerance": 0.006,
+    "difference": 0.0,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "walls",
+    "label": "wall H kN/m comb2",
+    "actual": 118.65,
+    "reference": 118.64814036169147,
+    "absolute_tolerance": 0.006,
+    "difference": 0.0018596383085309753,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "walls",
+    "label": "stem M kNm/m unfactored pressures C2 phi",
+    "actual": 204.566,
+    "reference": 204.56575924429566,
+    "absolute_tolerance": 0.001,
+    "difference": 0.0002407557043397901,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "walls",
+    "label": "no contact: pressure should be unavailable",
+    "actual": 0,
+    "reference": 0,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "walls",
+    "label": "JRC A.4 heel width m",
+    "actual": 2.25,
+    "reference": 2.25,
+    "absolute_tolerance": 0.001,
+    "difference": 0.0,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "walls",
+    "label": "JRC A.4 Ka resultant comb1",
+    "actual": 0.3646,
+    "reference": 0.365,
+    "absolute_tolerance": 0.00055,
+    "difference": -0.00040000000000001146,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "walls",
+    "label": "JRC A.4 Ka resultant comb2",
+    "actual": 0.4864,
+    "reference": 0.486,
+    "absolute_tolerance": 0.00055,
+    "difference": 0.00040000000000001146,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "walls",
+    "label": "JRC A.4 horizontal Ka comb1",
+    "actual": 0.342566,
+    "reference": 0.343,
+    "absolute_tolerance": 0.00055,
+    "difference": -0.00043400000000004546,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "walls",
+    "label": "JRC A.4 horizontal Ka comb2",
+    "actual": 0.457067,
+    "reference": 0.457,
+    "absolute_tolerance": 0.00055,
+    "difference": 6.699999999998374e-05,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "walls",
+    "label": "smooth wall: beta=20 changes thrust or warns",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "piles",
+    "label": "JRC A.8.2 Rb kN",
+    "actual": 386.47,
+    "reference": 386,
+    "absolute_tolerance": 0.5,
+    "difference": 0.4700000000000273,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "piles",
+    "label": "JRC A.8.2 C1 Fd kN",
+    "actual": 1260.0,
+    "reference": 1260,
+    "absolute_tolerance": 0.5,
+    "difference": 0.0,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "piles",
+    "label": "JRC A.8.2 C2 Fd kN",
+    "actual": 990.0,
+    "reference": 990,
+    "absolute_tolerance": 0.5,
+    "difference": 0.0,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "piles",
+    "label": "JRC A.8.2 shaft kN/m",
+    "actual": 190.85,
+    "reference": 153,
+    "absolute_tolerance": 0.5,
+    "difference": 37.849999999999994,
+    "within": false,
+    "kind": "different model"
+  },
+  {
+    "group": "piles",
+    "label": "JRC A.8.2 shaft kN/m with supplied alpha=0.4",
+    "actual": 152.68,
+    "reference": 153,
+    "absolute_tolerance": 0.5,
+    "difference": -0.3199999999999932,
+    "within": true,
+    "kind": "published component"
+  },
+  {
+    "group": "piles",
+    "label": "split clay Rc kN",
+    "actual": 311.37,
+    "reference": 311.37,
+    "absolute_tolerance": 0.01,
+    "difference": 0.0,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "piles",
+    "label": "tip at 9.999 m Rb vs 10 m kN",
+    "actual": 28.63,
+    "reference": 28.63,
+    "absolute_tolerance": 0.01,
+    "difference": 0.0,
+    "within": true,
+    "kind": "sensitivity"
+  },
+  {
+    "group": "piles",
+    "label": "tip at 9.999 m verdict vs 10 m",
+    "actual": 0,
+    "reference": 0,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "sensitivity"
+  },
+  {
+    "group": "piles",
+    "label": "thin toe: withhold PASS for review",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "piles",
+    "label": "tip at 10.001 m Rb vs 10 m kN",
+    "actual": 143.14,
+    "reference": 28.63,
+    "absolute_tolerance": 0.01,
+    "difference": 114.50999999999999,
+    "within": false,
+    "kind": "sensitivity"
+  },
+  {
+    "group": "piles",
+    "label": "tip at 10.001 m verdict vs 10 m",
+    "actual": 0,
+    "reference": 0,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "sensitivity"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=0 water=None comb1 d_min",
+    "actual": 1.5102,
+    "reference": 1.5102038239366458,
+    "absolute_tolerance": 0.001,
+    "difference": -3.82393664577485e-06,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=0 water=None comb1 T_k",
+    "actual": 38.2981,
+    "reference": 38.29808978872039,
+    "absolute_tolerance": 0.005,
+    "difference": 1.0211279608540735e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=0 water=None comb1 M_max",
+    "actual": 102.4454,
+    "reference": 102.44544089653621,
+    "absolute_tolerance": 0.02,
+    "difference": -4.0896536205536904e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=0 water=None comb2 d_min",
+    "actual": 2.1363,
+    "reference": 2.1362610686497305,
+    "absolute_tolerance": 0.001,
+    "difference": 3.8931350269333365e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=0 water=None comb2 T_k",
+    "actual": 54.7795,
+    "reference": 54.7795318671192,
+    "absolute_tolerance": 0.005,
+    "difference": -3.186711920477592e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=0 water=None comb2 M_max",
+    "actual": 154.2208,
+    "reference": 154.22076690004135,
+    "absolute_tolerance": 0.02,
+    "difference": 3.30999586424241e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=None comb1 d_min",
+    "actual": 1.6247,
+    "reference": 1.6246724496585276,
+    "absolute_tolerance": 0.001,
+    "difference": 2.7550341472393214e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=None comb1 T_k",
+    "actual": 49.0998,
+    "reference": 49.099774879112374,
+    "absolute_tolerance": 0.005,
+    "difference": 2.5120887627849697e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=None comb1 M_max",
+    "actual": 122.8172,
+    "reference": 122.81723561351961,
+    "absolute_tolerance": 0.02,
+    "difference": -3.561351961423043e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=None comb2 d_min",
+    "actual": 2.3007,
+    "reference": 2.300693960954302,
+    "absolute_tolerance": 0.001,
+    "difference": 6.039045698180701e-06,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=None comb2 T_k",
+    "actual": 69.9278,
+    "reference": 69.9277687791479,
+    "absolute_tolerance": 0.005,
+    "difference": 3.122085210804926e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=None comb2 M_max",
+    "actual": 185.3262,
+    "reference": 185.3262258448215,
+    "absolute_tolerance": 0.02,
+    "difference": -2.5844821493592463e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=2 comb1 d_min",
+    "actual": 2.5613,
+    "reference": 2.5613215953867403,
+    "absolute_tolerance": 0.001,
+    "difference": -2.15953867401808e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=2 comb1 T_k",
+    "actual": 83.9496,
+    "reference": 83.9495516891358,
+    "absolute_tolerance": 0.005,
+    "difference": 4.8310864201539516e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=2 comb1 M_max",
+    "actual": 257.1457,
+    "reference": 257.1456633514017,
+    "absolute_tolerance": 0.02,
+    "difference": 3.664859826812972e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=2 comb2 d_min",
+    "actual": 3.4412,
+    "reference": 3.441201244315039,
+    "absolute_tolerance": 0.001,
+    "difference": -1.2443150390062385e-06,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=2 comb2 T_k",
+    "actual": 111.2672,
+    "reference": 111.26724676692815,
+    "absolute_tolerance": 0.005,
+    "difference": -4.6766928150532294e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_top q=12 water=2 comb2 M_max",
+    "actual": 353.6573,
+    "reference": 353.65734306810225,
+    "absolute_tolerance": 0.02,
+    "difference": -4.3068102229426586e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=0 water=None comb1 d_min",
+    "actual": 1.1706,
+    "reference": 1.1706016518120608,
+    "absolute_tolerance": 0.001,
+    "difference": -1.651812060687874e-06,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=0 water=None comb1 T_k",
+    "actual": 64.7093,
+    "reference": 64.70932319280845,
+    "absolute_tolerance": 0.005,
+    "difference": -2.3192808455974046e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=0 water=None comb1 M_max",
+    "actual": 30.8693,
+    "reference": 30.86930246189371,
+    "absolute_tolerance": 0.02,
+    "difference": -2.4618937111142714e-06,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=0 water=None comb2 d_min",
+    "actual": 1.6988,
+    "reference": 1.6988434635921141,
+    "absolute_tolerance": 0.001,
+    "difference": -4.3463592114045824e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=0 water=None comb2 T_k",
+    "actual": 88.1147,
+    "reference": 88.11468212691389,
+    "absolute_tolerance": 0.005,
+    "difference": 1.7873086108011194e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=0 water=None comb2 M_max",
+    "actual": 50.277,
+    "reference": 50.27702227396796,
+    "absolute_tolerance": 0.02,
+    "difference": -2.2273967957175955e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=None comb1 d_min",
+    "actual": 1.2158,
+    "reference": 1.2157790159019077,
+    "absolute_tolerance": 0.001,
+    "difference": 2.0984098092258208e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=None comb1 T_k",
+    "actual": 82.3215,
+    "reference": 82.32148346332855,
+    "absolute_tolerance": 0.005,
+    "difference": 1.653667145262716e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=None comb1 M_max",
+    "actual": 34.2552,
+    "reference": 34.25516322467844,
+    "absolute_tolerance": 0.02,
+    "difference": 3.6775321561322016e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=None comb2 d_min",
+    "actual": 1.7808,
+    "reference": 1.780805539528484,
+    "absolute_tolerance": 0.001,
+    "difference": -5.539528484144185e-06,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=None comb2 T_k",
+    "actual": 111.4083,
+    "reference": 111.4082705146987,
+    "absolute_tolerance": 0.005,
+    "difference": 2.9485301297427213e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=None comb2 M_max",
+    "actual": 52.4565,
+    "reference": 52.4565040281438,
+    "absolute_tolerance": 0.02,
+    "difference": -4.028143798961992e-06,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=2 comb1 d_min",
+    "actual": 2.1211,
+    "reference": 2.1210808541344317,
+    "absolute_tolerance": 0.001,
+    "difference": 1.914586556850395e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=2 comb1 T_k",
+    "actual": 131.006,
+    "reference": 131.0059782180585,
+    "absolute_tolerance": 0.005,
+    "difference": 2.1781941512699632e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=2 comb1 M_max",
+    "actual": 99.0427,
+    "reference": 99.04271718719625,
+    "absolute_tolerance": 0.02,
+    "difference": -1.7187196249324188e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=2 comb2 d_min",
+    "actual": 2.8859,
+    "reference": 2.885871434532522,
+    "absolute_tolerance": 0.001,
+    "difference": 2.8565467478092188e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=2 comb2 T_k",
+    "actual": 165.304,
+    "reference": 165.30395319092048,
+    "absolute_tolerance": 0.005,
+    "difference": 4.680907952092639e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "propped_mid q=12 water=2 comb2 M_max",
+    "actual": 139.4716,
+    "reference": 139.4715711797645,
+    "absolute_tolerance": 0.02,
+    "difference": 2.8820235485227386e-05,
+    "within": true,
+    "kind": "analytic"
+  },
+  {
+    "group": "sheets",
+    "label": "nonconverged PASS phi=1",
+    "actual": 0,
+    "reference": 0,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "sheets",
+    "label": "nonconverged PASS phi=3",
+    "actual": 0,
+    "reference": 0,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "sheets",
+    "label": "nonconverged PASS phi=5",
+    "actual": 0,
+    "reference": 0,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "sheets",
+    "label": "reject {'prop_type': 'cantilever'}",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "sheets",
+    "label": "reject {'z_w': 6}",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  },
+  {
+    "group": "sheets",
+    "label": "reject {'z_w': 6.5}",
+    "actual": 1,
+    "reference": 1,
+    "absolute_tolerance": 0,
+    "difference": 0,
+    "within": true,
+    "kind": "guard"
+  }
+]

@@ -1,5 +1,8 @@
 # Engineering verification: hold design use
 
+> Historical baseline only. See the [correction log and repeat verification](ENGINEERING_CORRECTIONS.md)
+> for the current branch. File line numbers and findings below describe the original checkout.
+
 **AI warning, not an engineering sign-off.** This audit of commit
 `4184c204b80de15453350b86862adb73a26caa81` on `codex/engineering-verification`
 found results on both sides of the correct margin. There is no safe multiplier

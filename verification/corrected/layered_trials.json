@@ -1,0 +1,200 @@
+[
+  {
+    "n": 10,
+    "start": 5.9,
+    "end": 6,
+    "load": 1.999999999999993,
+    "exact": 1.999999999999993,
+    "max_weight_error": 7.105427357601002e-15,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.459667359618491
+  },
+  {
+    "n": 10,
+    "start": 5,
+    "end": 6,
+    "load": 20.0,
+    "exact": 20,
+    "max_weight_error": 7.105427357601002e-15,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.3333561159690874
+  },
+  {
+    "n": 10,
+    "start": 4,
+    "end": 6,
+    "load": 33.69316876852983,
+    "exact": 33.69316876852983,
+    "max_weight_error": 7.105427357601002e-15,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.2565114571672462
+  },
+  {
+    "n": 20,
+    "start": 5.9,
+    "end": 6,
+    "load": 1.999999999999993,
+    "exact": 1.999999999999993,
+    "max_weight_error": 1.7763568394002505e-15,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.4609761701045165
+  },
+  {
+    "n": 20,
+    "start": 5,
+    "end": 6,
+    "load": 20.0,
+    "exact": 20,
+    "max_weight_error": 1.7763568394002505e-15,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.333715422929268
+  },
+  {
+    "n": 20,
+    "start": 4,
+    "end": 6,
+    "load": 33.69316876852983,
+    "exact": 33.69316876852983,
+    "max_weight_error": 1.7763568394002505e-15,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.257410974459937
+  },
+  {
+    "n": 40,
+    "start": 5.9,
+    "end": 6,
+    "load": 1.999999999999993,
+    "exact": 1.999999999999993,
+    "max_weight_error": 8.881784197001252e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.4611492418467837
+  },
+  {
+    "n": 40,
+    "start": 5,
+    "end": 6,
+    "load": 20.0,
+    "exact": 20,
+    "max_weight_error": 8.881784197001252e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.333701015807946
+  },
+  {
+    "n": 40,
+    "start": 4,
+    "end": 6,
+    "load": 33.69316876852983,
+    "exact": 33.69316876852983,
+    "max_weight_error": 8.881784197001252e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.2575317317970756
+  },
+  {
+    "n": 80,
+    "start": 5.9,
+    "end": 6,
+    "load": 1.999999999999993,
+    "exact": 1.999999999999993,
+    "max_weight_error": 8.881784197001252e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.4609446327894844
+  },
+  {
+    "n": 80,
+    "start": 5,
+    "end": 6,
+    "load": 20.0,
+    "exact": 20,
+    "max_weight_error": 8.881784197001252e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.3334992890159412
+  },
+  {
+    "n": 80,
+    "start": 4,
+    "end": 6,
+    "load": 33.69316876852983,
+    "exact": 33.69316876852983,
+    "max_weight_error": 8.881784197001252e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.25737779429968
+  },
+  {
+    "n": 160,
+    "start": 5.9,
+    "end": 6,
+    "load": 1.999999999999993,
+    "exact": 1.999999999999993,
+    "max_weight_error": 4.440892098500626e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.460976060171238
+  },
+  {
+    "n": 160,
+    "start": 5,
+    "end": 6,
+    "load": 20.0,
+    "exact": 20,
+    "max_weight_error": 4.440892098500626e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.3335256288383857
+  },
+  {
+    "n": 160,
+    "start": 4,
+    "end": 6,
+    "load": 33.69316876852983,
+    "exact": 33.69316876852983,
+    "max_weight_error": 4.440892098500626e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.257402137569544
+  },
+  {
+    "n": 320,
+    "start": 5.9,
+    "end": 6,
+    "load": 1.999999999999993,
+    "exact": 1.999999999999993,
+    "max_weight_error": 2.220446049250313e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.4609864154812928
+  },
+  {
+    "n": 320,
+    "start": 5,
+    "end": 6,
+    "load": 20.0,
+    "exact": 20,
+    "max_weight_error": 2.220446049250313e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.3335329167687777
+  },
+  {
+    "n": 320,
+    "start": 4,
+    "end": 6,
+    "load": 33.69316876852983,
+    "exact": 33.69316876852983,
+    "max_weight_error": 2.220446049250313e-16,
+    "max_u_error": 0.0,
+    "base_errors": 0,
+    "fos": 1.257408842075736
+  }
+]

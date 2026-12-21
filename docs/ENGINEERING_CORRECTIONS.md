@@ -1,0 +1,250 @@
+# Engineering corrections and repeat verification
+
+**AI-assisted software verification, not design approval.** On
+`codex/engineering-verification`, both incorrect slope PASS decisions are now
+FAIL. The strict Windows audit went from **41 HOLD, 28 REVIEW** to **0 HOLD,
+13 REVIEW**. A HOLD is a blocking numerical or input-contract discrepancy.
+A REVIEW calls for examination of a mechanism, assumption, or mismatch.
+Counts are rule hits, not counts of safe designs. Rules were added during
+correction, so fewer warnings were never the objective.
+
+Recalculate affected projects from their original inputs. Keep the previous
+outputs as superseded records, not as a basis for a correction multiplier.
+No archived user projects were changed. No field performance or regulatory
+compliance is certified here.
+
+## Change history
+
+[Original investigation](ENGINEERING_VERIFICATION.md) and
+[baseline evidence](../verification/warnings.json) were retained. Each row below
+is a separate run of the strict audit. The [comparison CSV](../verification/correction_history.csv)
+contains the recorded values at each commit. The [final evidence](../verification/corrected/cases.json)
+is from `3c9446c`. The first row is the audit stored in `b10b02f` against the
+`4184c20` solver.
+
+The static column is the circular result for `grid_12_20`, not the static
+result of the earthquake case. EQ is the independently searched
+`earthquake_limit` result. The threshold is applied before display rounding.
+
+| Step | Commit | HOLD | REVIEW | Static | EQ | Difference from preceding run |
+|---|---|---:|---:|---:|---:|---|
+| Baseline | b10b02f | 41 | 28 | 1.6766 PASS | 1.3827 PASS | 50 of 72 bench arcs missed the ground by over 0.05 m. |
+| 1 | be847f0 | 30 | 25 | 1.2644 FAIL | 1.1040 PASS | Signed Bishop and centroid inertia. The earthquake search still missed an adverse circle. 44 open bench arcs remained. |
+| 2 | 0a4762e | 13 | 7 | 1.2155 FAIL | 1.0685 FAIL | Closed adjacent intersections, face-based bounds and multiple search starts. Zero open bench arcs. |
+| 3 | eea617a | 12 | 9 | 1.2161 FAIL | 1.0696 FAIL | Integrate layers and split at load edges. Narrow load at 20 slices went from 0 to 2 kN/m. |
+| 4 | 273a6b1 | 12 | 11 | 1.2161 | 1.0696 | Independent Spencer equilibrium equations; two contact warnings added. |
+| 5 | 52c5ca6 | 4 | 11 | 1.2161 | 1.0696 | Six mid-prop moment errors and two nonconverged passes cleared. |
+| 6 | e62241a | 2 | 10 | 1.2161 | 1.0696 | Foundation input guards, settlement geometry and correct time labels. |
+| 7 | 2fd4845 | 0 | 10 | 1.2161 | 1.0696 | Smooth inclined backfill included; no bearing pressure after loss of contact. |
+| 8 | b38920e | 0 | 9 | 1.2161 | 1.0696 | Withheld thin-toe PASS and added explicit clay adhesion input. |
+| 9 | c13b5bc | 0 | 9 | 1.2161 | 1.0696 | Current-input desktop results and frozen reports; no numerical regression. |
+| 10 | 0496ccf | 0 | 13 | 1.2161 | 1.0696 | Four Bishop tensile-contact warnings added; no FoS change. |
+| 11 | 3c9446c | 0 | 13 | 1.2161 | 1.0696 | Interface tangencies: James Bay 1.4981 to 1.4580, Low 1.4360 to 1.4305. James Bay deviation replaced by deep-arc review. |
+
+## Bishop and earthquake
+
+- Use the original coordinates. Low-left to high-right is preferred;
+  high-left generates a warning. Signed base angle is positive when dipping
+  downslope. Solve the Bishop residual above the denominator poles without
+  dropping slices. See [USACE EM 1110-2-1902, Appendix F](https://www.publications.usace.army.mil/Portals/76/Publications/EngineerManuals/EM_1110-2-1902.pdf#page=152)
+  for static equilibrium. Under the adopted pseudo-static convention
+  `V = (1-kv) Wsoil + Q`, `H = kh Wsoil`, and driving moment divided by radius
+  is the sum of `V sin(alpha) + H (yc-ysoil_centroid)/R`. Positive kv acts
+  upwards. Surcharge is vertical only; no seismic inertia on Q or change to
+  pore pressures is assumed. Review these choices for the project.
+- Static circular and applicable dry planar checks use **FoS >= 1.30**.
+  The separately searched earthquake circle uses **FoS >= 1.10**. These
+  are project thresholds, not blanket code minima. Compare each unrounded
+  FoS with its own threshold, govern by the lowest FoS/threshold ratio, and
+  keep DA checks separate. The legacy core 1.25 flag is not the app criterion.
+- The 3 m, 1V:2H, gamma=19, phi=24 degrees, c=1 kPa static example has a
+  two-intersection trial at 1.2202. The corrected search finds 1.2161
+  with each of the three 20-slice grids, 1.2163 with 80 slices. For
+  phi=26.5 degrees, c=1 and kh=0.10, static 1.3345 meets 1.30, but EQ
+  1.0696 is below 1.10. The static and seismic radii are 8.9252 and
+  9.2448 m. Independent centroid trial: 1.0747. A feasible lower trial
+  can disprove a PASS; a finite search cannot guarantee a global minimum.
+- [TBDY 2018](https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-1.pdf)
+  remains a user-supplied coefficient check. SDS, FS and ground class are
+  traceability inputs, not a coefficient generator. **kh was supplied by
+  the user/engineer and must be verified against the project-specific TBDY
+  2018 seismic design data.** Earthquake and static circles are not forced
+  to coincide. No automatic kh derivation or full code check is implied.
+
+The [Loukidis checks](../verification/corrected/loukidis.json) use prescribed
+coefficients, not fabricated Turkish seismic data. References:
+[GeoStudio Tables 104-106](https://files.seequent.com/PDFs/Geostudio-Slope%20Stability%20Verification%20Manual-Oct2022.pdf#page=89)
+and [Slide example 62](https://www.rocscience.com/downloads/slide/Slide_VerificationManual_Part2.pdf#page=53).
+The fixed trial is the independent toe-search selection; the free search
+is a different problem.
+
+| ru | kh | Published | Old fixed | Corrected fixed | Independent same arc | Corrected free |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 0.432 | 0.993 | 5.9493 | 0.991358 | 0.991358 | 0.991089 |
+| 0.5 | 0.132 | 0.988 | 3.1846 | 0.986477 | 0.986477 | 0.985991 |
+
+## Geometry and loading
+
+[Bench matrix](../verification/corrected/bench_matrix.json): toe and crest
+lengths 2, 6 and 9 m independently, both orientations, gamma=19 kN/m3,
+phi=35 degrees, c in kPa, 12 x 12 x 8 grid and nominally 20 slices.
+Spread is max/min minus one within one orientation. Largest endpoint gap
+in the final core matrix was below 1e-12 m.
+
+| c | Circular low-left range | Low-left spread | High-left spread |
+|---:|---:|---:|---:|
+| 0 | 1.403059 to 1.408261 | 0.371% | 0.415% |
+| 1 | 1.776081 | <0.001% | <0.001% |
+| 5 | 2.552584 | <0.001% | <0.001% |
+| 10 | 3.315158 | <0.001% | <0.001% |
+
+For the exact inputs (0,0), (6,0), (12,3), (end,3) with end=14,18,21
+and c=0, each API call gave **1.4083 circular**, centre (3.1161,14.2373),
+R=14.1028 m, and **1.4004 governing dry planar**. Both the low-left
+stepped slope (0,0), (10,0), (24,5), (26,7), (end,7) and its reflection gave
+**2.0976** for end=39,40,45, with representative gamma=20, phi=25 and c=10.
+These illustrative properties are not a reconstruction of unknown site soil.
+
+Keep deep arcs visible even if less than half of the span is on sloping
+ground. This is a deliberate change from a blanket bench rejection: a deep
+weak interface may control. Only adjacent, below-ground intersections qualify.
+Set the model floor to a defensible elevation and check boundaries. The
+automatic floor is a search bound, not an inferred bedrock surface.
+Flat extensions can genuinely admit new mechanisms or change a loaded area.
+
+[Layer checks](../verification/corrected/layered_trials.json): 18 trials,
+zero base-soil errors, maximum segment-weight/pore-pressure discrepancy
+below 1e-8 and no load discrepancy. The 20 kPa footprint from x=5.9 to
+6 m gives 2 kN/m at all six resolutions. The old 10/20/40-slice results
+were 0/0/3.84. Use the full soil column for weight and inertia, the base
+soil for strength, and soil-only ru or the phreatic line for water pressure.
+Midpoint integration still needs mesh review. Permanent/variable surcharge
+factoring is not automated.
+
+## Published cases
+
+The last column is **not another search**. It is an independent 1,920-slice
+replay on the app's selected circle and span, using the input reconstruction
+in [the audit runner](../verification/slopes.py). Published comparisons
+screen at 2%, same-arc replays at 0.5%. All seven selected-circle replays
+are within 0.5%; six searches are within 2% of the published values.
+
+| Problem | Published | Old app | Corrected | Independent search, 480-slice replay | App arc, 1,920-slice replay |
+|---|---:|---:|---:|---:|---:|
+| [ACADS 1(a)](https://www.rocscience.com/assets/verification-and-theory/RS2/RS2_SlopeStabilityVerification_Part1.pdf#page=5) | 0.987 | 1.2046 | 0.9849 | 0.9859 | 0.9850 |
+| [Li and Lumb](https://www.rocscience.com/assets/verification-and-theory/RS2/RS2_SlopeStabilityVerification_Part1.pdf#page=69) | 1.339 | 0.5981 | 1.3324 | 1.3337 | 1.3336 |
+| [Arai and Tagyo](https://www.rocscience.com/assets/verification-and-theory/RS2/RS2_SlopeStabilityVerification_Part1.pdf#page=30) | 1.117 | 0.3374 | 1.1103 | 1.1130 | 1.1130 |
+| [Low](https://www.rocscience.com/assets/verification-and-theory/RS2/RS2_SlopeStabilityVerification_Part1.pdf#page=47) | 1.439 | 1.6862 | 1.4305 | 1.4550 | 1.4360 |
+| [Greco, four layers](https://files.seequent.com/PDFs/Geostudio-Slope%20Stability%20Verification%20Manual-Oct2022.pdf#page=32) | 1.412 | 0.8569 | 1.4472 | 1.4506 | 1.4484 |
+| [Lodalen No. 2](https://bentleysystems.service-now.com/sys_attachment.do?sys_id=09696321976e125081d373b0f053af62#page=130) | 0.951 | 0.3167 | 0.9463 | 0.9464 | 0.9465 |
+| [James Bay](https://files.seequent.com/PDFs/Geostudio-Slope%20Stability%20Verification%20Manual-Oct2022.pdf#page=97) | 1.461 | 0.9340 | 1.4580 | 1.4806 | 1.4596 |
+
+**James Bay.** Before the tangent trials, the default result was 1.4981
+with both endpoints at domain limits. Setting a 5.5 m floor and using 80
+slices gave 1.497665; adding 60 m on both sides with a 16 x 16 x 8 grid
+gave 1.507337. The new search includes trial circles tangent to layer
+boundaries and the floor. At 80 slices the original and extended profiles
+both give 1.459094. At 160 slices the original gives 1.459139. The selected
+20-slice arc spans x=4.397 to 149.701 m and reaches y=5.5 m. Only 24.8%
+of that span overlaps inclined ground. Check the assumed till elevation,
+contact, water and extent before interpreting this mechanism.
+
+**Greco.** App +2.5%, independent search +2.7%. With a zero-elevation
+floor, the result changes from 1.447218 at 20 slices to 1.448376 at 80 and
+1.448407 at 160. Extending the low bench 60 m gives 1.448376 at 80 slices.
+Neither refinement nor the interface trials resolve the difference.
+Reconcile the original search window, back flank, material interfaces
+and source model with an independent program. Do not fit the soil strengths
+to the printed result.
+
+**Scope.** Lodalen and James Bay are reconstructions of published models,
+not independent reproductions of field failure or proof of site safety.
+The geometry, water and material limitations in the [baseline report](ENGINEERING_VERIFICATION.md)
+still apply. No new site records or authenticated textbook pages were supplied.
+**Zero exact edition-matched Craig solutions are claimed.** Existing
+Craig-style exercises and the student hand check remain separate from
+the comparisons above.
+
+## Other checks
+
+- [Fixed trials](../verification/corrected/fixed_trials.json): 36 paired
+  static and seismic cases in both directions. Largest Bishop discrepancy
+  from the centroid reference was 0.0773%. Spencer solves its own coupled
+  force and moment equations on a **Bishop-selected circle**, not a Spencer
+  critical-circle search. Maximum absolute relative residuals were
+  2.31e-8 and 3.65e-8 or smaller, respectively. Convergence does not
+  establish compressive contact.
+- [PySlope replays](../verification/corrected/replays.json): four of five
+  trials used matching endpoints. Their PySlope/reference differences were
+  below 1e-8 FoS. Exclude the c=1 sweep: the adjacent arc ended at x=12 m,
+  whereas PySlope used x=13.5992 m. Agreement on a circle centre and radius
+  alone does not establish parity.
+- [Sheet piles](../verification/corrected/structures.json): integrate piecewise
+  net pressure over the whole wall, including the shear jump at the actual
+  prop. Evaluate extrema and check free-toe residuals before enveloping depth,
+  force and absolute moment separately. Dry mid-prop C1/C2 moments changed
+  from 224.9973/314.6210 to 30.8693/50.2770 kN m/m; wet q=12, water depth
+  2 m C2 changed from 635.3834 to 139.4716. All 36 independent force,
+  depth and moment comparisons passed. The 1 and 3 degree stress tests no
+  longer publish designs at a nonconverged depth. This is a free-earth
+  model, not a full anchored-wall design; see [USACE EM 1110-2-2504](https://www.publications.usace.army.mil/portals/76/publications/engineermanuals/em_1110-2-2504.pdf#page=50).
+- Foundations reject explicit L=0 and unsupported groundwater, including
+  z_w=0. Effective dimensions use absolute eccentricities. Four centre
+  quadrants replace a single quarter in the rectangular influence method.
+  At U=0.50 the requested time is 0.79 years, not t95, which remains 4.52
+  years. [JRC A.3.4](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf#page=125)
+  reports 14 mm using another settlement model; the app moved from 4.99 to
+  16.87 mm. Check net pressure, soil stiffness and the rigidity adjustment.
+- Walls now use Coulomb for sloping fill even at zero friction, resolve
+  resultant components and include wedge weight over the heel. Horizontal
+  coefficients 0.342566 and 0.457067 compare with 0.343 and 0.457 in
+  [JRC A.4](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf#page=130).
+  The pressure plane ends at the slab top, not the JRC full virtual height.
+  The stem diagram is not a factored structural envelope. Battered backs are
+  unsupported. The no-contact case now returns no pressures instead of
+  134800000000 kPa.
+- Piles: [JRC A.8.2](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf#page=166)
+  shaft component with specified alpha=0.4 gives 152.68 versus 153 kN/m.
+  The default alpha=0.5 still gives 190.85 kN/m; it was not tuned.
+  Moving the tip 1 mm into stronger clay changes raw end bearing from
+  28.63 to 143.14 kN. A numerical PASS is now withheld as REVIEW when
+  penetration into the changed material is less than one diameter. This
+  is a software screen only, not a standard or a validated influence zone.
+  Investigate material below the toe and use project evidence or load tests.
+
+## Release gate
+
+The [13 remaining review flags](../verification/corrected/warnings.json)
+are four Bishop contacts, two Spencer orientation groups, one James Bay
+deep mechanism, two Greco discrepancies, one mismatched PySlope arc,
+two model differences (foundation settlement and pile shaft), and one
+pile-tip sensitivity. Bishop flags the first slice in grid_12_80, Li and
+Lumb, Arai and Low. Spencer flagged 30 of 72 fixed trials. Review tensile
+bases, water, possible tension cracks and no-tension assumptions with a
+qualified geotechnical engineer before relying on these results. No
+negative force was silently clipped to obtain agreement.
+
+The desktop invalidates results after edits, project changes and failed runs.
+Late responses are ignored. Projects store inputs, not trusted verdicts.
+A superseded slope result must be recalculated before export. Tests ran
+the PySide student preset, reloaded and reran a seismic Arai project,
+compared the recorded results, and read the generated PDF and DOCX with
+new solver calls disabled. These were offscreen checks, not a human visual
+inspection. No automatic seismic coefficient derivation, action-factor
+selection, or independent review of actual project files was performed.
+
+**Windows reproduction** (Python 3.14.3, NumPy 2.4.3, PySlope 1.4.0):
+
+```powershell
+$env:QT_QPA_PLATFORM = "offscreen"
+python -m pytest -q -rs
+python -m verification.audit --strict --output ../engineering-repeat
+```
+
+386 passed, 1 skipped (absent Flask UI). The strict audit exited 0 with
+25 slope cases, 72 bench searches, 36 paired fixed trials, 18 layered
+load trials, 2 Loukidis comparisons, 5 PySlope replays and 84 structural
+and foundation rows. All 13 matched published component rows passed.
+The final repeat produced byte-identical JSON across all eight evidence
+files. Exit 0 means no HOLDs under these checks, not design acceptance.
+Keep each new run in its own output directory.
