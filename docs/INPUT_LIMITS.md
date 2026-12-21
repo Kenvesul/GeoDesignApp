@@ -26,6 +26,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Retaining wall | The wall passes only because of cohesion in the backfill. |
 | Pile | Length below 5 diameters. |
 | Pile | The toe enters the bearing layer by less than one diameter. |
+| Pile | No model factor was entered (EN 1997-1, 7.6.2.3(8)). The National Annex sets the value. |
 | Sheet pile | φ'k below 20°: probably clay, and undrained behaviour is not covered. |
 | Slope | The lowest static or earthquake factor of safety is at the edge of the search. |
 | Slope | The water line is above ground level. |
@@ -37,7 +38,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 - Wall: toe and stem fit on the base; backfill slope and wall friction do not exceed the design friction angle.
 - Pile: layer thicknesses add up to the pile length; clay has cu and sand has a friction angle.
 - Sheet pile: prop is on the wall; water is above the excavation level.
-- Slope: size is plausible in metres; the surcharge is on the slope; circles × slices is at most 5,000,000.
+- Slope: size is plausible in metres; the surcharge is on the slope and not near the toe, where it would help; circles × slices is at most 5,000,000.
 - All: c'k above 200 kPa together with a friction angle is refused; use φ = 0 to enter cu.
 
 ## Ranges
@@ -104,6 +105,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Groundwater depth z_w | m | 0 to 100 | 0 to 100 |
 | Permanent load Gk | kN | 1 to 500000 or 0 | 1 to 500000 |
 | Variable load Qk | kN | 1 to 500000 or 0 | 1 to 500000 |
+| Model factor on resistance | - | 1 to 3 | 1 to 2 |
 
 ### Pile soil layer
 

@@ -67,6 +67,9 @@ M1_GAMMA_C   : float = 1.00   # γ_c  – cohesion partial factor
 M2_GAMMA_PHI : float = 1.25   # γ_φ
 M2_GAMMA_C   : float = 1.25   # γ_c
 
+#  A2 set – DA1-C2, DA3 (soil weight and permanent loads take 1.0)
+A2_GAMMA_Q   : float = 1.30   # γ_Q, variable unfavourable load
+
 #  R1 set – overall stability resistance (EC7 Table A.14)
 R1_GAMMA_R   : float = 1.00
 
@@ -336,8 +339,14 @@ def verify_slope_da1(
     surcharge_kpa: float = 0.0,
     surcharge_x_start: float | None = None,
     surcharge_x_end: float | None = None,
+    surcharge_factor: float = A2_GAMMA_Q,
 ) -> VerificationResult:
-    """EC7 DA1 verification for homogeneous or layered circular slope analyses."""
+    """EC7 DA1 verification for homogeneous or layered circular slope analyses.
+
+    Combination 2 multiplies the surcharge by ``surcharge_factor``: 1.3 for a
+    variable load, 1.0 for a permanent one. Combination 1 keeps characteristic
+    actions, so its result is also the characteristic factor of safety.
+    """
     if stratigraphy is None and soil is None:
         raise ValueError("Provide either 'soil' (uniform) or 'stratigraphy' (multi-layer).")
     if phreatic_surface is None and not (0.0 <= ru < 1.0):
@@ -388,6 +397,7 @@ def verify_slope_da1(
         passes=search_c1.fos_min >= FOS_D_LIMIT,
     )
 
+    search_kwargs["surcharge_kpa"] = surcharge_kpa * surcharge_factor
     if stratigraphy is not None:
         stratigraphy_c2 = _factored_stratigraphy(stratigraphy, M2_GAMMA_PHI, M2_GAMMA_C)
         search_c2 = grid_search(

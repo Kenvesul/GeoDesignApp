@@ -1,11 +1,12 @@
 # GeoDesignApp v3.0
 
 > **AI verification warning: not approved for design.** The two slope
-> counterexamples no longer pass. The corrected Windows audit returned
-> 0 HOLD and 13 REVIEW flags. Recalculate old projects from inputs before
-> comparing or exporting. See the [correction report](docs/ENGINEERING_CORRECTIONS.md),
-> [remaining warnings](verification/corrected/warnings.json) and
-> [original audit](docs/ENGINEERING_VERIFICATION.md).
+> counterexamples no longer pass. On 21 December 2026 the audit returned
+> 0 HOLD and 18 REVIEW flags: 13 explained in the
+> [correction report](docs/ENGINEERING_CORRECTIONS.md) and 5 values less cautious
+> than a [published example](docs/VALIDATION.md). Recalculate old projects from
+> inputs before comparing or exporting. No geotechnical engineer has reviewed the
+> software yet. See also the [original audit](docs/ENGINEERING_VERIFICATION.md).
 > Run `python -m verification.audit --strict` separately from pytest.
 
 **Standalone PySide6 desktop geotechnical engineering suite — Eurocode 7 (EN 1997-1:2004) & TBDY 2018**
@@ -15,7 +16,7 @@
 [![TBDY2018](https://img.shields.io/badge/seismic-TBDY%202018-teal)]()
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-GeoDesignApp is a teaching and calculation-exploration application with five geotechnical modules, interactive plots, project save/load, and PDF, DOCX and PNG exports. It is not validated for project design or compliance. Start with [Check a calculation](docs/STUDENT_VERIFICATION.md); see the [validation plan](docs/VALIDATION_PLAN.md) for current coverage and gaps.
+GeoDesignApp is a teaching and calculation-exploration application with five geotechnical modules, interactive plots, project save/load, and PDF, DOCX and PNG exports. It is not validated for project design or compliance. Start with [Check a calculation](docs/STUDENT_VERIFICATION.md); see [how it compares with published examples](docs/VALIDATION.md) and the [open questions for a reviewing engineer](docs/REVIEW_CHECKLIST.md).
 
 ---
 
@@ -79,6 +80,9 @@ python -m pytest --ignore=tests/test_pyslope_parity.py -q
 
 # GeoStudio / RS2 analogues (not exact reproductions)
 python -m pytest tests/test_slope_verification_manuals.py -v
+
+# Comparison with published examples (--write also updates docs/VALIDATION.md)
+python -m verification.benchmarks
 
 # pySlope parity gate
 python -m pytest tests/test_pyslope_parity.py -v

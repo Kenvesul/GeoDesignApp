@@ -786,6 +786,11 @@ def generate_wall_report(
     ]
     da1_t.setStyle(TableStyle(style_cmds))
     story += [da1_t, Spacer(1, 5*mm)]
+    design = (analysis.get("stem") or {}).get("design") or {}
+    if design:
+        story += [Paragraph("Stem base, factored design actions: " + "  |  ".join(
+            f"{analysis[key]['label']}: M_Ed = {d['M_Ed']} kN·m/m, V_Ed = {d['V_Ed']} kN/m"
+            for key, d in design.items()), st["body"]), Spacer(1, 4*mm)]
 
     # ── 3. Verdict ───────────────────────────────────────────────────────────
     story.append(Paragraph("3. Verdict", st["h2"]))
@@ -880,6 +885,9 @@ def generate_pile_report(
         [Paragraph("Groundwater depth z_w", st["cell"]),
          Paragraph("none entered" if analysis.get("z_w") is None else f"{analysis['z_w']}", st["cell"]),
          Paragraph("m", st["cell"])],
+        [Paragraph("Model factor on resistance", st["cell"]),
+         Paragraph("not given (1.0 used)" if analysis.get("model_factor") is None else f"{analysis['model_factor']}", st["cell"]),
+         Paragraph("—", st["cell"])],
         [Paragraph("Characteristic R_b,k / R_s,k / R_c,k", st["cell_bold"]),
          Paragraph(
              f"{analysis.get('R_b_k', '—')} / {analysis.get('R_s_k', '—')} / {analysis.get('R_c_k', '—')}",

@@ -43,7 +43,7 @@ from models.stratigraphy  import Stratigraphy, SoilLayer
 from core.seepage         import PhreaticSurface
 
 from core.search            import grid_search, SearchResult, _auto_bounds as _search_auto_bounds
-from core.factors_of_safety import verify_slope_da1
+from core.factors_of_safety import A2_GAMMA_Q, verify_slope_da1
 from core.slicer            import create_slices
 from core.limit_equilibrium import (
     ordinary_method,
@@ -293,6 +293,9 @@ def _serialise_phreatic_surface(phreatic_surface: PhreaticSurface | None) -> lis
     return [[float(x), float(y)] for x, y in phreatic_surface.points]
 
 
+_SURCHARGE_FACTOR = {"variable": A2_GAMMA_Q, "permanent": 1.0}
+
+
 def _resolve_surcharge_payload(params: dict) -> dict:
     q = float(params.get("surcharge_kpa", 0.0) or 0.0)
     x_start_raw = params.get("surcharge_x_start")
@@ -309,6 +312,7 @@ def _resolve_surcharge_payload(params: dict) -> dict:
         "surcharge_kpa": q,
         "surcharge_x_start": None if x_start_raw in (None, "") else float(x_start_raw),
         "surcharge_x_end": None if x_end_raw in (None, "") else float(x_end_raw),
+        "surcharge_type": params.get("surcharge_type") or "variable",
     }
 
 
@@ -489,7 +493,10 @@ def slope_check_lines(analysis: dict) -> list[str]:
     if load.get("surcharge_kpa"):
         footprint = "default crest" if load.get("surcharge_x_start") is None else (
             f"x={load['surcharge_x_start']} to {load['surcharge_x_end']} m")
-        lines.append(f"Surcharge: {load['surcharge_kpa']} kPa, {footprint}.")
+        kind = load.get("surcharge_type")   # absent in results from versions that did not factor it
+        lines.append(f"Surcharge: {load['surcharge_kpa']} kPa, {footprint}, " + (
+            f"{kind} (factor {_SURCHARGE_FACTOR[kind]} in Combination 2)." if kind else
+            "not factored in Combination 2 (older result, recalculate)."))
     if analysis.get("phreatic_surface_points"):
         lines.append(f"Phreatic points (m): {analysis['phreatic_surface_points']}")
     if analysis.get("boundary_warning"):
@@ -898,6 +905,9 @@ def run_wall_analysis(params: dict) -> dict:
                 M_max   = round(res.stem.M_max, 3),
                 V_max   = round(res.stem.V_max, 3),
                 z_M_max = round(res.stem.z_M_max, 3),
+                # M_max, V_max and the diagram are unfactored; these are for design.
+                design  = {key: dict(M_Ed=round(m, 2), V_Ed=round(v, 2))
+                           for key, (m, v) in res.stem.design.items()},
                 diagram = [
                     dict(z=round(p.z, 3), M=round(p.M, 3), V=round(p.V, 3))
                     for p in res.stem.diagram
@@ -1167,6 +1177,9 @@ def run_pile_analysis(params: dict) -> dict:
     gamma_concrete : float (kN/m³, default 24.0)
     z_w            : float (m) — depth to groundwater; omit for dry ground.
                      Layer gamma is always the total unit weight.
+    model_factor   : float — divides the calculated resistance (EN 1997-1,
+                     7.6.2.3(8), value from the National Annex). Omitted = 1.0
+                     in the numbers, and a PASS becomes NOT ASSESSED.
 
     Returns (schema v1.1)
     ---------------------
@@ -1178,7 +1191,8 @@ def run_pile_analysis(params: dict) -> dict:
                       sigma_v_mid, alpha, q_s_k, A_s, R_s_k}],
     comb1, comb2  : {label, gamma_G, gamma_Q, gamma_phi,
                      gamma_b, gamma_s, F_c_d, R_b_d, R_s_d, R_c_d,
-                     utilisation, passes},
+                     utilisation, passes, model_factor},
+    model_factor  : float or None when it was not given,
     governing     : str ('DA1-C1' | 'DA1-C2'),
     passes        : bool
 
@@ -1222,7 +1236,9 @@ def run_pile_analysis(params: dict) -> dict:
         Qk = float(params.get("Qk", 0.0))
         z_w = params.get("z_w")
         z_w = None if z_w in (None, "") else float(z_w)
-        res = verify_pile_da1(pile, layers, Gk=Gk, Qk=Qk, z_w=z_w)
+        model = params.get("model_factor")
+        res = verify_pile_da1(pile, layers, Gk=Gk, Qk=Qk, z_w=z_w,
+                              model_factor=1.0 if model is None else float(model))
 
         def _lr(lr):
             return dict(
@@ -1240,7 +1256,7 @@ def run_pile_analysis(params: dict) -> dict:
             return dict(
                 label=c.label, gamma_G=c.gamma_G, gamma_Q=c.gamma_Q,
                 gamma_phi=c.gamma_phi, gamma_b=c.gamma_b, gamma_s=c.gamma_s,
-                F_c_d=round(c.F_c_d, 2), R_b_d=round(c.R_b_d, 2),
+                model_factor=c.model_factor, F_c_d=round(c.F_c_d, 2), R_b_d=round(c.R_b_d, 2),
                 R_s_d=round(c.R_s_d, 2), R_c_d=round(c.R_c_d, 2),
                 utilisation=round(c.utilisation, 4), passes=c.passes,
             )
@@ -1259,7 +1275,8 @@ def run_pile_analysis(params: dict) -> dict:
             R_c_k=round(res.R_c_k, 2), q_b_k=round(res.q_b_k, 2),
             layer_results=[dict(_lr(lr), alpha_supplied=layer.alpha is not None)
                            for lr, layer in zip(res.layer_results, layers)],
-            z_w=z_w, toe_review=res.toe_review, verdict=res.verdict,
+            z_w=z_w, model_factor=None if model is None else float(model),
+            toe_review=res.toe_review, verdict=res.verdict,
             comb1=_comb(res.comb1), comb2=_comb(res.comb2),
             governing=res.governing.label,
             passes=res.passes,
@@ -1636,6 +1653,7 @@ def run_slope_analysis(params: dict) -> dict:
             surcharge_kpa=surcharge["surcharge_kpa"],
             surcharge_x_start=surcharge["surcharge_x_start"],
             surcharge_x_end=surcharge["surcharge_x_end"],
+            surcharge_factor=_SURCHARGE_FACTOR[surcharge["surcharge_type"]],
         )
         slices = create_slices(
             slope,
@@ -1765,9 +1783,10 @@ def run_slope_analysis(params: dict) -> dict:
         if surcharge["surcharge_kpa"] > 0.0:
             if surcharge["surcharge_x_start"] is None:
                 warnings.append("Default surcharge covers the full horizontal crest.")
+            factor = _SURCHARGE_FACTOR[surcharge["surcharge_type"]]
             warnings.append(
-                "Surcharge is included as characteristic vertical load. "
-                "Permanent/variable action factoring should be reviewed by the engineer."
+                f"Surcharge treated as {surcharge['surcharge_type']}: multiplied by {factor} in Combination 2, "
+                "unfactored in the other checks."
             )
         if seismic_sr is not None:
             warnings.append(TBDY2018_NOTE)

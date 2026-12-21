@@ -191,6 +191,10 @@ class SlopePage(AnalysisPage):
         self.surcharge_x1_field.setPlaceholderText("Auto crest end")
         g_form.addRow("Points (x, y low to high)", self.points_field)
         g_form.addRow("Crest surcharge q (kPa)", self.surcharge_field)
+        self.surcharge_type_combo = QComboBox()
+        self.surcharge_type_combo.addItem("Variable (× 1.3 in Combination 2)", "variable")
+        self.surcharge_type_combo.addItem("Permanent (× 1.0)", "permanent")
+        g_form.addRow("Surcharge type", self.surcharge_type_combo)
         g_form.addRow("Surcharge x_start (m)", self.surcharge_x0_field)
         g_form.addRow("Surcharge x_end (m)", self.surcharge_x1_field)
         left_layout.addWidget(geom_grp)
@@ -452,6 +456,7 @@ class SlopePage(AnalysisPage):
             "surcharge_kpa": self.surcharge_field.text(),
             "surcharge_x_start": self.surcharge_x0_field.text(),
             "surcharge_x_end": self.surcharge_x1_field.text(),
+            "surcharge_type": self.surcharge_type_combo.currentData(),
             "water_mode": self.water_mode_combo.currentData(),
             "ru": self.ru_field.text(),
             "phreatic_points": self.phreatic_field.toPlainText(),
@@ -498,6 +503,7 @@ class SlopePage(AnalysisPage):
         for field in (self.xc_min_field, self.xc_max_field, self.yc_min_field, self.yc_max_field,
                       self.r_min_field, self.r_max_field, self.surcharge_x0_field, self.surcharge_x1_field):
             field.clear()
+        self.surcharge_type_combo.setCurrentIndex(int(state.get("surcharge_type") == "permanent"))
         self.floor_field.setText("" if state.get("model_floor") is None else str(state["model_floor"]))
         if state.get("ground_class"):
             self.ground_class_combo.setCurrentText(str(state["ground_class"]))
@@ -547,6 +553,7 @@ class SlopePage(AnalysisPage):
         points = self._parse_polyline(self.points_field.toPlainText())
         payload: dict = {
             "slope_points": points,
+            "surcharge_type": self.surcharge_type_combo.currentData(),
             **self._numbers("surcharge_kpa", "surcharge_x_start", "surcharge_x_end", "n_cx", "n_cy", "n_r",
                             "num_slices", "xc_min", "xc_max", "yc_min", "yc_max", "r_min", "r_max", "model_floor"),
             "project": self.project_field.text() or "GeoDesignApp",

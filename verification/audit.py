@@ -2,10 +2,11 @@
 import argparse
 import json
 import platform
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from . import slopes, structures
+from . import benchmarks, slopes, structures
 
 
 def warnings(data):
@@ -97,6 +98,11 @@ def warnings(data):
         if not r["within"]:
             level = "REVIEW" if r["kind"] in ("different model", "sensitivity", "label") else "HOLD"
             yield level, f"{r['label']}: {r['actual']:.6g} vs {r['reference']:.6g} ({r['kind']})."
+    for r in data.get("benchmarks", ()):
+        for problem in r["problems"]:
+            yield "HOLD", f"{r['case']}, {r['quantity']}: {problem}."
+        if r["side"] == "less safe":
+            yield "REVIEW", f"{r['case']}, {r['quantity']}: less cautious than the source by {abs(r['difference']):.0%}. {r['cause']}"
 
 
 def main(argv=None):
@@ -104,6 +110,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, help="write evidence JSON into this directory")
     parser.add_argument("--strict", action="store_true", help="return 1 when HOLDs remain")
     args = parser.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")
     data = {}
     for fn in (slopes.cases, slopes.bench_matrix, slopes.fixed_trials, slopes.layered_trials,
                slopes.loukidis, structures.comparisons):
@@ -111,6 +118,9 @@ def main(argv=None):
         print(f"Running {key}", flush=True)
         data[key] = list(fn())
     data["replays"] = list(slopes.replays(data["cases"]))
+    print("Running benchmarks", flush=True)
+    data["benchmarks"] = [dict(r._asdict(), difference=r.difference, side=r.side, problems=r.problems)
+                          for r in benchmarks.rows()]
     issues = list(warnings(data))
     holds = sum(level == "HOLD" for level, _ in issues)
     data["warnings"] = dict(

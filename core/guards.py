@@ -119,6 +119,8 @@ LIMITS: dict[str, dict[str, Limit]] = {
         "z_w": _WATER,
         "Gk": _load("Permanent load Gk", required=True),
         "Qk": _load("Variable load Qk"),
+        "model_factor": Limit("Model factor on resistance", "", 1, 3, 1, 2,
+                              "Your National Annex sets it. Enter 1.0 if it asks for none."),
     },
     "pile_layer": {
         "thickness": _length("thickness", 0.001, 120, 0.2, 60, True),
@@ -436,6 +438,8 @@ def _check_slope(params, num, layers, errors, warnings, add):
                     for (x1, y1), (x2, y2) in zip(ground, ground[1:])), default=0)
     if steepest > 60:
         warnings.append(f"A face is {steepest:.0f}° steep. Tension cracks and wedge or toppling failure are not checked.")
+    if (params.get("surcharge_type") or "variable") not in ("variable", "permanent"):
+        errors.append(f"surcharge_type must be 'variable' or 'permanent', got {params['surcharge_type']!r}.")
     if num("surcharge_kpa") > 0 and not is_blank(params.get("surcharge_x_start")) \
             and not is_blank(params.get("surcharge_x_end")):
         try:
@@ -448,6 +452,9 @@ def _check_slope(params, num, layers, errors, warnings, add):
                               f"(x = {min(xs):g} to {max(xs):g} m).")
             elif x0 < min(xs) or x1 > max(xs):
                 warnings.append("Part of the surcharge is outside the slope and is not counted.")
+            if _level(sorted(ground), (x0 + x1) / 2) < (max(ys) + min(ys)) / 2:
+                warnings.append("The surcharge is on the lower part of the slope, where it can raise the factor of "
+                                "safety. Leave out any load that may be absent.")
     if water and (water[0][0] > min(xs) + 1e-6 or water[-1][0] < max(xs) - 1e-6):
         warnings.append("The water line does not cover the whole slope. It is continued level beyond its ends.")
 
@@ -498,6 +505,10 @@ def method_limits(kind: str, params: dict, result: dict) -> list[str]:
             reasons.append("The pile is shorter than 5 diameters, so deep-foundation formulas do not apply.")
         if result.get("toe_review"):
             reasons.append("Toe resistance is unverified: the pile enters the bearing layer by less than one diameter.")
+        if is_blank(params.get("model_factor")):
+            reasons.append("No model factor was given. Eurocode 7 (7.6.2.3(8)) allows for one when resistance is "
+                           "calculated from soil strength, and the National Annex sets it (published examples use "
+                           "1.5 and 1.75). Enter it, or 1.0 if yours asks for none.")
     elif kind == "sheet_pile":
         if num("phi_k") < 20:
             reasons.append("Below φ'k = 20° the soil is probably clay. Undrained behaviour is not covered.")

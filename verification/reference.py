@@ -1,5 +1,5 @@
 """Independent checks. No GeoDesignApp imports or production solver calls."""
-from math import radians, sin, sqrt, tan
+from math import degrees, radians, sin, sqrt, tan
 
 import numpy as np
 
@@ -92,6 +92,60 @@ def trial(points, circle, soil, n, *, span=None, ru=0, water=None, kh=0, kv=0, c
         lever = (cy - base - (height/2 if centroid else 0))/r
         drive += weight*((1-kv if centroid else 1)*s + kh*lever)
     return bishop(terms, drive)
+
+
+def circle_methods(points, circle, soil, span, *, n=480, ru=0, water=None, layers=None, load=None):
+    """Ordinary, Bishop and Spencer factors of one arc, from separate equations.
+
+    Spencer (1967): parallel interslice forces at an angle theta, solved for zero
+    sum of force and zero sum of moment about the centre. load=(x0, x1, kPa).
+    layers=[(floor, gamma, phi, c), ...] from the top down.
+    """
+    cx, cy, r = circle
+    left, right = span
+    width = (right - left)/n
+    x = left + (np.arange(n) + .5)*width
+    ys = [y for _, y in points]
+    sine = (cx - x)/r * (1 if ys[0] > ys[-1] else -1)
+    cosine = np.sqrt(1 - sine**2)
+    base = cy - r*cosine
+    top = np.interp(x, *zip(*points))
+    weight, c, t = np.zeros(n), np.zeros(n), np.zeros(n)
+    ceiling = np.full(n, max(ys) + 1.)
+    for floor, gamma, phi, cohesion in layers or [(-1e9, *soil)]:
+        weight += width*gamma*np.maximum(0, np.minimum(top, ceiling) - np.maximum(base, floor))
+        here = (base >= floor) & (base < ceiling)
+        c[here], t[here] = cohesion, tan(radians(phi))
+        ceiling = np.full(n, floor)
+    u = ru*weight/width if water is None else 9.81*np.maximum(0, np.interp(x, *zip(*water)) - base)
+    if load:
+        weight = weight + load[2]*np.maximum(0, np.minimum(x + width/2, load[1]) - np.maximum(x - width/2, load[0]))
+    drive = (weight*sine).sum()
+    strength = c*width + (weight - u*width)*t
+    ordinary = float((c*width/cosine + (weight*cosine - u*width/cosine)*t).sum()/drive)
+    low = max(0, float((-sine*t/cosine).max())) + 1e-6
+    simplified = root(lambda f: float((strength/(cosine*f + sine*t)).sum() - drive), low, 100)
+
+    def interslice(f, theta):
+        a = np.arcsin(sine) - theta
+        return ((c*width/cosine/f + t/f*(weight*cosine - u*width/cosine) - weight*sine)
+                / (np.cos(a)*(1 + t/f*np.tan(a)))), a
+
+    def balanced(theta, moment):
+        """Factor for zero sum of force, or of moment, at one interslice angle."""
+        def residual(f):
+            q, a = interslice(f, theta)
+            return float((q*np.cos(a) if moment else q).sum())
+        return root(residual, max(low, .5*simplified), 3*simplified)
+
+    def gap(angle):
+        return balanced(angle, True) - balanced(angle, False)
+
+    step = 0
+    while gap(radians(step))*gap(radians(step + 5)) > 0:
+        step += 5
+    theta = root(gap, radians(step), radians(step + 5))
+    return dict(ordinary=ordinary, bishop=simplified, spencer=balanced(theta, True), theta=degrees(theta))
 
 
 def sweep(points, soil, bottom, *, ru=0, water=None, layers=None, n=80, divisions=8,

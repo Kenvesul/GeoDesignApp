@@ -247,11 +247,31 @@ over-dig. The key `T_k` is kept for compatibility but holds the design force.
 (sliding), CFA pile in layered sand, and the strip footing (settlement, which
 depends on the L/B = 10 convention).
 
+## Corrections found by comparing with published examples (21 December 2026)
+
+[VALIDATION.md](VALIDATION.md) compares 83 values from 30 published examples.
+Three gaps came out of it:
+
+| Module | Before | Now | Source |
+|---|---|---|---|
+| Pile | No model factor on resistance calculated from soil strength, so JRC A.8.2 showed 57% use where the source shows 100% | Optional input that divides base and shaft resistance. Blank withholds a PASS | EN 1997-1 7.6.2.3(8); 1.75 in JRC A.8.2, 1.5 in Orr Example 3 |
+| Slope | Surcharge unfactored in Combination 2 | Variable loads times 1.3 (default), permanent loads times 1.0 | [Orr 2013](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/05-Orr-Slope-stability.pdf#page=10), page 10 |
+| Wall | Stem moment and shear shown without load factors or a note | Factored values for both combinations on the screen and in reports | Orr Example 5 |
+
+A surcharge on the slope lowers the Combination 2 factor compared with earlier
+versions unless it is marked permanent. Pile projects saved earlier show NOT
+ASSESSED instead of PASS until a model factor is entered.
+
+**Combination 1 for slopes** still uses characteristic actions. Orr applies 1.35
+to the soil weight. For drained soil that equals dividing cohesion by 1.35. In
+18 trial slopes (13 published) the result stayed 3% to 23% above Combination 2,
+so Combination 2 governed. Kept as a question for the reviewing engineer.
+
 **Still open.** EQU overturning keeps characteristic soil strength; whether 1.25
-should apply needs the standard. Stem bending moments are unfactored. Pile
-resistances take no model or correlation factor. Water behind retaining walls,
-seepage and hydraulic heave are not modelled. TBDY 2018 was not checked against
-the official text.
+should apply needs the standard. Water behind retaining walls, seepage and
+hydraulic heave are not modelled. National Annexes and TBDY 2018 were not checked
+against the official text. All open decisions are in
+[REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).
 
 ## Release gate
 

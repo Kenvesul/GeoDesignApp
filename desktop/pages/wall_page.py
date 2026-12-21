@@ -413,9 +413,11 @@ class WallPage(AnalysisPage):
 
         stem = result.get("stem") or {}
         if stem:
-            self.stem_label.setText(
-                f"M_max={stem.get('M_max', '-')} kN·m/m | V_max={stem.get('V_max', '-')} kN/m"
-            )
+            design = stem.get("design") or {}
+            worst = {key: max((d[key] for d in design.values()), default="-") for key in ("M_Ed", "V_Ed")}
+            self.stem_label.setText(f"M_Ed={worst['M_Ed']} kN·m/m | V_Ed={worst['V_Ed']} kN/m")
+            self.stem_label.setToolTip("Factored design values at the stem base, larger of the two combinations.\n"
+                                       f"Unfactored: M={stem.get('M_max', '-')}, V={stem.get('V_max', '-')}")
         else:
             self.stem_label.setText("-")
 

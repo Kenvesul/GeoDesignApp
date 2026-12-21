@@ -1,0 +1,56 @@
+# Review by a geotechnical engineer
+
+Software checks show that the equations are programmed as described. They cannot show that the methods, factors and
+defaults are right for design. This list is for a chartered (or equivalent) geotechnical engineer who did not write
+the software. **No such review has taken place yet.**
+
+## What to read first
+
+1. [VALIDATION.md](VALIDATION.md): the app against published examples, with every difference and its reason.
+2. [INPUT_LIMITS.md](INPUT_LIMITS.md): accepted inputs and the cases where a PASS is withheld.
+3. [ENGINEERING_CORRECTIONS.md](ENGINEERING_CORRECTIONS.md): what was corrected and what is still open.
+
+To repeat the evidence:
+
+```powershell
+python -m pytest -q
+python -m verification.benchmarks
+python -m verification.audit --strict --output ../audit
+```
+
+## Decisions that need an engineer
+
+| # | Question | What the app does now | Decision |
+|---|---|---|---|
+| 1 | Which National Annexes must be supported? | Recommended values of EN 1997-1 Annex A, Design Approach 1 only. No National Annex was checked. | |
+| 2 | Model factor for calculated pile resistance (7.6.2.3(8)) | The user enters it. Blank withholds a PASS. | |
+| 3 | EQU overturning: should soil strength be factored (γφ' = 1.25)? | Characteristic soil strength. | |
+| 4 | Slopes, Combination 1: should soil weight take 1.35? | Characteristic actions. Combination 2 still governed with the factor in 18 trial slopes. | |
+| 5 | Friction under a wall or footing base | 2/3 of the design friction angle entered. EN 1997-1 6.5.3(10) allows the full critical state design angle for concrete cast on the ground. | |
+| 6 | Wall friction on sheet piles | None (Rankine). The app needs 40% more depth than JRC A.7, which uses 20°. | |
+| 7 | Bored piles in sand | End bearing limited to 0.5·pa·Nq·tanφ' and halved. | |
+| 8 | Immediate settlement | Rigid footing, 0.8 times the flexible centre value. 25% below Orr's Example 1. | |
+| 9 | Slope limits FoS 1.30 static and 1.10 earthquake (TBDY 2018) | Not checked against the official text. | |
+| 10 | Input ranges and NOT ASSESSED rules | Screening values chosen for this software. | |
+
+## Not covered by the software
+
+- Water pressure behind retaining walls, seepage, uplift and hydraulic heave.
+- Non-circular slip surfaces, tension cracks and reinforced slopes.
+- Cantilever sheet piles, load-tested piles, pile groups and pile settlement.
+- Structural design of concrete or steel.
+- Earthquake design other than the pseudo-static slope check.
+
+## Suggested checks
+
+- [ ] Repeat two examples per module by hand, one of them not in VALIDATION.md.
+- [ ] Rerun one real, completed project per module and compare with the approved calculation.
+- [ ] Try wrong units and unusual ground, and judge whether the messages are clear enough.
+- [ ] Read one PDF report per module as if it were submitted for approval.
+- [ ] Decide each question above and state for which uses the software is acceptable.
+
+## Record
+
+| Name and qualification | Date | Version (commit) | Modules reviewed | Accepted for | Conditions |
+|---|---|---|---|---|---|
+| | | | | | |

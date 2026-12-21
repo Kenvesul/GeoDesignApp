@@ -192,6 +192,7 @@ class PileCombinationResult:
     gamma_phi    : Material factor for friction angle.
     gamma_b      : Base resistance factor (Table A.6).
     gamma_s      : Shaft resistance factor (Table A.6).
+    model_factor : Factor on calculated resistance, applied with gamma_b and gamma_s.
     F_c_d        : Factored design axial compression force (kN).
     R_b_d        : Design base resistance (kN).
     R_s_d        : Design shaft resistance (kN).
@@ -211,6 +212,7 @@ class PileCombinationResult:
     R_c_d       : float
     utilisation : float
     passes      : bool
+    model_factor: float = 1.0
 
 
 @dataclass
@@ -503,12 +505,13 @@ def _run_pile_combination(
     gamma_b : float,
     gamma_s : float,
     gamma_phi: float,  # stored for traceability, not used in capacity calc here
+    model_factor: float = 1.0,
 ) -> PileCombinationResult:
     """
     Single DA1 combination for axial pile ULS verification.
 
-    R_b,d = R_b,k / γ_b
-    R_s,d = R_s,k / γ_s
+    R_b,d = R_b,k / (γ_b · γ_model)
+    R_s,d = R_s,k / (γ_s · γ_model)
     R_c,d = R_b,d + R_s,d
     F_c,d = γ_G × G_k + γ_Q × Q_k
     Passes : F_c,d ≤ R_c,d
@@ -521,8 +524,8 @@ def _run_pile_combination(
         EC7 §7.6.2.1; EN 1997-1:2004 §2.4.7.3.2.
         Bond & Harris – Decoding Eurocode 7, §15.
     """
-    R_b_d = R_b_k / gamma_b
-    R_s_d = R_s_k / gamma_s
+    R_b_d = R_b_k / (gamma_b * model_factor)
+    R_s_d = R_s_k / (gamma_s * model_factor)
     R_c_d = R_b_d + R_s_d
     F_c_d = gamma_G * Gk + gamma_Q * Qk
     util  = F_c_d / max(R_c_d, 1e-9)
@@ -540,6 +543,7 @@ def _run_pile_combination(
         R_c_d       = R_c_d,
         utilisation = util,
         passes      = util <= 1.0,
+        model_factor= model_factor,
     )
 
 
@@ -549,6 +553,7 @@ def verify_pile_da1(
     Gk     : float,
     Qk     : float,
     z_w    : float | None = None,
+    model_factor: float = 1.0,
 ) -> PileResult:
     """
     EC7 §7 pile axial capacity and DA1 ULS verification.
@@ -566,6 +571,8 @@ def verify_pile_da1(
                    Positive = compression (downward).
     :param Qk:    Characteristic variable compressive action on pile (kN).
     :param z_w:   Depth to the water table below ground (m), or None for dry.
+    :param model_factor: Divides resistance calculated from soil strength (EN 1997-1,
+                   7.6.2.3(8)). The National Annex sets the value. 1.0 = none.
     :return:       PileResult with characteristic capacity + DA1 checks.
     :raises ValueError: If inputs are invalid (delegated from sub-functions).
 
@@ -582,6 +589,8 @@ def verify_pile_da1(
         raise ValueError("layers must be a non-empty list of PileSoilLayer.")
     if z_w is not None and not (math.isfinite(z_w) and z_w >= 0):
         raise ValueError(f"z_w must be a depth >= 0 m below ground, got {z_w}")
+    if not (math.isfinite(model_factor) and model_factor >= 1):
+        raise ValueError(f"model_factor must be at least 1.0, got {model_factor}")
 
     warnings: list[str] = []
     if z_w is None and any(layer.soil_type == "sand" for layer in layers):
@@ -620,6 +629,7 @@ def verify_pile_da1(
         gamma_b  = R1_BASE[pile.pile_type],
         gamma_s  = R1_SHAFT,
         gamma_phi= C1_PHI,
+        model_factor = model_factor,
     )
 
     # ── DA1 Combination 2 (A2+M1+R4) ─────────────────────────────────────
@@ -635,6 +645,7 @@ def verify_pile_da1(
         gamma_b  = R4_BASE[pile.pile_type],
         gamma_s  = R4_SHAFT[pile.pile_type],
         gamma_phi= C2_PHI,
+        model_factor = model_factor,
     )
 
     governing = comb1 if comb1.utilisation >= comb2.utilisation else comb2

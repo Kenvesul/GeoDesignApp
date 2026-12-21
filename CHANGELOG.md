@@ -12,6 +12,9 @@ All notable changes are recorded here in reverse chronological order.
 - Undrained strength factor of 1.40 for footings, walls and slopes.
 - Pile sand base limit, groundwater, C1 base factors and steel pile friction.
 - Sheet pile front water, action factors and unplanned excavation allowance.
+- Slope surcharge is multiplied by 1.3 in Combination 2 unless it is marked permanent.
+- Pile resistance can take a model factor. Without one, a PASS becomes NOT ASSESSED.
+- The wall page and reports show factored stem moment and shear.
 
 Details and sources: `docs/ENGINEERING_CORRECTIONS.md`.
 
@@ -22,7 +25,14 @@ Details and sources: `docs/ENGINEERING_CORRECTIONS.md`.
 - Slope searches are capped at 5 million circle-slices.
 - Blank and comma-decimal entries are named instead of being replaced or misread.
 
+### Added (validation)
+- Comparison with 83 values from 30 published examples (`docs/VALIDATION.md`, `python -m verification.benchmarks`).
+- GitHub checks for every change: all tests on Windows and Linux, the comparison and the strict audit.
+- Checklist for a review by a geotechnical engineer (`docs/REVIEW_CHECKLIST.md`).
+
 ### Changed for `api.py` callers
+- New optional inputs `model_factor` (pile) and `surcharge_type` (slope: `variable` or `permanent`).
+- New results `model_factor` (pile) and `stem.design` (wall). `stem.M_max` and `stem.V_max` stay unfactored.
 - Results have `status` and `not_assessed`. `passes` is `None` when the status is NOT ASSESSED; so is `sls_passes`
   for a clay footing without consolidation data.
 

@@ -159,7 +159,7 @@ def test_wall_page_counterfort_and_equ_display():
     assert result["ok"] is True
     page._on_result(result)
     assert "FoS=" in page.equ_label.text()
-    assert "M_max=" in page.stem_label.text()
+    assert "M_Ed=" in page.stem_label.text() and "Unfactored: M=" in page.stem_label.toolTip()
 
 
 def test_sheet_pile_page_craig_ex_12_1_calibration():

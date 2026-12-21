@@ -118,6 +118,8 @@ class PilePage(AnalysisPage):
         self.gamma_conc_field = QLineEdit("24.0")
         self.water_field = QLineEdit("")
         self.water_field.setPlaceholderText("Blank = no water above the toe")
+        self.model_factor_field = QLineEdit("")
+        self.model_factor_field.setPlaceholderText("From your National Annex")
 
         pile_form.addRow("Pile type", self.pile_type_combo)
         pile_form.addRow("Material", self.material_combo)
@@ -125,6 +127,7 @@ class PilePage(AnalysisPage):
         pile_form.addRow("Embedment length L (m)", self.length_field)
         pile_form.addRow("Unit weight γ_c (kN/m³)", self.gamma_conc_field)
         pile_form.addRow("Groundwater depth z_w (m)", self.water_field)
+        pile_form.addRow("Model factor on resistance", self.model_factor_field)
         left_layout.addWidget(pile_grp)
 
         # Axial loads group
@@ -242,7 +245,7 @@ class PilePage(AnalysisPage):
         self._guard_fields("pile", {
             "diameter": self.diameter_field, "length": self.length_field,
             "gamma_concrete": self.gamma_conc_field, "z_w": self.water_field,
-            "Gk": self.gk_field, "Qk": self.qk_field,
+            "Gk": self.gk_field, "Qk": self.qk_field, "model_factor": self.model_factor_field,
         })
         self._push_status("Idle", "Ready for EC7 §7 axial pile analysis.", None)
 
@@ -356,6 +359,7 @@ class PilePage(AnalysisPage):
             "z_w": self.water_field.text(),
             "Gk": self.gk_field.text(),
             "Qk": self.qk_field.text(),
+            "model_factor": self.model_factor_field.text(),
             "layers": self._read_layers(),
         }
 
@@ -380,8 +384,9 @@ class PilePage(AnalysisPage):
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
-        z_w = state.get("z_w")   # absent in older projects and presets
-        self.water_field.setText("" if z_w is None else str(z_w))
+        for key, field in (("z_w", self.water_field), ("model_factor", self.model_factor_field)):
+            value = state.get(key)   # absent in older projects and presets
+            field.setText("" if value is None else str(value))
         if state.get("layers"):
             self._load_layers(state["layers"])
 
@@ -396,7 +401,7 @@ class PilePage(AnalysisPage):
         return {
             "pile_type": self.pile_type_combo.currentData(),
             "material": self.material_combo.currentData(),
-            **self._numbers("diameter", "length", "gamma_concrete", "z_w", "Gk", "Qk"),
+            **self._numbers("diameter", "length", "gamma_concrete", "z_w", "Gk", "Qk", "model_factor"),
             "layers": layers,
         }
 

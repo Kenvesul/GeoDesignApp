@@ -350,6 +350,8 @@ class StemStructuralResult:
     z_M_max    : Depth of M_max below top of retained soil (m) = h_wall.
     diagram    : List of StemPoint giving (z, M, V) at intervals.
     n_points   : Number of diagram points.
+    design     : {'comb1' | 'comb2': (M_Ed, V_Ed)} at the stem base with factored
+                 actions. M_max, V_max and the diagram use unfactored actions.
     """
     ka       : float
     phi_d    : float
@@ -359,6 +361,7 @@ class StemStructuralResult:
     z_M_max  : float
     diagram  : list[StemPoint]
     n_points : int
+    design   : dict = field(default_factory=dict)
 
 
 @dataclass
@@ -974,6 +977,15 @@ def _compute_stem_structural(
     )
 
 
+def _stem_design(wall, backfill, surcharge, ka, gamma_G, gamma_Q) -> tuple[float, float]:
+    """Design moment and shear at the stem base, per metre run, with factored actions."""
+    ka_h = ka * math.cos(math.radians(wall.delta_wall))
+    soil = gamma_G * ka_h * backfill.gamma
+    load = gamma_Q * ka_h * (surcharge.q if surcharge is not None else 0.0)
+    h = wall.h_wall
+    return soil*h**3/6 + load*h**2/2, soil*h**2/2 + load*h
+
+
 def _run_combination(
     label    : str,
     wall     : RetainingWall,
@@ -1132,6 +1144,10 @@ def analyse_wall_da1(
         wall=wall, backfill=backfill, surcharge=surcharge,
         ka=governing.ka, phi_d=governing.phi_d,
     )
+    stem.design = {
+        "comb1": _stem_design(wall, backfill, surcharge, comb1.ka, C1_G_UNFAV, C1_Q),
+        "comb2": _stem_design(wall, backfill, surcharge, comb2.ka, C2_G_UNFAV, C2_Q),
+    }
 
     # ── Overall pass (GEO sliding/bearing both combs + EQU overturn) ──────
     geo_passes = comb1.passes and comb2.passes

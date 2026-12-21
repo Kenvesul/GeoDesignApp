@@ -821,6 +821,12 @@ def generate_wall_report_docx(
             _set_cell_borders(cell)
     doc.add_paragraph()
 
+    design = (analysis.get("stem") or {}).get("design") or {}
+    if design:
+        doc.add_paragraph("Stem base, factored design actions: " + "  |  ".join(
+            f"{analysis[key]['label']}: M_Ed = {d['M_Ed']} kN·m/m, V_Ed = {d['V_Ed']} kN/m"
+            for key, d in design.items()))
+
     # ── 3. Verdict ───────────────────────────────────────────────────────────
     _section_heading(doc, "3.  Verdict")
     vp  = doc.add_paragraph()
@@ -998,6 +1004,7 @@ def generate_pile_report_docx(
         ("Base area A_b / Perimeter p", f"{pile.get('area_base', '—')} / {pile.get('perimeter', '—')}", "m² / m"),
         ("Self-weight / Slenderness L/D", f"{pile.get('self_weight', '—')} kN / {pile.get('slenderness', '—')}", "—"),
         ("Groundwater depth z_w", "none entered" if analysis.get("z_w") is None else analysis["z_w"], "m"),
+        ("Model factor on resistance", "not given (1.0 used)" if analysis.get("model_factor") is None else f"{analysis['model_factor']}", "—"),
         ("Characteristic base R_b,k", f"{analysis.get('R_b_k', '—')}", "kN"),
         ("Characteristic shaft R_s,k", f"{analysis.get('R_s_k', '—')}", "kN"),
         ("Characteristic total R_c,k", f"{analysis.get('R_c_k', '—')}", "kN"),
