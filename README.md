@@ -1,5 +1,13 @@
 # GeoDesignApp v3.0
 
+> [!WARNING]
+> **AI-BUILT TEST VERSION. Not checked by a geotechnical engineer. Do not use for design.**
+>
+> This branch is the older version. It contains calculation errors that are
+> [corrected](https://github.com/Kenvesul/GeoDesignApp/blob/codex/engineering-verification/docs/ENGINEERING_CORRECTIONS.md) on the
+> [`codex/engineering-verification`](https://github.com/Kenvesul/GeoDesignApp/tree/codex/engineering-verification) branch. Use that branch for testing and
+> feedback.
+
 **Standalone PySide6 desktop geotechnical engineering suite — Eurocode 7 (EN 1997-1:2004) & TBDY 2018**
 
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
