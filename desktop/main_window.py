@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 import api
+from desktop import project_file
 from desktop.annex_dialog import AnnexDialog
 from desktop.pages.foundation_page import FoundationPage
 from desktop.pages.pile_page import PilePage
@@ -100,6 +101,7 @@ class MainWindow(QMainWindow):
         self.dashboard_page.export_project_pdf_requested.connect(self.export_project_pdf)
 
         self._build_menu()
+        self._project_template = self.export_project_state()
         self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
 
     # ── Status bar & Menus ───────────────────────────────────────────────────
@@ -274,51 +276,54 @@ class MainWindow(QMainWindow):
             if hasattr(page, "export_state"):
                 modules[name] = page.export_state()
         return {
-            "schema": "geodesignapp-project-v1",
+            "schema": project_file.SCHEMA,
             "metadata": self.dashboard_page.get_metadata(),
             "national_annex": api.get_design_basis(self._national_annex) if self._national_annex else None,
             "modules": modules,
         }
 
     def load_project_state(self, data: dict) -> None:
-        self._set_annex(data.get("national_annex"))
-        for page in self._pages.values():
-            page.invalidate_result()
-        meta = data.get("metadata") or {}
-        if meta:
-            self.dashboard_page.set_metadata(meta)
-            self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
-        modules = data.get("modules") or {}
+        project = project_file.validate(data, self._project_template)
+        self._set_annex(project["national_annex"])
+        self.dashboard_page.set_metadata(project["metadata"])
+        self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
         for name, page in self._pages.items():
-            if name in modules and hasattr(page, "load_state"):
-                page.load_state(modules[name])
+            page.preset_combo.setCurrentIndex(0)
+            if hasattr(page, "soil_picker"):
+                page.soil_picker.setCurrentIndex(0)
+            page.load_state(project["modules"][name])
 
     def new_project(self) -> None:
-        self._set_annex(None)
-        for page in self._pages.values():
-            page.invalidate_result()
-        self._project_path = None
-        self.dashboard_page.set_metadata({
-            "project": "Untitled Geotechnical Project",
-            "job_ref": "",
-            "client": "",
-            "calc_by": "",
-            "checked_by": "",
+        fresh = dict(self._project_template, metadata={
+            "project": "Untitled Geotechnical Project", "job_ref": "", "client": "",
+            "calc_by": "", "checked_by": "",
         })
-        self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
+        self.load_project_state(fresh)
+        self._project_path = None
         self.setWindowTitle("GeoDesignApp — Eurocode 7 Geotechnical Suite")
         self.statusBar().showMessage("Started new project.")
+
+    def _project_error(self, action, exc):
+        message = QMessageBox(QMessageBox.Critical, f"{action} Error", "", parent=self)
+        message.setTextFormat(Qt.PlainText)
+        message.setText(f"Could not {action.lower()} project:\n{exc}")
+        message.exec()
+
+    def _save_to(self, path: Path) -> None:
+        try:
+            project_file.save(path, self.export_project_state(), self._project_template)
+        except (OSError, ValueError, TypeError, OverflowError) as exc:
+            self._project_error("Save", exc)
+            return
+        self._project_path = path
+        self.setWindowTitle(f"GeoDesignApp — {path.name}")
+        self.statusBar().showMessage(f"Saved project to {path}")
 
     def save_project(self) -> None:
         if self._project_path is None:
             self.save_project_as()
             return
-        try:
-            state = self.export_project_state()
-            self._project_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
-            self.statusBar().showMessage(f"Saved project to {self._project_path}")
-        except OSError as exc:
-            QMessageBox.critical(self, "Save Error", f"Could not save project:\n{exc}")
+        self._save_to(self._project_path)
 
     def save_project_as(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
@@ -327,9 +332,7 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
-        self._project_path = Path(path)
-        self.setWindowTitle(f"GeoDesignApp — {self._project_path.name}")
-        self.save_project()
+        self._save_to(Path(path))
 
     def open_project(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -339,13 +342,12 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            raw = json.loads(Path(path).read_text(encoding="utf-8"))
-            self.load_project_state(raw)
+            self.load_project_state(project_file.read(Path(path)))
             self._project_path = Path(path)
             self.setWindowTitle(f"GeoDesignApp — {self._project_path.name}")
             self.statusBar().showMessage(f"Loaded project from {self._project_path}")
         except Exception as exc:
-            QMessageBox.critical(self, "Open Error", f"Could not load project:\n{exc}")
+            self._project_error("Open", exc)
 
     def load_sample_project(self) -> None:
         sample = {
@@ -398,7 +400,12 @@ class MainWindow(QMainWindow):
                 },
             },
         }
+        sample["schema"] = project_file.SCHEMA
+        for name, state in sample["modules"].items():
+            sample["modules"][name] = {**self._project_template["modules"][name], **state}
         self.load_project_state(sample)
+        self._project_path = None
+        self.setWindowTitle("GeoDesignApp — EC7 Benchmark Demonstration Project")
         self.statusBar().showMessage("Loaded sample EC7 benchmark project across all 5 modules.")
 
     # ── Unified Project PDF Export ───────────────────────────────────────────

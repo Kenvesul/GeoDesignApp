@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 import api
+from desktop.project_file import parse_polyline
 from api import guards
 from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
@@ -487,7 +488,7 @@ class SlopePage(AnalysisPage):
             self.soil_model_combo.setCurrentIndex(idx)
         self._toggle_soil_model()
 
-        if state.get("layers"):
+        if "layers" in state:
             self._load_strat_layers(state["layers"])
         if "slope_points" in state:
             self.points_field.setPlainText(str(state["slope_points"]))
@@ -536,18 +537,7 @@ class SlopePage(AnalysisPage):
         self.phi_field.setText(str(soil.get("phi_k", "")))
         self.c_field.setText(str(soil.get("c_k", 0)))
 
-    @staticmethod
-    def _parse_polyline(text: str) -> list[list[float]]:
-        pts = []
-        for number, line in enumerate(text.splitlines(), 1):
-            if not line.strip():
-                continue
-            parts = line.split(";" if ";" in line else ",")
-            if len(parts) != 2:
-                raise ValueError(f"Point on line {number}: enter one x and one y, such as 12.5, 3.0. "
-                                 "Write decimals with a point, not a comma.")
-            pts.append([guards.read_number(part, f"Point on line {number}") for part in parts])
-        return pts
+    _parse_polyline = staticmethod(parse_polyline)
 
     def _build_payload(self) -> dict:
         points = self._parse_polyline(self.points_field.toPlainText())

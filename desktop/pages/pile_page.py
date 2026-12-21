@@ -375,6 +375,9 @@ class PilePage(AnalysisPage):
             idx = self.material_combo.findData(mat)
             if idx >= 0:
                 self.material_combo.setCurrentIndex(idx)
+        # Loading the table suggests a length. Explicit project values must take precedence.
+        if state.get("layers"):
+            self._load_layers(state["layers"])
         for key, field in (
             ("diameter", self.diameter_field),
             ("length", self.length_field),
@@ -387,8 +390,6 @@ class PilePage(AnalysisPage):
         for key, field in (("z_w", self.water_field), ("model_factor", self.model_factor_field)):
             value = state.get(key)   # absent in older projects and presets
             field.setText("" if value is None else str(value))
-        if state.get("layers"):
-            self._load_layers(state["layers"])
 
     # ── Analysis lifecycle ───────────────────────────────────────────────────
 

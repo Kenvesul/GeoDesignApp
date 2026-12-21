@@ -3,7 +3,7 @@ ui/api.py  — Adapter layer between UI and math engine.
 See DesignApp_Roadmap_v2_0.docx §5 for full API reference.
 
 ARCHITECTURE RULE:
-    This is the ONLY module that UI code (Flask routes, CLI) may import from
+    This is the ONLY module that desktop and command-line code may import from
     the math side.  Nothing else in ui/ may import from core/ or models/.
 
 Data flow:
@@ -1127,7 +1127,7 @@ def export_wall_plot_png(analysis: dict, dpi: int = 150) -> bytes:
     Retaining wall cross-section with earth pressure diagram → PNG bytes.
 
     Delegates to plot_wall.plot_retaining_wall().
-    Returns raw PNG bytes so the Flask route can stream them directly.
+    Returns raw PNG bytes for the desktop plot canvas.
 
     :param analysis: Result dict from run_wall_analysis().
     :param dpi:      Output resolution (default 150).
@@ -1153,7 +1153,7 @@ def export_foundation_plot_png(analysis: dict, dpi: int = 150) -> bytes:
     Foundation cross-section with stress bulb → PNG bytes.
 
     Delegates to plot_foundation.plot_foundation_bearing().
-    Returns raw PNG bytes so the Flask route can stream them directly.
+    Returns raw PNG bytes for the desktop plot canvas.
 
     :param analysis: Result dict from run_foundation_analysis().
     :param dpi:      Output resolution (default 150).

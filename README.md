@@ -38,7 +38,7 @@ GeoDesignApp is a teaching and calculation-exploration application with five geo
 - **Separate earthquake screen**: The slope page keeps the supplied kh/kv and numerical target distinct from TBDY 2018 compliance, which is not assessed.
 
 - **Project Command Center (`Dashboard`)**: Shared project title block (Project, Job Ref, Client/Site, Engineer, Checker) synced automatically to all 5 modules, live result-status cards with one-click tab navigation, **Load Sample Project**, **Run All Modules**, and **Export Unified Project PDF**.
-- **Project Persistence (`.geoproj`)**: Save and open complete multi-module project files (`File → Save Project / Open Project`, `Ctrl+S` / `Ctrl+O`).
+- **Project Persistence (`.geoproj`)**: Validate all five modules before opening files. Save writes and flushes a temporary file before replacing the project (`Ctrl+S` / `Ctrl+O`). [Limits, backups and release checks](docs/RELEASE.md).
 - **Interactive Engineering Plots**: Embedded `NavigationToolbar2QT` (zoom, pan, home, save) across every visual canvas, plus multi-view tabs (e.g., Cross-Section, FoS Contour Heatmap with rejected-region shading, Slice Audit Table, and Search Diagnostics).
 - **Light & Dark Engineering Themes**: Cohesive QSS styling for both light and dark modes (`View → Dark Mode`, `Ctrl+D`), persisted automatically to `~/.designapp/prefs.json`.
 - **Input Guard Rails**: Every field has an accepted and a usual range (tooltips, red and amber borders). Cases outside a method's limits show **NOT ASSESSED** instead of PASS. See `docs/INPUT_LIMITS.md`.
@@ -48,14 +48,19 @@ GeoDesignApp is a teaching and calculation-exploration application with five geo
 
 ## Quick Start
 
-```bash
-cd GeoDesignApp
+From the repository root in PowerShell (tested with Python 3.12 and 3.14 x64):
+
+```powershell
 python -m venv .venv
-.venv\Scripts\activate          # Windows
-# source .venv/bin/activate     # macOS / Linux
-pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install --require-hashes --only-binary=:all: -r requirements.txt
 python -m desktop.app
 ```
+
+On Linux, activate with `source .venv/bin/activate`. To check the desktop and
+exports without opening a visible window, run `python -m desktop.app --smoke-test`.
+For the unsigned Windows MSIX build and manual signing requirements, see
+[Release checks](docs/RELEASE.md). No certificate is included.
 
 ---
 
@@ -73,9 +78,12 @@ models/ (stdlib only)
 
 ## Running Tests
 
-```bash
-# Full automated suite (all unit, calibration, exporter, and offscreen Qt UI tests)
-set QT_QPA_PLATFORM=offscreen
+```powershell
+# Tests also need the development lock, including PySlope for comparisons.
+python -m pip install --require-hashes --only-binary=:all: -r requirements.txt -r requirements-dev.txt
+python -m pip check
+$env:QT_QPA_PLATFORM = "offscreen"
+$env:MPLBACKEND = "Agg"
 python -m pytest -q
 
 # Fast core + desktop + v3 integration check (excluding slow pySlope 5000-iter sweep)

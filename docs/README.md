@@ -1,6 +1,6 @@
 # Desktop-Only Folder Guide
 
-This guide shows the safest way to create a clean desktop-only copy of DesignApp.
+This historical guide covers source extraction, not distribution. For a current desktop build, use the complete checkout and follow [Release checks](RELEASE.md). Keep `tests/test_app.py`: it checks the actual desktop entry point.
 
 ## Recommendation
 
@@ -52,7 +52,7 @@ You do not need these for a desktop-only package:
 - `package.json`
 - `package-lock.json`
 - `playwright.config.js`
-- web-only tests such as `tests/test_app.py` and `tests/e2e/`
+- web-only tests under `tests/e2e/`
 
 ## Smallest slope-only copy
 

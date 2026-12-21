@@ -1,6 +1,6 @@
 # GeoDesignApp File Structure
 
-Current source-oriented workspace structure (v3.0, updated 2026-11-28).
+Selected source, verification and release files (v3.0). Generated build/ and dist/ directories are not tracked.
 
 ```text
 GeoDesignApp/
@@ -9,9 +9,11 @@ GeoDesignApp/
 ├── core/
 │   ├── __init__.py
 │   ├── bearing_capacity.py
-│   ├── boussinesq.py
+│   ├── calculation_record.py
+│   ├── design_basis.py
 │   ├── factors_of_safety.py
 │   ├── foundation_check.py
+│   ├── guards.py
 │   ├── limit_equilibrium.py
 │   ├── materials.py
 │   ├── mechanics.py
@@ -46,13 +48,18 @@ GeoDesignApp/
 │   │   ├── result_badge.py
 │   │   └── soil_picker.py
 │   ├── __init__.py
+│   ├── annex_dialog.py
 │   ├── app.py
 │   ├── main_window.py
+│   ├── project_file.py
+│   ├── smoke.py
 │   ├── theme.py
 │   └── workers.py
 ├── docs/
+│   ├── CALCULATION_BASIS.md
 │   ├── COPY_CHECKLIST.md
 │   ├── README.md
+│   ├── RELEASE.md
 │   └── THIRD_PARTY_NOTICES_TEMPLATE.md
 ├── documents/
 │   ├── G04-001 - Slope Stability - US.pdf
@@ -89,9 +96,12 @@ GeoDesignApp/
 │   ├── test_foundation_check.py
 │   ├── test_limit_equilibrium.py
 │   ├── test_pile.py
+│   ├── test_project_files.py
 │   ├── test_pyslope_parity.py
 │   ├── test_rankine_coulomb.py
+│   ├── test_release.py
 │   ├── test_report_docx.py
+│   ├── test_report_text.py
 │   ├── test_search.py
 │   ├── test_seepage.py
 │   ├── test_settlement.py
@@ -101,6 +111,13 @@ GeoDesignApp/
 │   ├── test_stratigraphy.py
 │   ├── test_v3_enhancements.py   ← NEW v3.0
 │   └── test_wall_analysis.py
+├── tools/
+│   ├── build_windows.py
+│   ├── hooks/hook-docx.py
+│   └── sign_windows.ps1
+├── verification/
+│   ├── audit.py
+│   └── benchmarks.py
 ├── .gitignore
 ├── __init__.py
 ├── api.py
@@ -108,7 +125,8 @@ GeoDesignApp/
 ├── FILE_STRUCTURE.md
 ├── LICENSE
 ├── README.md
-├── requirements-dev.txt
-├── requirements.txt
+├── requirements-build.in / requirements-build.txt
+├── requirements-dev.in / requirements-dev.txt
+├── requirements.in / requirements.txt
 └── ROADMAP.md
 ```

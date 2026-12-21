@@ -409,6 +409,20 @@ def _check_sheet_pile(params, num, _layers, errors, warnings, add):
         warnings.append("Cohesion is ignored: this method covers cohesionless soil only.")
 
 
+def search_size_error(params: dict) -> str | None:
+    """After individual range checks, cap aggregate work for files and live inputs."""
+    def num(key, default):
+        return default if is_blank(params.get(key)) else float(params[key])
+
+    if any(num(key, 1) % 1 for key in ("n_cx", "n_cy", "n_r", "num_slices")):
+        return "Grid and slice counts must be whole numbers."
+    work = num("n_cx", 12) * num("n_cy", 12) * num("n_r", 8) * num("num_slices", 20)
+    if work > MAX_SEARCH_WORK:
+        return (f"The search is too large: {work / num('num_slices', 20):,.0f} circles with "
+                f"{num('num_slices', 20):g} slices. Reduce the grid or the number of slices.")
+    return None
+
+
 def _check_slope(params, num, layers, errors, warnings, add):
     if layers:
         for i, layer in enumerate(layers, 1):
@@ -416,12 +430,9 @@ def _check_slope(params, num, layers, errors, warnings, add):
                           f"Layer {i}: "))
     else:
         add(_strength(num("phi_k"), num("c_k")))
-    if any(num(key, 1) % 1 for key in ("n_cx", "n_cy", "n_r", "num_slices")):
-        errors.append("Grid and slice counts must be whole numbers.")
-    work = num("n_cx", 12) * num("n_cy", 12) * num("n_r", 8) * num("num_slices", 20)
-    if work > MAX_SEARCH_WORK:
-        errors.append(f"The search is too large: {work / num('num_slices', 20):,.0f} circles with "
-                      f"{num('num_slices', 20):g} slices. Reduce the grid or the number of slices.")
+    error = search_size_error(params)
+    if error:
+        errors.append(error)
     if _truthy(params.get("tbdy2018_enabled")):
         if num("kv") > num("kh") > 0:
             warnings.append("Unusual value: vertical coefficient kv is larger than kh.")

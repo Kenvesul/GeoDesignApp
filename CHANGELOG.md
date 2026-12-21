@@ -6,6 +6,12 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Phase 5: file protection and Windows review build
+- Validate v1 projects before applying any form data. Save with a synchronized temporary file and replace, preserving the previous project on failed writes.
+- Treat typed text in PDF paragraphs as literal text. Test the desktop entry point, sample project, all five plots and report outputs.
+- Separate the runtime, test and build dependencies with pinned versions and hashes. Removed Flask and unused browser tooling.
+- Added an unsigned x64 MSIX build with an extracted-program check and a separate [manual signing procedure](docs/RELEASE.md). Certificate-backed signing and installed-app tests remain pending.
+
 ### Phase 4: calculation records
 - All five modules report their version, checks, formulas, applied factors and assumptions in PDF and DOCX. The combined PDF preserves each section's basis.
 - Added project-wide engineer-supplied DA1 factors, including a Türkiye project option. No official national factor set is claimed. Existing EN defaults are unchanged.
