@@ -27,6 +27,8 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.patches import Polygon
 
+from exporters import verdict
+
 # ── Colour constants ──────────────────────────────────────────────────────────
 
 _C_SOIL_RET  = "#C8A96E"    # tan  — retained fill
@@ -34,8 +36,6 @@ _C_SOIL_FND  = "#A0875A"    # dark tan — foundation soil
 _C_CONC      = "#9E9E9E"    # grey — concrete wall
 _C_ACTIVE    = "#D62728"    # red  — active pressure diagram
 _C_PASSIVE   = "#2CA02C"    # green — passive pressure (if shown)
-_C_PASS      = "#2CA02C"    # green — PASS
-_C_FAIL      = "#D62728"    # red   — FAIL
 _C_DIM       = "#555555"    # grey  — dimensions
 _C_ARROW     = "#1A3A5C"    # dark blue — force arrow
 _ALPHA_FILL  = 0.55
@@ -66,7 +66,6 @@ def plot_retaining_wall(\
     t_top   = float(w.get("t_stem_top", 0.25))
     Ka      = float(analysis.get("Ka", 0.33))
     gamma   = float(s["gamma"])
-    passes  = analysis.get("passes", False)
     gov     = analysis.get("comb2", analysis.get("comb1", {}))
 
     # ── Coordinate system ─────────────────────────────────────────────────────
@@ -184,7 +183,7 @@ def plot_retaining_wall(\
             ha="center", va="top", fontsize=7.5, color=dim_clr)
 
     # ── Result annotation box ─────────────────────────────────────────────────
-    c_result = _C_PASS if passes else _C_FAIL
+    c_result = verdict.colour(analysis)
     sl  = gov.get("sliding", {})
     ov  = gov.get("overturn", {})
     br  = gov.get("bearing", {})
@@ -194,7 +193,7 @@ def plot_retaining_wall(\
         f"Sliding  FoS_d = {sl.get('fos_d', '?'):.3f}" if isinstance(sl.get('fos_d'), float) else "Sliding FoS_d = ?",
         f"Overturn FoS_d = {ov.get('fos_d', '?'):.3f}" if isinstance(ov.get('fos_d'), float) else "Overturn FoS_d = ?",
         f"Bearing  η     = {br.get('utilisation', '?'):.3f}" if isinstance(br.get('utilisation'), float) else "Bearing η = ?",
-        ("PASS ✓" if passes else "FAIL ✗"),
+        verdict.mark(analysis),
     ]
     ax.text(
         x_fill_right - 0.05, H - 0.1,

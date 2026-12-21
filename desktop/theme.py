@@ -158,6 +158,12 @@ def build_stylesheet(dark: bool) -> str:
     QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{
         border: 1.5px solid {accent};
     }}
+    QLineEdit[inputState="unusual"] {{
+        border: 1.5px solid #d97706;
+    }}
+    QLineEdit[inputState="error"] {{
+        border: 1.5px solid #dc2626;
+    }}
     QPushButton {{
         background-color: {surface};
         color: {text};

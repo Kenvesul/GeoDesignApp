@@ -22,14 +22,18 @@ Schema (Sprint 2 standardisation):
         analysis_type : str   — "slope" | "foundation" | "wall"
         warnings      : list[str]
         errors        : list[str]   — empty on success
+        status        : str   — "PASS" | "FAIL" | "NOT ASSESSED" (see core/guards.py)
+        passes        : True | False | None (None = not assessed)
+        not_assessed  : list[str]   — reasons, empty otherwise
 
 References: EC7 EN 1997-1:2004, Bishop 1955, Craig 2004 Ch.9
 """
 
 from __future__ import annotations
-import io, json, math, pathlib, traceback
+import functools, io, json, math, pathlib, traceback
 from types import SimpleNamespace
 
+from core import guards
 from models.soil          import Soil
 from models.geometry      import SlopeGeometry, SlipCircle
 from models.foundation    import Foundation
@@ -88,8 +92,72 @@ def _safe(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
     except Exception as exc:
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}",
+        return {"ok": False, "error": _describe(exc),
                 "traceback": traceback.format_exc()}
+
+
+def _guarded(kind: str):
+    """Refuse bad inputs before a run and apply method limits after it (core/guards.py)."""
+    def decorate(analyse):
+        def failed(errors):
+            return {"ok": False, "version": _VERSION, "analysis_type": kind,
+                    "error": " ".join(errors), "errors": errors, "warnings": []}
+
+        @functools.wraps(analyse)
+        def run(params: dict) -> dict:
+            try:
+                params, errors, warnings = _check(kind, params)
+                if errors:
+                    return failed(errors)
+                result = analyse(params)
+                if not result.get("ok"):
+                    return result
+                reasons = guards.method_limits(kind, params, result)
+                if kind == "wall":
+                    reasons += _backfill_cohesion_limit(params, result, analyse, warnings)
+                result["warnings"] = list(dict.fromkeys([*warnings, *(result.get("warnings") or [])]))
+                guards.apply_status(result, reasons)
+                if kind == "foundation" and result["not_assessed"]:
+                    result["sls_passes"] = None      # only the immediate part was checked
+                return result
+            except Exception as exc:
+                return failed([_describe(exc)])
+        return run
+    return decorate
+
+
+def _describe(exc: Exception) -> str:
+    """ValueErrors are written for the user; anything else keeps its type for support."""
+    return str(exc) if isinstance(exc, ValueError) else f"{type(exc).__name__}: {exc}"
+
+
+def _check(kind: str, params: dict) -> tuple[dict, list[str], list[str]]:
+    """Return (inputs without blank entries, errors, warnings)."""
+    if not isinstance(params, dict):
+        return {}, ["Inputs must be given as a dict."], []
+    if kind == "sheet_pile":
+        params = _normalise_sheet_pile_params(params)
+    params = {key: value for key, value in params.items() if not guards.is_blank(value)}
+    if kind == "pile" and isinstance(params.get("layers"), (list, tuple)):
+        params["layers"] = [{key: value for key, value in layer.items() if not guards.is_blank(value)}
+                            if isinstance(layer, dict) else layer for layer in params["layers"]]
+    errors, warnings = guards.check_inputs(kind, params)
+    if kind == "slope":
+        errors = errors + _slope_model_errors(params)
+    return params, errors, warnings
+
+
+def _backfill_cohesion_limit(params: dict, result: dict, analyse, warnings: list) -> list[str]:
+    """A wall may not pass only because cohesion in the backfill removes the thrust."""
+    if not (float(params.get("c_k", 0)) > 0 and float(params["phi_k"]) > 0 and result["passes"]):
+        return []
+    dry = analyse({**params, "c_k": 0.0, "c_k_found": params.get("c_k_found", params["c_k"])})
+    if dry.get("passes"):
+        warnings.append("Backfill cohesion lowers the calculated thrust and stem moment. The stability checks "
+                        "also pass without it.")
+        return []
+    return ["The wall passes only because of cohesion in the backfill. Cracking, softening and water can remove "
+            "it. Enter c'k = 0 for the backfill."]
 
 
 def _auto_bounds(slope: SlopeGeometry) -> dict:
@@ -489,6 +557,7 @@ def export_heatmap_png(analysis: dict, dpi: int = 120) -> bytes:
 
 # ── 4. Foundation analysis ────────────────────────────────────────────────────
 
+@_guarded("foundation")
 def run_foundation_analysis(params: dict) -> dict:
     """
     EC7 DA1 bearing capacity + immediate settlement + (optional) consolidation.
@@ -685,6 +754,7 @@ def run_foundation_analysis(params: dict) -> dict:
 
 # ── 5. Retaining wall analysis ────────────────────────────────────────────────
 
+@_guarded("wall")
 def run_wall_analysis(params: dict) -> dict:
     """
     Rankine/Coulomb earth pressure + EC7 DA1 retaining wall checks.
@@ -1068,6 +1138,7 @@ def export_project_pdf(
 
 # ── 6b. Pile analysis  ────────────────────────────────────────────────────────
 
+@_guarded("pile")
 def run_pile_analysis(params: dict) -> dict:
     """
     EC7 §7 axial pile capacity + DA1 ULS verification.
@@ -1207,68 +1278,25 @@ def run_pile_analysis(params: dict) -> dict:
 
 
 def validate_foundation_params(params: dict) -> list:
-    errs = []
-    for f in ("gamma","phi_k","B","Df","Gk"):
-        if params.get(f) is None or params.get(f) == "":
-            errs.append(f"'{f}' is required.")
-    return errs
+    """Error strings for run_foundation_analysis() inputs; empty means valid."""
+    return _check("foundation", params)[1]
 
 
 def validate_wall_params(params: dict) -> list:
-    errs = []
-    for f in ("gamma","phi_k","H_wall","B_base","B_toe"):
-        if params.get(f) is None or params.get(f) == "":
-            errs.append(f"'{f}' is required.")
-    return errs
+    """Error strings for run_wall_analysis() inputs; empty means valid."""
+    return _check("wall", params)[1]
 
 
 def validate_pile_params(params: dict) -> list:
-    """
-    Validate run_pile_analysis() input dict.
-
-    Returns a list of error strings (empty = valid).
-    """
-    errs = []
-    for f in ("diameter", "length", "Gk", "layers"):
-        if params.get(f) is None or params.get(f) == "":
-            errs.append(f"'{f}' is required.")
-    try:
-        d = float(params.get("diameter", 0))
-        if d <= 0:
-            errs.append("diameter must be > 0.")
-    except (TypeError, ValueError):
-        errs.append("diameter must be a number.")
-    try:
-        L = float(params.get("length", 0))
-        if L <= 0:
-            errs.append("length must be > 0.")
-    except (TypeError, ValueError):
-        errs.append("length must be a number.")
-    try:
-        gk = float(params.get("Gk", -1))
-        if gk < 0:
-            errs.append("Gk must be >= 0.")
-    except (TypeError, ValueError):
-        errs.append("Gk must be a number.")
-    pt = params.get("pile_type", "driven")
-    if pt not in ("driven", "bored", "CFA"):
-        errs.append(f"pile_type must be 'driven', 'bored', or 'CFA', got {pt!r}.")
-    layers = params.get("layers")
-    if isinstance(layers, list):
-        for i, ld in enumerate(layers):
-            for k in ("thickness", "gamma", "soil_type"):
-                if ld.get(k) is None or ld.get(k) == "":
-                    errs.append(f"Layer {i+1}: '{k}' is required.")
-            st = ld.get("soil_type")
-            if st not in ("clay", "sand", None, ""):
-                errs.append(f"Layer {i+1}: soil_type must be 'clay' or 'sand'.")
-    return errs
+    """Error strings for run_pile_analysis() inputs; empty means valid."""
+    return _check("pile", params)[1]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Sprint 10 — Sheet Pile Free-Earth Support
 # ─────────────────────────────────────────────────────────────────────────────
 
+@_guarded("sheet_pile")
 def run_sheet_pile_analysis(params: dict) -> dict:
     """
     Run a free-earth support sheet pile analysis (EC7 DA1).
@@ -1317,12 +1345,6 @@ def run_sheet_pile_analysis(params: dict) -> dict:
     Reference:
         Craig §12.2; EC7 §9.7.4; Blum (1931).
     """
-    params = _normalise_sheet_pile_params(params)
-    errs = validate_sheet_pile_params(params)
-    if errs:
-        return {"ok": False, "version": "1.1", "analysis_type": "sheet_pile",
-                "errors": errs, "warnings": []}
-
     try:
         h        = float(params["h_retained"])
         phi_k    = float(params["phi_k"])
@@ -1416,65 +1438,13 @@ def run_sheet_pile_analysis(params: dict) -> dict:
     except Exception as exc:
         return {
             "ok": False, "version": "1.1", "analysis_type": "sheet_pile",
-            "errors": [f"Unexpected error: {exc}"], "warnings": [],
+            "error": f"Unexpected error: {exc}", "errors": [f"Unexpected error: {exc}"], "warnings": [],
         }
 
 
 def validate_sheet_pile_params(params: dict) -> list:
-    """
-    Validate run_sheet_pile_analysis() input dict.
-
-    Returns a list of error strings (empty = valid).
-    """
-    params = _normalise_sheet_pile_params(params)
-    errs = []
-    if params.get("support", "propped") != "propped":
-        errs.append("Only propped sheet piles are assessed. Cantilever calculations are not implemented.")
-    h = None
-    for f in ("h_retained", "phi_k", "gamma"):
-        if params.get(f) is None or params.get(f) == "":
-            errs.append(f"'{f}' is required.")
-    try:
-        h = float(params.get("h_retained", 0))
-        if h <= 0:
-            errs.append("h_retained must be > 0.")
-    except (TypeError, ValueError):
-        errs.append("h_retained must be a number.")
-    try:
-        phi = float(params.get("phi_k", -1))
-        if not (0 < phi < 90):
-            errs.append("phi_k must be in (0, 90) degrees.")
-    except (TypeError, ValueError):
-        errs.append("phi_k must be a number.")
-    try:
-        g = float(params.get("gamma", 0))
-        if g <= 0:
-            errs.append("gamma must be > 0.")
-    except (TypeError, ValueError):
-        errs.append("gamma must be a number.")
-    try:
-        q = float(params.get("q", 0))
-        if q < 0:
-            errs.append("q (surcharge) must be >= 0.")
-    except (TypeError, ValueError):
-        errs.append("q must be a number.")
-    z_w_raw = params.get("z_w")
-    if z_w_raw is not None and z_w_raw != "":
-        try:
-            z_w = float(z_w_raw)
-            if not math.isfinite(z_w) or z_w < 0:
-                errs.append("z_w must be finite and >= 0.")
-            elif h is not None and h > 0 and z_w >= h:
-                errs.append("Water at or below excavation level is not assessed by this model.")
-        except (TypeError, ValueError):
-            errs.append("z_w must be a number.")
-    if params.get("overdig") not in (None, ""):
-        try:
-            if not 0 <= float(params["overdig"]) < math.inf:
-                errs.append("overdig must be finite and >= 0.")
-        except (TypeError, ValueError):
-            errs.append("overdig must be a number.")
-    return errs
+    """Error strings for run_sheet_pile_analysis() inputs; empty means valid."""
+    return _check("sheet_pile", params)[1]
 
 
 def _normalise_sheet_pile_params(params: dict | None) -> dict:
@@ -1593,6 +1563,7 @@ def _rebuild(analysis: dict):
     return representative_soil, slope, circle
 
 
+@_guarded("slope")
 def run_slope_analysis(params: dict) -> dict:
     """
     Extended slope analysis supporting layered soil, phreatic surface, and crest surcharge.
@@ -1855,6 +1826,7 @@ def run_slope_analysis(params: dict) -> dict:
             method=sr.best_fos_result.method,
             n_circles_tested=sr.n_circles_tested,
             boundary_warning=sr.boundary_warning,
+            seismic_boundary_warning=seismic_sr.boundary_warning if seismic_sr else None,
             search_zone=dict(sr.search_zone),
             search_diagnostics=dict(sr.search_diagnostics),
             search_surface=dict(
@@ -1920,81 +1892,36 @@ def run_slope_analysis(params: dict) -> dict:
 
 
 def validate_slope_params(params: dict) -> list:
+    """Error strings for run_slope_analysis() inputs; empty means valid."""
+    return _check("slope", params)[1]
+
+
+def _slope_model_errors(params: dict) -> list:
+    """Slope checks that need the geometry, water and earthquake models."""
     errs = []
-    if params.get("slope_points") in (None, ""):
+    pts = params.get("slope_points")
+    if not pts:
         errs.append("'slope_points' is required.")
-
-    stratigraphy = params.get("stratigraphy")
-    if not stratigraphy:
-        for f in ("gamma", "phi_k"):
-            if params.get(f) is None or params.get(f) == "":
-                errs.append(f"'{f}' is required.")
-
-        try:
-            g = float(params.get("gamma", 0))
-            if not (10 <= g <= 25):
-                errs.append("γ should be 10–25 kN/m³.")
-        except Exception:
-            errs.append("γ must be a number.")
-        try:
-            p = float(params.get("phi_k", -1))
-            if not (0 <= p < 90):
-                errs.append("φ'k must be 0–90°.")
-        except Exception:
-            errs.append("φ'k must be a number.")
-    else:
-        if not isinstance(stratigraphy, list) or len(stratigraphy) == 0:
-            errs.append("'stratigraphy' must be a non-empty list.")
-        else:
-            for i, layer in enumerate(stratigraphy, start=1):
-                for f in ("gamma", "phi_k"):
-                    if layer.get(f) in (None, ""):
-                        errs.append(f"Stratigraphy layer {i}: '{f}' is required.")
-
-    pts = params.get("slope_points", [])
-    if isinstance(pts, list) and len(pts) >= 2:
-        try:
-            parsed_pts = [(float(p[0]), float(p[1])) for p in pts]
-            SlopeGeometry(parsed_pts)
-        except Exception:
-            errs.append("slope_points must be numeric [x, y] pairs.")
-    if isinstance(pts, list) and len(pts) < 2:
+    elif not isinstance(pts, (list, tuple)) or len(pts) < 2:
         errs.append("Slope requires ≥ 2 points.")
+    else:
+        try:
+            SlopeGeometry([(float(p[0]), float(p[1])) for p in pts])
+        except (TypeError, ValueError, IndexError) as exc:
+            errs.append(f"Slope points: {exc}")
 
     phreatic_points = params.get("phreatic_surface_points") or params.get("phreatic_surface")
     if phreatic_points is not None and len(phreatic_points) < 2:
         errs.append("Phreatic surface requires ≥ 2 points.")
 
-    if phreatic_points is None:
-        try:
-            ru = float(params.get("ru", 0.0))
-            if not (0.0 <= ru < 1.0):
-                errs.append("rᵤ must be in [0, 1).")
-        except Exception:
-            errs.append("rᵤ must be a number.")
-
     try:
-        surcharge_kpa = float(params.get("surcharge_kpa", 0.0) or 0.0)
-        if surcharge_kpa < 0.0:
-            errs.append("surcharge_kpa must be ≥ 0.")
-    except Exception:
-        errs.append("surcharge_kpa must be a number.")
-
-    x_start = params.get("surcharge_x_start")
-    x_end = params.get("surcharge_x_end")
-    if (x_start in (None, "")) ^ (x_end in (None, "")):
-        errs.append("Provide both surcharge_x_start and surcharge_x_end, or omit both.")
-    if x_start not in (None, "") and x_end not in (None, ""):
-        try:
-            if float(x_end) <= float(x_start):
-                errs.append("surcharge_x_end must be greater than surcharge_x_start.")
-        except Exception:
-            errs.append("Surcharge x-range must be numeric.")
-
+        _resolve_surcharge_payload(params)
+    except (TypeError, ValueError) as exc:
+        errs.append(str(exc))
     if _tbdy2018_enabled(params):
         try:
             _parse_tbdy2018_payload(params)
-        except (ValueError, TypeError) as exc:
+        except (TypeError, ValueError) as exc:
             errs.append(str(exc))
     return errs
 
@@ -2007,6 +1934,7 @@ def _export_slope_report(writer, analysis, out_path, project, job_ref, calc_by, 
         comb1=combos[0], comb2=combos[1], passes=analysis["ec7_da_passes"],
         governing=next(c for c in combos if c.label == analysis["governing_combination"]),
         fos_char=sr.fos_min, fos_d_min=analysis["fos_d"], warnings=[],
+        not_assessed=analysis.get("not_assessed"),
     )
     slices = [SimpleNamespace(x=row["x"], b=row["width"], alpha=math.radians(row["alpha"]),
                               weight=row["weight_total"]) for row in analysis["slice_data"]]

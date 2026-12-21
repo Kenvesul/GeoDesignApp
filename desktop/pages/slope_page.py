@@ -26,11 +26,12 @@ from PySide6.QtWidgets import (
 )
 
 import api
+from api import guards
 from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
-from desktop.workers import AnalysisPage
+from desktop.workers import AnalysisPage, cell_value
 
 
 SLOPE_PRESETS = {
@@ -364,6 +365,16 @@ class SlopePage(AnalysisPage):
         splitter.setSizes([460, 880])
 
         self._watch_inputs(left_inner)
+        self._guard_fields("slope", {
+            "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field, "ru": self.ru_field,
+            "surcharge_kpa": self.surcharge_field, "surcharge_x_start": self.surcharge_x0_field,
+            "surcharge_x_end": self.surcharge_x1_field,
+            "SDS": self.sds_field, "FS": self.fs_field, "kh": self.kh_field, "kv": self.kv_field,
+            "xc_min": self.xc_min_field, "xc_max": self.xc_max_field, "yc_min": self.yc_min_field,
+            "yc_max": self.yc_max_field, "r_min": self.r_min_field, "r_max": self.r_max_field,
+            "model_floor": self.floor_field, "n_cx": self.n_cx_field, "n_cy": self.n_cy_field,
+            "n_r": self.n_r_field, "num_slices": self.num_slices_field,
+        })
         self._push_status("Idle", "No slope run yet.", None)
 
     # ── UI toggling & strata helpers ─────────────────────────────────────────
@@ -406,16 +417,13 @@ class SlopePage(AnalysisPage):
         layers = []
         for r in range(self.strat_table.rowCount()):
             name = self.strat_table.item(r, 0).text().strip() if self.strat_table.item(r, 0) else f"Layer {r + 1}"
-            gamma = float(self.strat_table.item(r, 1).text())
-            phi_k = float(self.strat_table.item(r, 2).text())
-            c_k = float(self.strat_table.item(r, 3).text() or 0.0)
-            db_raw = self.strat_table.item(r, 4).text().strip() if self.strat_table.item(r, 4) else ""
+            gamma, phi_k, c_k, bottom = (cell_value(self.strat_table.item(r, col)) for col in range(1, 5))
             layers.append({
                 "soil_name": name,
                 "gamma": gamma,
                 "phi_k": phi_k,
                 "c_k": c_k,
-                "depth_bottom": None if not db_raw else float(db_raw),
+                "depth_bottom": None if bottom == "" else bottom,
             })
         return layers
 
@@ -525,23 +533,22 @@ class SlopePage(AnalysisPage):
     @staticmethod
     def _parse_polyline(text: str) -> list[list[float]]:
         pts = []
-        for line in text.splitlines():
-            line = line.strip()
-            if not line:
+        for number, line in enumerate(text.splitlines(), 1):
+            if not line.strip():
                 continue
-            x_raw, y_raw = [part.strip() for part in line.replace(";", ",").split(",")[:2]]
-            pts.append([float(x_raw), float(y_raw)])
+            parts = line.split(";" if ";" in line else ",")
+            if len(parts) != 2:
+                raise ValueError(f"Point on line {number}: enter one x and one y, such as 12.5, 3.0. "
+                                 "Write decimals with a point, not a comma.")
+            pts.append([guards.read_number(part, f"Point on line {number}") for part in parts])
         return pts
 
     def _build_payload(self) -> dict:
         points = self._parse_polyline(self.points_field.toPlainText())
         payload: dict = {
             "slope_points": points,
-            "surcharge_kpa": float(self.surcharge_field.text() or 0.0),
-            "n_cx": int(self.n_cx_field.text() or 12),
-            "n_cy": int(self.n_cy_field.text() or 12),
-            "n_r": int(self.n_r_field.text() or 8),
-            "num_slices": int(self.num_slices_field.text() or 20),
+            **self._numbers("surcharge_kpa", "surcharge_x_start", "surcharge_x_end", "n_cx", "n_cy", "n_r",
+                            "num_slices", "xc_min", "xc_max", "yc_min", "yc_max", "r_min", "r_max", "model_floor"),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
@@ -553,40 +560,19 @@ class SlopePage(AnalysisPage):
             payload["soil_name"] = "Layered Profile"
         else:
             payload["soil_name"] = self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Soil"
-            payload["gamma"] = float(self.gamma_field.text())
-            payload["phi_k"] = float(self.phi_field.text())
-            payload["c_k"] = float(self.c_field.text() or 0.0)
+            payload.update(self._numbers("gamma", "phi_k", "c_k"))
 
         if self.water_mode_combo.currentData() == "phreatic":
             payload["phreatic_surface_points"] = self._parse_polyline(self.phreatic_field.toPlainText())
             payload["ru"] = 0.0
         else:
-            payload["ru"] = float(self.ru_field.text() or 0.0)
-
-        if self.surcharge_x0_field.text().strip():
-            payload["surcharge_x_start"] = float(self.surcharge_x0_field.text())
-        if self.surcharge_x1_field.text().strip():
-            payload["surcharge_x_end"] = float(self.surcharge_x1_field.text())
+            payload.update(self._numbers("ru"))
 
         if self.seismic_grp.isChecked():
             payload["tbdy2018_enabled"] = True
-            payload["SDS"] = float(self.sds_field.text())
-            payload["FS"] = float(self.fs_field.text())
+            payload.update(self._numbers("SDS", "FS", "kh", required=True))
+            payload.update(self._numbers("kv"))
             payload["ground_class"] = self.ground_class_combo.currentData()
-            payload["kh"] = float(self.kh_field.text())
-            payload["kv"] = float(self.kv_field.text() or 0.0)
-
-        for key, field in (
-            ("xc_min", self.xc_min_field),
-            ("xc_max", self.xc_max_field),
-            ("yc_min", self.yc_min_field),
-            ("yc_max", self.yc_max_field),
-            ("r_min", self.r_min_field),
-            ("r_max", self.r_max_field),
-            ("model_floor", self.floor_field),
-        ):
-            if field.text().strip():
-                payload[key] = float(field.text())
         return payload
 
     def _run_request(self, payload: dict) -> dict:
@@ -609,10 +595,7 @@ class SlopePage(AnalysisPage):
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self.result_badge.set_pass_state(False)
-            self.result_badge.setText("INPUT ERROR")
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Slope Input", str(exc))
+            self._reject_input("Slope", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -638,8 +621,11 @@ class SlopePage(AnalysisPage):
             or bool(result.get("boundary_warning") or result.get("warnings"))
         )
         status = "Review checks" if needs_review else "Calculated"
-        self.result_badge.set_pass_state(None)
-        self.result_badge.setText(status)
+        if guards.result_status(result) == guards.NOT_ASSESSED:
+            status = self._show_status(result)
+        else:
+            self.result_badge.set_pass_state(None)
+            self.result_badge.setText(status)
         self.check_text.setPlainText("\n\n".join(api.slope_check_lines(result)))
 
         fos_char = result.get("fos_char", "-")
@@ -668,7 +654,9 @@ class SlopePage(AnalysisPage):
         warn_list = list(result.get("warnings") or [])
         if bw and bw not in warn_list:
             warn_list.insert(0, bw)
-        self.warning_label.setText(bw or (" | ".join(warn_list[:2]) if warn_list else "None"))
+        hidden = len(warn_list) - 3
+        self.warning_label.setText(self._bullets(warn_list[:3]) + (
+            f"\n+ {hidden} more under Search Diagnostics" if hidden > 0 else ""))
 
         if self.last_plot_png:
             self.plot_canvas.show_png_bytes(self.last_plot_png)

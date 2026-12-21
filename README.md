@@ -37,6 +37,7 @@ GeoDesignApp is a teaching and calculation-exploration application with five geo
 - **Project Persistence (`.geoproj`)**: Save and open complete multi-module project files (`File → Save Project / Open Project`, `Ctrl+S` / `Ctrl+O`).
 - **Interactive Engineering Plots**: Embedded `NavigationToolbar2QT` (zoom, pan, home, save) across every visual canvas, plus multi-view tabs (e.g., Cross-Section, FoS Contour Heatmap with rejected-region shading, Slice Audit Table, and Search Diagnostics).
 - **Light & Dark Engineering Themes**: Cohesive QSS styling for both light and dark modes (`View → Dark Mode`, `Ctrl+D`), persisted automatically to `~/.designapp/prefs.json`.
+- **Input Guard Rails**: Every field has an accepted and a usual range (tooltips, red and amber borders). Cases outside a method's limits show **NOT ASSESSED** instead of PASS. See `docs/INPUT_LIMITS.md`.
 - **Non-Blocking Threaded Engine**: All calculations and figure renders execute via `QThreadPool` with live status bar progress feedback.
 
 ---

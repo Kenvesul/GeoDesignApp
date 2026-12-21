@@ -131,9 +131,9 @@ def test_sheet_envelope_includes_prop_and_both_sides_of_dredge(q, water):
     assert (out["M_max_design"], out["z_Mmax_design"]) == (peak["M_max"], peak["z_Mmax"])
 
 
-@pytest.mark.parametrize("phi", [1, 3])
+@pytest.mark.parametrize("phi", [5, 8])
 def test_sheet_unbracketed_never_releases_design(phi):
-    out = api.run_sheet_pile_analysis(dict(h_retained=6, gamma=20, phi_k=phi,
+    out = api.run_sheet_pile_analysis(dict(h_retained=30, gamma=20, phi_k=phi,
                                           prop_type="propped_top"))
     assert not out["ok"] and "embedment" in out["errors"][0]
     assert not {"passes", "T_design", "d_design", "M_max_design"}.intersection(out)

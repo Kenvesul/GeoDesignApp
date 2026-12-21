@@ -42,6 +42,8 @@ from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
+from exporters import verdict
+
 if TYPE_CHECKING:
     from models.soil import Soil
     from models.geometry import SlopeGeometry
@@ -320,7 +322,8 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
 
     EC7 requirement: both DA1 combinations must pass (§2.4.7.3.4(2)P).
     """
-    overall   = verification.passes
+    status    = {"passes": verification.passes,
+                 "not_assessed": verification.passes and getattr(verification, "not_assessed", None)}
     gov_combo = verification.governing
     gov_label = gov_combo.label
 
@@ -333,12 +336,12 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
     label_run.font.size = Pt(11)
 
     verdict_run = para.add_run(
-        "SATISFACTORY ✓" if overall else "UNSATISFACTORY ✗"
+        verdict.sentence(status)
     )
     verdict_run.bold      = True
     verdict_run.font.size = Pt(11)
     verdict_run.font.color.rgb = RGBColor.from_string(
-        _C_PASS if overall else _C_FAIL
+        verdict.colour(status)[1:]
     )
 
     suffix_run = para.add_run(
@@ -657,13 +660,14 @@ def generate_foundation_report_docx(
     # ── 3. Settlement SLS ────────────────────────────────────────────────────
     if analysis.get("s_total_mm") is not None:
         _section_heading(doc, "3.  Settlement Check — SLS  (EC7 §6.6)")
-        sls_pass = analysis.get("sls_passes", False)
+        sls = verdict.settlement(analysis)
+        s_c = analysis.get("s_consolidation_mm")
         sls_rows = [
             ("Immediate settlement s_i",     f"{analysis.get('s_immediate_mm', '—')} mm"),
-            ("Consolidation settlement s_c",  f"{analysis.get('s_consolidation_mm', '—')} mm"),
+            ("Consolidation settlement s_c",  "Not calculated" if s_c is None else f"{s_c} mm"),
             ("Total settlement s_total",      f"{analysis['s_total_mm']:.1f} mm"),
             ("SLS limit s_lim",               f"{analysis['s_lim_mm']:.1f} mm"),
-            ("SLS result",                    "PASS ✓" if sls_pass else "FAIL ✗"),
+            ("SLS result",                    verdict.mark(sls)),
         ]
         if analysis.get("t_95_years") is not None:
             sls_rows.append(("Time to 95% consolidation",
@@ -673,7 +677,7 @@ def generate_foundation_report_docx(
         for r_idx, (lbl, val) in enumerate(sls_rows):
             bg   = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
             is_r = (lbl == "SLS result")
-            fg   = (_C_PASS if sls_pass else _C_FAIL) if is_r else None
+            fg   = verdict.colour(sls)[1:] if is_r else None
             for txt, cell in zip([lbl, val], tbl3.rows[r_idx].cells):
                 _set_cell_bg(cell, bg)
                 _cell_para(cell, txt, bold=is_r, fg=fg)
@@ -682,13 +686,11 @@ def generate_foundation_report_docx(
 
     # ── 4. Verdict ───────────────────────────────────────────────────────────
     _section_heading(doc, "4.  Verdict")
-    passes  = analysis.get("passes", False)
-    verdict = "SATISFACTORY — PASS ✓" if passes else "UNSATISFACTORY — FAIL ✗"
     vp  = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     # ── Footer ───────────────────────────────────────────────────────────────
@@ -821,13 +823,11 @@ def generate_wall_report_docx(
 
     # ── 3. Verdict ───────────────────────────────────────────────────────────
     _section_heading(doc, "3.  Verdict")
-    passes  = analysis.get("passes", False)
-    verdict = "SATISFACTORY — PASS ✓" if passes else "UNSATISFACTORY — FAIL ✗"
     vp  = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     # ── Footer ───────────────────────────────────────────────────────────────
@@ -936,13 +936,11 @@ def generate_sheet_pile_report_docx(
     doc.add_paragraph()
 
     _section_heading(doc, "3.  Verdict")
-    passes = analysis.get("passes", False)
-    verdict = "SATISFACTORY - PASS" if passes else "UNSATISFACTORY - FAIL"
     vp = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     if analysis.get("warnings"):
@@ -1079,15 +1077,11 @@ def generate_pile_report_docx(
     doc.add_paragraph()
 
     _section_heading(doc, "4.  Verdict")
-    passes = bool(analysis.get("passes", False))
-    verdict = "SATISFACTORY - PASS" if passes else "UNSATISFACTORY - FAIL"
-    if analysis.get("verdict") == "REVIEW":
-        verdict = "REVIEW REQUIRED: toe resistance unverified"
     vp = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     try:

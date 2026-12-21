@@ -47,6 +47,7 @@ from models.geometry        import SlopeGeometry
 from core.factors_of_safety import VerificationResult
 from core.search            import SearchResult
 from core.slicer            import Slice
+from exporters              import verdict
 from exporters.plot_slope   import plot_slope_stability
 
 
@@ -279,12 +280,18 @@ def _slice_table(slices: list, st) -> Table:
     return t
 
 
+def _verdict_look(analysis: dict):
+    """Return (text, paragraph style, background, line colour) for the result status."""
+    status = verdict.result_status(analysis)
+    line = colors.HexColor(verdict.COLOUR[status])
+    style = ParagraphStyle(f"verdict_{status}", parent=_styles()["pass"], textColor=line)
+    return verdict.SENTENCE[status], style, colors.HexColor(verdict.BACKGROUND[status]), line
+
+
 def _verdict_block(verification: VerificationResult, st) -> Table:
     """Large PASS / FAIL stamp with governing FoS."""
-    passes  = verification.passes
-    verdict = "✓  SATISFACTORY" if passes else "✗  UNSATISFACTORY"
-    style   = st["pass"] if passes else st["fail"]
-    bg      = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
+    text, style, bg, line = _verdict_look(
+        {"passes": verification.passes, "not_assessed": verification.passes and getattr(verification, "not_assessed", None)})
 
     gov_label = verification.governing.label
     fos_d_min = verification.fos_d_min
@@ -294,14 +301,13 @@ def _verdict_block(verification: VerificationResult, st) -> Table:
               f"(FoS_char = {verification.fos_char:.4f})")
 
     data = [
-        [Paragraph(verdict, style)],
+        [Paragraph(text, style)],
         [Paragraph(detail, st["body"])],
     ]
     t = Table(data, colWidths=[INNER_W])
     t.setStyle(TableStyle([
         ("BACKGROUND",    (0, 0), (-1, -1), bg),
-        ("BOX",           (0, 0), (-1, -1), 1.5,
-         _PASS_GREEN if passes else _FAIL_RED),
+        ("BOX",           (0, 0), (-1, -1), 1.5, line),
         ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
         ("TOPPADDING",    (0, 0), (-1, -1), 8),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
@@ -566,16 +572,17 @@ def generate_foundation_report(
     # ── 3. Settlement SLS ────────────────────────────────────────────────────
     if analysis.get("s_total_mm") is not None:
         story.append(Paragraph("3. Settlement Check — SLS  (EC7 §6.6)", st["h2"]))
-        sls_pass   = analysis.get("sls_passes", False)
-        sls_str    = "PASS" if sls_pass else "FAIL"
-        sls_colour = _PASS_GREEN if sls_pass else _FAIL_RED
+        sls        = verdict.settlement(analysis)
+        sls_str    = verdict.result_status(sls)
+        sls_colour = colors.HexColor(verdict.colour(sls))
+        s_c        = analysis.get("s_consolidation_mm")
         sls_data = [
             [Paragraph("Settlement Component", st["cell_bold"]),
              Paragraph("Value (mm)", st["cell_bold"])],
             [Paragraph("Immediate settlement s_i", st["cell"]),
              Paragraph(f"{analysis.get('s_immediate_mm', '—')}", st["cell"])],
             [Paragraph("Consolidation settlement s_c", st["cell"]),
-             Paragraph(f"{analysis.get('s_consolidation_mm', '—')}", st["cell"])],
+             Paragraph("Not calculated" if s_c is None else f"{s_c}", st["cell"])],
             [Paragraph("Total settlement s_total", st["cell_bold"]),
              Paragraph(f"{analysis['s_total_mm']:.1f}", st["cell_bold"])],
             [Paragraph("SLS limit s_lim", st["cell"]),
@@ -605,18 +612,15 @@ def generate_foundation_report(
 
     # ── 4. Verdict ───────────────────────────────────────────────────────────
     story.append(Paragraph("4. Verdict", st["h2"]))
-    passes  = analysis.get("passes", False)
-    verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"
-    v_style = st["pass"] if passes else st["fail"]
-    v_bg    = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
-    v_data  = [[Paragraph(verdict, v_style)],
+    v_text, v_style, v_bg, v_line = _verdict_look(analysis)
+    v_data  = [[Paragraph(v_text, v_style)],
                [Paragraph(f"ULS: {'PASS' if analysis.get('uls_passes') else 'FAIL'}"
-                           f"  |  SLS: {('PASS' if analysis.get('sls_passes') else 'FAIL') if analysis.get('sls_passes') is not None else 'Not checked'}",
+                           f"  |  SLS: {verdict.result_status(verdict.settlement(analysis))}",
                            st["body"])]]
     v_t = Table(v_data, colWidths=[INNER_W])
     v_t.setStyle(TableStyle([
         ("BACKGROUND",    (0,0),(-1,-1), v_bg),
-        ("BOX",           (0,0),(-1,-1), 1.5, _PASS_GREEN if passes else _FAIL_RED),
+        ("BOX",           (0,0),(-1,-1), 1.5, v_line),
         ("ALIGN",         (0,0),(-1,-1), "CENTER"),
         ("TOPPADDING",    (0,0),(-1,-1), 8),
         ("BOTTOMPADDING", (0,0),(-1,-1), 8),
@@ -785,21 +789,18 @@ def generate_wall_report(
 
     # ── 3. Verdict ───────────────────────────────────────────────────────────
     story.append(Paragraph("3. Verdict", st["h2"]))
-    passes  = analysis.get("passes", False)
-    verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"
-    v_style = st["pass"] if passes else st["fail"]
-    v_bg    = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
+    v_text, v_style, v_bg, v_line = _verdict_look(analysis)
     gov     = max((analysis["comb1"], analysis["comb2"]), key=lambda c: max(
         1.0 / max(c["sliding"]["fos_d"], 1e-9), c["bearing"]["utilisation"]))
     detail  = (f"Governing combination: {gov['label']}  |  "
                f"Sliding FoS_d = {gov['sliding']['fos_d']:.3f}  |  "
                f"Bearing η = {gov['bearing']['utilisation']:.3f}")
-    v_data  = [[Paragraph(verdict, v_style)],
+    v_data  = [[Paragraph(v_text, v_style)],
                [Paragraph(detail, st["body"])]]
     v_t = Table(v_data, colWidths=[INNER_W])
     v_t.setStyle(TableStyle([
         ("BACKGROUND",    (0,0),(-1,-1), v_bg),
-        ("BOX",           (0,0),(-1,-1), 1.5, _PASS_GREEN if passes else _FAIL_RED),
+        ("BOX",           (0,0),(-1,-1), 1.5, v_line),
         ("ALIGN",         (0,0),(-1,-1), "CENTER"),
         ("TOPPADDING",    (0,0),(-1,-1), 8),
         ("BOTTOMPADDING", (0,0),(-1,-1), 8),
@@ -981,16 +982,11 @@ def generate_pile_report(
     except Exception:
         pass
 
-    passes = bool(analysis.get("passes", False))
-    verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"
-    if analysis.get("verdict") == "REVIEW":
-        verdict = "REVIEW REQUIRED: toe resistance unverified"
-    v_style = st["pass"] if passes else st["fail"]
-    v_bg = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
-    v_t = Table([[Paragraph(verdict, v_style)]], colWidths=[INNER_W])
+    v_text, v_style, v_bg, v_line = _verdict_look(analysis)
+    v_t = Table([[Paragraph(v_text, v_style)]], colWidths=[INNER_W])
     v_t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), v_bg),
-        ("BOX", (0, 0), (-1, -1), 1.5, _PASS_GREEN if passes else _FAIL_RED),
+        ("BOX", (0, 0), (-1, -1), 1.5, v_line),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
@@ -1181,12 +1177,9 @@ def generate_project_report(
                ["#", "Analysis Type", "Key Result", "Status"]]
     sum_rows = [sum_hdr]
     for i, a in enumerate(analyses, 1):
-        passes = a.get("passes", False)
-        status = "PASS ✓" if passes else "FAIL ✗"
-        if a.get("verdict") == "REVIEW":
-            status = "REVIEW"
-        s_col  = _PASS_GREEN if passes else _FAIL_RED
-        if a.get("analysis_type") == "slope":
+        status = verdict.result_status(a)
+        s_col  = colors.HexColor(verdict.COLOUR[status])
+        if a.get("analysis_type") == "slope" and status != verdict.NOT_ASSESSED:
             status = "See separate checks"
             s_col = _DARK_BLUE
         sum_rows.append([
@@ -1359,14 +1352,11 @@ def _generate_sheet_pile_section(
     except Exception:
         pass
 
-    passes  = a.get("passes", False)
-    verdict = "SATISFACTORY — PASS" if passes else "UNSATISFACTORY — FAIL"
-    v_style = _styles()["pass"] if passes else _styles()["fail"]
-    v_bg    = colors.HexColor("#EAF7EA") if passes else colors.HexColor("#FDECEA")
-    v_t = Table([[Paragraph(verdict, v_style)]], colWidths=[INNER_W])
+    v_text, v_style, v_bg, v_line = _verdict_look(a)
+    v_t = Table([[Paragraph(v_text, v_style)]], colWidths=[INNER_W])
     v_t.setStyle(TableStyle([
         ("BACKGROUND",    (0,0),(-1,-1), v_bg),
-        ("BOX",           (0,0),(-1,-1), 1.5, _PASS_GREEN if passes else _FAIL_RED),
+        ("BOX",           (0,0),(-1,-1), 1.5, v_line),
         ("ALIGN",         (0,0),(-1,-1), "CENTER"),
         ("TOPPADDING",    (0,0),(-1,-1), 8),
         ("BOTTOMPADDING", (0,0),(-1,-1), 8),

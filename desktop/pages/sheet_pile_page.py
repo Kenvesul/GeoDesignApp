@@ -201,6 +201,11 @@ class SheetPilePage(AnalysisPage):
         splitter.setSizes([450, 880])
 
         self._watch_inputs(left_inner)
+        self._guard_fields("sheet_pile", {
+            "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field,
+            "h_retained": self.h_field, "q": self.q_field, "z_w": self.water_field,
+            "overdig": self.overdig_field, "z_prop": self.z_prop_field,
+        })
         self._push_status("Idle", "No sheet pile run yet.", None)
 
     def _apply_preset(self) -> None:
@@ -237,7 +242,8 @@ class SheetPilePage(AnalysisPage):
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
-        self.overdig_field.setText(str(state.get("overdig") or ""))   # absent in older projects
+        overdig = state.get("overdig")   # absent in older projects
+        self.overdig_field.setText("" if overdig is None else str(overdig))
 
     def _push_status(self, status: str, summary: str, passes: bool | None) -> None:
         if self._status_callback:
@@ -252,27 +258,15 @@ class SheetPilePage(AnalysisPage):
         self.c_field.setText(str(soil.get("c_k", 0)))
 
     def _build_payload(self) -> dict:
-        water_raw = self.water_field.text().strip()
-        z_prop_raw = self.z_prop_field.text().strip()
         payload: dict = {
             "label": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Sheet Pile",
-            "gamma": float(self.gamma_field.text()),
-            "phi_k": float(self.phi_field.text()),
-            "c_k": float(self.c_field.text() or 0.0),
-            "h_retained": float(self.h_field.text()),
-            "q": float(self.q_field.text() or 0.0),
+            **self._numbers("gamma", "phi_k", "c_k", "h_retained", "q", "z_w", "overdig", "z_prop"),
             "prop_type": self.support_combo.currentData(),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
         }
-        if water_raw:
-            payload["z_w"] = float(water_raw)
-        if self.overdig_field.text().strip():
-            payload["overdig"] = float(self.overdig_field.text())
-        if z_prop_raw:
-            payload["z_prop"] = float(z_prop_raw)
         return payload
 
     def _run_request(self, payload: dict) -> dict:
@@ -300,10 +294,7 @@ class SheetPilePage(AnalysisPage):
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self.result_badge.set_pass_state(False)
-            self.result_badge.setText("INPUT ERROR")
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Sheet Pile Input", str(exc))
+            self._reject_input("Sheet Pile", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -321,11 +312,11 @@ class SheetPilePage(AnalysisPage):
 
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
-        self.result_badge.set_pass_state(result.get("passes"))
+        status = self._show_status(result)
         self.governing_label.setText(str(result.get("governing_combination") or result.get("governing") or "-"))
         overdig = (result.get("wall") or {}).get("overdig", 0)
         self.d_label.setText(f"{result.get('d_design', '-')} m (includes {overdig:.2f} m over-dig)")
-        self.warning_label.setText(" | ".join(result.get("warnings") or []) or "None")
+        self.warning_label.setText(self._bullets(result.get("warnings")))
         total_l = (result.get("wall") or {}).get("total_length", "-")
         self.length_label.setText(f"{total_l} m")
         self.t_label.setText(f"{result.get('T_design', '-')} kN/m")
@@ -353,7 +344,7 @@ class SheetPilePage(AnalysisPage):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            "PASS" if result.get("passes") else "FAIL",
+            status,
             f"d={result.get('d_design', '-')} m, T={result.get('T_design', '-')} kN/m, M={result.get('M_max_design', '-')}",
             result.get("passes"),
         )

@@ -21,6 +21,7 @@ from desktop.pages.sheet_pile_page import SheetPilePage
 from desktop.pages.slope_page import SlopePage
 from desktop.pages.wall_page import WallPage
 from desktop.theme import build_palette, build_stylesheet
+from desktop.workers import FINISHED
 
 
 def _prefs_path() -> Path:
@@ -209,7 +210,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Running: {running_list}…")
         else:
             self.progress_bar.hide()
-            if status in ("PASS", "FAIL", "Calculated", "Review checks"):
+            if status in FINISHED:
                 self.statusBar().showMessage(f"{name}: {status} — {state.get('summary', '')}")
             elif status in ("Error", "Input Error"):
                 self.statusBar().showMessage(f"{name}: {status}")

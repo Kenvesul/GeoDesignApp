@@ -210,8 +210,8 @@ class FoundationPage(AnalysisPage):
         summary_layout.addWidget(self.settlement_label, 1, 3)
         summary_layout.addWidget(QLabel("t_95 Consolidation"), 2, 0)
         summary_layout.addWidget(self.t95_label, 2, 1)
-        summary_layout.addWidget(QLabel("Warnings"), 2, 2)
-        summary_layout.addWidget(self.warning_label, 2, 3)
+        summary_layout.addWidget(QLabel("Notes / Warnings"), 3, 0)
+        summary_layout.addWidget(self.warning_label, 3, 1, 1, 3)
         right_layout.addLayout(summary_layout)
 
         self.plot_canvas = PlotCanvas()
@@ -239,6 +239,14 @@ class FoundationPage(AnalysisPage):
         splitter.setSizes([450, 880])
 
         self._watch_inputs(left_inner)
+        self._guard_fields("foundation", {
+            "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field,
+            "B": self.b_field, "L": self.l_field, "Df": self.df_field, "e_B": self.eb_field, "e_L": self.el_field,
+            "Gk": self.gk_field, "Qk": self.qk_field, "Hk": self.hk_field,
+            "Es_kpa": self.es_field, "nu": self.nu_field, "s_lim": self.s_lim_field,
+            "H_layer": self.h_layer_field, "Cc": self.cc_field, "Cs": self.cs_field, "e0": self.e0_field,
+            "sigma_v0": self.sv0_field, "sigma_pc": self.spc_field, "cv": self.cv_field,
+        })
         self._push_status("Idle", "No foundation run yet.", None)
 
     def _apply_preset(self) -> None:
@@ -298,36 +306,16 @@ class FoundationPage(AnalysisPage):
     def _build_payload(self) -> dict:
         payload: dict = {
             "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Soil",
-            "gamma": float(self.gamma_field.text()),
-            "phi_k": float(self.phi_field.text()),
-            "c_k": float(self.c_field.text() or 0.0),
-            "B": float(self.b_field.text()),
-            "Df": float(self.df_field.text()),
-            "e_B": float(self.eb_field.text() or 0.0),
-            "e_L": float(self.el_field.text() or 0.0),
-            "Gk": float(self.gk_field.text()),
-            "Qk": float(self.qk_field.text() or 0.0),
-            "Hk": float(self.hk_field.text() or 0.0),
-            "Es_kpa": float(self.es_field.text() or 10000.0),
-            "nu": float(self.nu_field.text() or 0.3),
-            "s_lim": float(self.s_lim_field.text() or 0.025),
+            **self._numbers("gamma", "phi_k", "c_k", "B", "L", "Df", "e_B", "e_L",
+                            "Gk", "Qk", "Hk", "Es_kpa", "nu", "s_lim"),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
         }
-        if self.l_field.text().strip():
-            payload["L"] = float(self.l_field.text())
         if self.consol_grp.isChecked():
-            payload["H_layer"] = float(self.h_layer_field.text())
-            payload["Cc"] = float(self.cc_field.text())
-            payload["Cs"] = float(self.cs_field.text() or 0.0)
-            payload["e0"] = float(self.e0_field.text())
-            payload["sigma_v0"] = float(self.sv0_field.text())
-            if self.spc_field.text().strip():
-                payload["sigma_pc"] = float(self.spc_field.text())
-            if self.cv_field.text().strip():
-                payload["cv"] = float(self.cv_field.text())
+            payload.update(self._numbers("H_layer", "Cc", "e0", "sigma_v0", required=True))
+            payload.update(self._numbers("Cs", "sigma_pc", "cv"))
         return payload
 
     def _run_request(self, payload: dict) -> dict:
@@ -354,8 +342,7 @@ class FoundationPage(AnalysisPage):
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Foundation Input", str(exc))
+            self._reject_input("Foundation", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -373,23 +360,22 @@ class FoundationPage(AnalysisPage):
 
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
-        self.result_badge.set_pass_state(result.get("passes"))
+        status = self._show_status(result)
         self.uls_label.setText("PASS" if result.get("uls_passes") else "FAIL")
         sls_value = result.get("sls_passes")
-        self.sls_label.setText("-" if sls_value is None else ("PASS" if sls_value else "FAIL"))
+        self.sls_label.setText("NOT ASSESSED" if sls_value is None else ("PASS" if sls_value else "FAIL"))
 
         s_i = result.get("s_immediate_mm")
         s_c = result.get("s_consolidation_mm")
         s_t = result.get("s_total_mm")
         s_lim = result.get("s_lim_mm")
         self.settlement_label.setText(
-            f"{s_i if s_i is not None else '-'} / {s_c if s_c is not None else 0} / "
+            f"{s_i if s_i is not None else '-'} / {s_c if s_c is not None else '-'} / "
             f"{s_t if s_t is not None else '-'} mm (lim {s_lim} mm)"
         )
         t95 = result.get("t_95_years")
         self.t95_label.setText(f"{t95} yr" if t95 is not None else "—")
-        warns = result.get("warnings") or []
-        self.warning_label.setText(" | ".join(warns) if warns else "None")
+        self.warning_label.setText(self._bullets(result.get("warnings")))
 
         if self.last_plot_png:
             self.plot_canvas.show_png_bytes(self.last_plot_png)
@@ -413,7 +399,7 @@ class FoundationPage(AnalysisPage):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            "PASS" if result.get("passes") else "FAIL",
+            status,
             f"ULS={'PASS' if result.get('uls_passes') else 'FAIL'}, s_tot={s_t} mm",
             result.get("passes"),
         )

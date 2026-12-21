@@ -134,8 +134,8 @@ def piles():
                         and out["toe_review"] and not out["passes"]), 1, 0, kind="guard")
         yield check(f"tip at {length} m Rb vs 10 m kN", out["R_b_k"], upper["R_b_k"],
                     .01, kind="sensitivity")
-        yield check(f"tip at {length} m verdict vs 10 m", int(out["passes"]),
-                    int(upper["passes"]), 0, kind="sensitivity")
+        yield check(f"tip at {length} m verdict vs 10 m", int(out["passes"] is True),
+                    int(upper["passes"] is True), 0, kind="sensitivity")
 
 
 def sheets():
@@ -151,7 +151,7 @@ def sheets():
                     yield check(label, out[key][metric], ref[metric], tol)
     for phi in (1, 3, 5):
         out = api.run_sheet_pile_analysis(dict(base, prop_type="propped_top", phi_k=phi))
-        unsafe = out["ok"] and out["passes"] and not all(
+        unsafe = out["ok"] and bool(out["passes"]) and not all(
             out[k]["converged"] for k in ("comb1", "comb2"))
         yield check(f"nonconverged PASS phi={phi}", int(unsafe), 0, 0, kind="guard")
     for case in (dict(prop_type="cantilever"), dict(z_w=6), dict(z_w=6.5)):

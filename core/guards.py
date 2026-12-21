@@ -1,0 +1,537 @@
+"""
+guards.py - Input limits, unit-mistake checks and method limits.
+
+One table serves the API, the desktop screens and the reports, so a value is
+judged the same way everywhere.
+
+  accepted range : outside it the run is refused. These are screening limits
+                   chosen to catch typing and unit mistakes, not code limits.
+  usual range    : outside it the run goes ahead with a warning.
+  method limits  : the numbers can be calculated, but the method does not
+                   support a PASS. The status becomes NOT ASSESSED.
+
+A FAIL is never softened: NOT ASSESSED only ever replaces a PASS.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import NamedTuple
+
+PASS, FAIL, NOT_ASSESSED = "PASS", "FAIL", "NOT ASSESSED"
+
+MAX_SEARCH_WORK = 5_000_000   # circles x slices, roughly half a minute
+
+# Values the API assumes when an optional entry is left out and the result depends on it.
+ASSUMED = {
+    "foundation": {"Es_kpa": 10_000},
+    "wall": {"t_stem_base": 0.3, "t_stem_top": 0.3, "t_base": 0.4},
+}
+
+
+class Limit(NamedTuple):
+    label: str
+    unit: str
+    lo: float
+    hi: float
+    usual_lo: float
+    usual_hi: float
+    hint: str = ""
+    required: bool = False
+    zero: bool = False        # zero is a valid entry although it is below lo
+
+    @property
+    def u(self) -> str:
+        return self.unit if self.unit in ("", "°") else f" {self.unit}"
+
+
+_GAMMA = Limit("Unit weight γ", "kN/m³", 10, 25, 15, 23,
+               "Enter the total unit weight in kN/m³ (18, not 1.8 t/m³ or 1800 kg/m³).", True)
+_PHI = Limit("Friction angle φ'k", "°", 5, 44.9, 15, 42,
+             "Enter degrees, not radians. Use 0 for undrained clay.", True, True)
+_C = Limit("Cohesion c'k (cu if φ = 0)", "kPa", 0.1, 500, 0.1, 500,
+           "Enter kPa (20, not 20000 Pa or 0.02 MPa).", zero=True)
+_Q = Limit("Surcharge q", "kPa", 0.1, 500, 1, 100, "Enter kPa (10, not 10000 Pa).", zero=True)
+_WATER = Limit("Groundwater depth z_w", "m", 0, 100, 0, 100, "Enter metres below ground level.")
+
+
+def _load(label, unit="kN", hi=500_000, required=False):
+    return Limit(label, unit, 1, hi, 1, hi, "Enter kN, not N or MN.", required, True)
+
+
+def _length(label, lo, hi, usual_lo, usual_hi, required=False, zero=False):
+    return Limit(label, "m", lo, hi, usual_lo, usual_hi, "Enter metres, not cm or mm.", required, zero)
+
+
+LIMITS: dict[str, dict[str, Limit]] = {
+    "foundation": {
+        "gamma": _GAMMA, "phi_k": _PHI, "c_k": _C,
+        "B": _length("Width B", 0.2, 60, 0.4, 12, True),
+        "L": _length("Length L", 0.2, 200, 0.4, 60),
+        "Df": _length("Embedment Df", 0.05, 20, 0.05, 5, True, True),
+        "e_B": Limit("Eccentricity e_B", "m", -30, 30, -30, 30, "Enter metres, not mm."),
+        "e_L": Limit("Eccentricity e_L", "m", -100, 100, -100, 100, "Enter metres, not mm."),
+        "Gk": _load("Permanent load Gk", "kN or kN/m", required=True),
+        "Qk": _load("Variable load Qk", "kN or kN/m"),
+        "Hk": _load("Horizontal load Hk", "kN or kN/m"),
+        "Es_kpa": Limit("Elastic modulus Es", "kPa", 500, 1_000_000, 2_000, 200_000,
+                        "Enter kPa (15000, not 15 MPa)."),
+        "nu": Limit("Poisson's ratio ν", "", 0.01, 0.499, 0.1, 0.499, "Use 0.49 for undrained clay."),
+        "s_lim": Limit("Settlement limit s_lim", "m", 0.001, 0.3, 0.005, 0.05,
+                       "Enter metres (0.025, not 25 mm)."),
+        "H_layer": _length("Clay thickness H", 0.1, 60, 0.3, 30),
+        "Cc": Limit("Compression index Cc", "", 0.005, 10, 0.05, 1.5),
+        "Cs": Limit("Swelling index Cs", "", 0.001, 3, 0.005, 0.3, zero=True),
+        "e0": Limit("Initial void ratio e0", "", 0.1, 15, 0.3, 3, "Enter a ratio, not a percentage."),
+        "sigma_v0": Limit("Initial σ'v0", "kPa", 1, 5_000, 5, 1_000, "Enter kPa."),
+        "sigma_pc": Limit("Preconsolidation σ'pc", "kPa", 1, 10_000, 5, 3_000, "Enter kPa."),
+        "cv": Limit("Consolidation cv", "m²/year", 0.01, 1_000, 0.1, 100, "Enter m²/year, not m²/s."),
+        "t_target_U": Limit("Target consolidation U", "", 0.01, 0.999, 0.1, 0.99,
+                            "Enter a fraction (0.95, not 95)."),
+    },
+    "wall": {
+        "gamma": _GAMMA, "c_k": _C,
+        "phi_k": _PHI._replace(hi=50),
+        "gamma_found": _GAMMA._replace(label="Foundation unit weight γ", required=False),
+        "phi_k_found": _PHI._replace(label="Foundation friction angle φ'k", required=False),
+        "c_k_found": _C._replace(label="Foundation cohesion c'k (cu if φ = 0)"),
+        "H_wall": _length("Wall height H", 0.5, 20, 1, 10, True),
+        "B_base": _length("Base width B", 0.3, 30, 0.6, 12, True),
+        "B_toe": _length("Toe width", 0.02, 15, 0.02, 5, True, True),
+        "t_stem_base": _length("Stem base thickness", 0.1, 3, 0.2, 1.5),
+        "t_stem_top": _length("Stem top thickness", 0.1, 3, 0.2, 1),
+        "t_base": _length("Base slab thickness", 0.1, 3, 0.2, 1.5),
+        "surcharge_kpa": _Q,
+        "delta_wall": Limit("Wall friction δ", "°", 0, 50, 0, 35, "Enter degrees."),
+        "alpha_wall": Limit("Wall back face angle", "°", 45.1, 90, 70, 90, "90 is vertical."),
+        "beta_backfill": Limit("Backfill slope β", "°", -30, 45, -5, 35, "Enter degrees."),
+        "shear_key_depth": _length("Shear key depth", 0.05, 3, 0.1, 1.5, zero=True),
+        "shear_key_width": _length("Shear key width", 0.05, 3, 0.1, 1.5, zero=True),
+        "counterfort_spacing": _length("Counterfort spacing", 0.5, 15, 1.5, 6, zero=True),
+        "counterfort_thickness": _length("Counterfort thickness", 0.1, 2, 0.2, 1, zero=True),
+    },
+    "pile": {
+        "diameter": _length("Diameter D", 0.1, 4, 0.2, 2.5, True),
+        "length": _length("Pile length L", 1, 120, 3, 60, True),
+        "gamma_concrete": Limit("Pile unit weight", "kN/m³", 10, 80, 22, 78.5,
+                                "Enter kN/m³ (24, not 2.4 t/m³)."),
+        "z_w": _WATER,
+        "Gk": _load("Permanent load Gk", required=True),
+        "Qk": _load("Variable load Qk"),
+    },
+    "pile_layer": {
+        "thickness": _length("thickness", 0.001, 120, 0.2, 60, True),
+        "gamma": _GAMMA._replace(label="unit weight γ"),
+        "phi_k": _PHI._replace(label="friction angle φ'k", required=False),
+        "c_k": _C._replace(label="undrained strength cu", hi=1_000),
+        "K_s": Limit("earth pressure coefficient K_s", "", 0.1, 3, 0.4, 2),
+        "alpha": Limit("adhesion factor α", "", 0.05, 1.5, 0.2, 1),
+        "delta_factor": Limit("interface friction ratio", "", 0.2, 1, 0.4, 0.9),
+    },
+    "sheet_pile": {
+        "gamma": _GAMMA,
+        "phi_k": _PHI._replace(usual_lo=25, zero=False, hint="Enter degrees, not radians."),
+        "c_k": _C,
+        "h_retained": _length("Retained height h", 0.5, 30, 1.5, 12, True),
+        "q": _Q,
+        "z_w": _WATER,
+        "overdig": _length("Over-dig allowance", 0.01, 3, 0.01, 1, zero=True),
+        "z_prop": _length("Prop level", -30, 0, -30, 0),
+    },
+    "slope": {
+        "gamma": _GAMMA,
+        "phi_k": _PHI._replace(hi=60, usual_hi=45),
+        "c_k": _C,
+        "ru": Limit("Pore pressure ratio ru", "", 0, 0.99, 0, 0.6, "Enter a ratio, not a percentage."),
+        "surcharge_kpa": _Q,
+        "SDS": Limit("SDS", "", 0.01, 4, 0.05, 3, "Enter g units, not a percentage."),
+        "FS": Limit("FS", "", 0.3, 5, 0.5, 4),
+        "kh": Limit("Horizontal coefficient kh", "", 0.001, 1, 0.02, 0.5,
+                    "Enter a fraction of g (0.15, not 15%).", zero=True),
+        "kv": Limit("Vertical coefficient kv", "", 0.001, 0.99, 0.005, 0.35,
+                    "Enter a fraction of g (0.05, not 5%).", zero=True),
+        "n_cx": Limit("Grid n_cx", "", 2, 100, 6, 60),
+        "n_cy": Limit("Grid n_cy", "", 2, 100, 6, 60),
+        "n_r": Limit("Grid n_r", "", 1, 100, 4, 60),
+        "num_slices": Limit("Number of slices", "", 5, 2_000, 10, 200),
+    },
+}
+for _key, _label in (("xc_min", "Search xc min"), ("xc_max", "Search xc max"), ("yc_min", "Search yc min"),
+                     ("yc_max", "Search yc max"), ("r_min", "Search r min"), ("r_max", "Search r max"),
+                     ("model_floor", "Model floor elevation"), ("surcharge_x_start", "Surcharge x start"),
+                     ("surcharge_x_end", "Surcharge x end")):
+    LIMITS["slope"][_key] = Limit(_label, "m", -10_000, 10_000, -10_000, 10_000, "Enter metres.")
+LIMITS["slope_layer"] = {
+    "depth_bottom": _length("bottom depth", 0.01, 1_000, 0.1, 200),
+    "gamma": _GAMMA._replace(label="unit weight γ"),
+    "phi_k": LIMITS["slope"]["phi_k"]._replace(label="friction angle φ'k"),
+    "c_k": _C._replace(label="cohesion c'k (cu if φ = 0)"),
+}
+
+
+# ── Single values ─────────────────────────────────────────────────────────────
+
+def is_blank(raw) -> bool:
+    return raw is None or (isinstance(raw, str) and not raw.strip())
+
+
+def read_number(raw, label: str) -> float:
+    """Parse one entry, or raise ValueError naming the field in plain words."""
+    if is_blank(raw):
+        raise ValueError(f"{label} is required.")
+    if isinstance(raw, bool):
+        raise ValueError(f"{label} must be a number.")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        if isinstance(raw, str) and re.fullmatch(r"\s*[-+]?\d+,\d+\s*", raw):
+            raise ValueError(f"{label}: write decimals with a point "
+                             f"({raw.strip().replace(',', '.')}), not a comma.") from None
+        raise ValueError(f"{label} must be a number, got {raw!r}.") from None
+    if not math.isfinite(value):
+        raise ValueError(f"{label} must be a finite number.")
+    return value
+
+
+def range_text(limit: Limit) -> str:
+    """Accepted and usual range, for tooltips."""
+    text = f"Accepted: {limit.lo:.10g} to {limit.hi:.10g}{limit.u}" + (" (or 0)" if limit.zero else "")
+    if (limit.usual_lo, limit.usual_hi) != (limit.lo, limit.hi):
+        text += f"\nUsual: {limit.usual_lo:.10g} to {limit.usual_hi:.10g}{limit.u}"
+    return f"{text}\n{limit.hint}".rstrip()
+
+
+def table_row(limit: Limit) -> str:
+    """One row of docs/INPUT_LIMITS.md; a test keeps the document and this table the same."""
+    zero = " or 0" if limit.zero else ""
+    return (f"| {limit.label} | {limit.unit or '-'} | {limit.lo:.10g} to {limit.hi:.10g}{zero} "
+            f"| {limit.usual_lo:.10g} to {limit.usual_hi:.10g} |")
+
+
+def check_number(limit: Limit, raw, key: str = "") -> tuple[str | None, str | None]:
+    """Return (error, warning) for one entry. A blank optional entry is fine."""
+    if is_blank(raw):
+        return (f"{limit.label} is required" + (f" ({key})." if key else "."), None) if limit.required else (None, None)
+    try:
+        value = read_number(raw, limit.label)
+    except ValueError as exc:
+        return str(exc), None
+    if value == 0 and limit.zero:
+        return None, None
+    if not limit.lo <= value <= limit.hi:
+        return (f"{limit.label} = {value:.10g}{limit.u} is outside the accepted range "
+                f"{limit.lo:.10g} to {limit.hi:.10g}{limit.u}. {limit.hint}").rstrip(), None
+    if not limit.usual_lo <= value <= limit.usual_hi:
+        return None, (f"Unusual value: {limit.label} = {value:.10g}{limit.u} (usual range "
+                      f"{limit.usual_lo:.10g} to {limit.usual_hi:.10g}{limit.u}). Check the entry and its unit.")
+    return None, None
+
+
+# ── Whole input sets ──────────────────────────────────────────────────────────
+
+def _strength(phi, c, where=""):
+    """Checks that need both strength values. Returns (error, warning)."""
+    if phi == 0 and c < 1:
+        return f"{where}φ = 0 means undrained clay, so cu must be at least 1 kPa.", None
+    if phi == 0 and not 10 <= c <= 300:
+        return None, f"Unusual value: {where}cu = {c:g} kPa (usual range 10 to 300 kPa)."
+    if phi > 0 and c > 200:
+        return f"{where}c'k = {c:g} kPa with φ'k = {phi:g}° is not a soil strength. Use φ = 0 to enter cu.", None
+    if phi > 0 and c > 30:
+        return None, (f"Unusual value: {where}c'k = {c:g} kPa with φ'k = {phi:g}°. Effective cohesion "
+                      "is rarely above 30 kPa. For undrained strength use φ = 0.")
+    return None, None
+
+
+def check_inputs(kind: str, params: dict) -> tuple[list[str], list[str]]:
+    """Return (errors, warnings) for one analysis. Any error means: do not run."""
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    def add(result, where=""):
+        for text, target in zip(result, (errors, warnings)):
+            if text:
+                target.append(where + text)
+
+    for key, limit in LIMITS[kind].items():
+        if kind == "slope" and (key in ("gamma", "phi_k", "c_k") and params.get("stratigraphy")
+                                or key in ("SDS", "FS", "kh", "kv") and not _truthy(params.get("tbdy2018_enabled"))):
+            continue
+        add(check_number(limit, params.get(key), key))
+
+    layer_key, layer_kind = {"slope": ("stratigraphy", "slope_layer"),
+                             "pile": ("layers", "pile_layer")}.get(kind, (None, None))
+    layers = params.get(layer_key) or [] if layer_key else []
+    if not isinstance(layers, (list, tuple)) or not all(isinstance(layer, dict) for layer in layers):
+        errors.append(f"'{layer_key}' must be a list of layers.")
+        layers = []
+    for i, layer in enumerate(layers, 1):
+        for key, limit in LIMITS[layer_kind].items():
+            if key == "depth_bottom" and str(layer.get(key)) == "inf":
+                continue
+            add(check_number(limit, layer.get(key), key), f"Layer {i}: ")
+    if errors:
+        return errors, warnings      # the checks below need valid numbers
+
+    def num(key, default=0.0):
+        return default if is_blank(params.get(key)) else float(params[key])
+
+    for key, value in ASSUMED.get(kind, {}).items():
+        if is_blank(params.get(key)):
+            limit = LIMITS[kind][key]
+            warnings.append(f"{limit.label} was not given: {value:g}{limit.u} assumed.")
+    _CROSS_CHECKS[kind](params, num, layers, errors, warnings, add)
+    return errors, warnings
+
+
+def _truthy(value) -> bool:
+    return value.strip().lower() in {"1", "true", "yes", "on"} if isinstance(value, str) else bool(value)
+
+
+def _check_foundation(params, num, _layers, errors, warnings, add):
+    add(_strength(num("phi_k"), num("c_k")))
+    B, L = num("B"), num("L", None)
+    e_B, e_L = abs(num("e_B")), abs(num("e_L"))
+    if L is not None and L < B:
+        errors.append(f"Length L = {L:g} m is less than width B = {B:g} m. Enter the shorter side as B.")
+    if e_B >= B / 2 or (L is not None and e_L >= L / 2):
+        errors.append("The eccentricity puts the load outside the footing (it must be less than half the side).")
+    if errors:
+        return
+    if num("Gk") + num("Qk") == 0:
+        errors.append("Enter a vertical load: Gk and Qk are both zero.")
+        return
+    if e_B > B / 3 or (L is not None and e_L > L / 3):
+        warnings.append("Eccentricity exceeds one third of the footing width. EC7 6.5.4 requires special precautions.")
+    pressure = (num("Gk") + num("Qk")) / ((B - 2 * e_B) * (1 if L is None else L - 2 * e_L))
+    if not 10 <= pressure <= 1_500:
+        warnings.append(f"Unusual value: the loads give {pressure:.3g} kPa under the footing. Check that loads are "
+                        f"in {'kN per metre of strip' if L is None else 'kN'} and dimensions in metres.")
+    if num("phi_k") > 0:
+        warnings.append("Groundwater is not included. Bearing resistance is too high if water can rise to "
+                        "less than one footing width below the base.")
+    if not params.get("clay_layers"):
+        needed = {"Cc": "Cc", "e0": "e0", "sigma_v0": "σ'v0", "H_layer": "clay thickness H"}
+        missing = [name for key, name in needed.items() if is_blank(params.get(key))]
+        if missing and len(missing) < len(needed):
+            errors.append(f"Consolidation settlement also needs: {', '.join(missing)}.")
+        elif not missing:
+            if num("Cs") > num("Cc"):
+                errors.append("Swelling index Cs is larger than compression index Cc. Check that they are not swapped.")
+            if num("sigma_pc", math.inf) < num("sigma_v0"):
+                errors.append("Preconsolidation σ'pc is below the present σ'v0. Leave it blank for normally "
+                              "consolidated clay.")
+
+
+def _check_wall(params, num, _layers, errors, warnings, add):
+    phi, c = num("phi_k"), num("c_k")
+    phi_f, c_f = num("phi_k_found", phi), num("c_k_found", c)
+    add(_strength(phi, c, "Backfill "))
+    if (phi_f, c_f) != (phi, c):
+        add(_strength(phi_f, c_f, "Foundation "))
+    if phi_f >= 45:
+        errors.append("Foundation friction angle must be below 45°. Enter the foundation soil separately.")
+    if params.get("wall_type") == "counterfort" and not (num("counterfort_spacing") and num("counterfort_thickness")):
+        errors.append("A counterfort wall needs a counterfort spacing and thickness.")
+    if num("shear_key_depth") > 0 and not num("shear_key_width"):
+        errors.append("The shear key needs a width.")
+    H, B = num("H_wall"), num("B_base")
+    if num("B_toe") + num("t_stem_base", 0.3) > B:
+        errors.append("Toe width plus stem thickness is more than the base width.")
+    if num("t_base", 0.4) >= H:
+        errors.append("The base slab is as thick as the wall is high. Enter metres, not cm.")
+    phi_d = math.degrees(math.atan(math.tan(math.radians(phi)) / 1.25))
+    if phi > 0 and num("beta_backfill") >= phi_d:
+        errors.append(f"Backfill slope β = {num('beta_backfill'):g}° is not less than the design friction angle "
+                      f"{phi_d:.1f}°, so the backfill itself is unstable.")
+    if num("delta_wall") > phi_d:
+        errors.append(f"Wall friction δ = {num('delta_wall'):g}° cannot be more than the design friction angle "
+                      f"of the backfill ({phi_d:.1f}°).")
+    elif num("delta_wall") > 2 / 3 * phi + 0.1:
+        warnings.append("Unusual value: wall friction δ is more than 2/3 of the backfill friction angle.")
+    if errors:
+        return
+    if B > 1.5 * H:
+        warnings.append(f"Unusual value: base width {B:g} m is more than 1.5 times the wall height {H:g} m.")
+    if num("t_stem_top", 0.3) > num("t_stem_base", 0.3):
+        warnings.append("Unusual value: the stem is thicker at the top than at the base.")
+    warnings.append("Water pressure behind the wall is not included. The result only applies to a drained backfill.")
+
+
+def _check_pile(params, num, layers, errors, warnings, add):
+    for key, allowed in (("pile_type", ("driven", "bored", "CFA")), ("material", ("concrete", "steel"))):
+        if params.get(key, allowed[0]) not in allowed:
+            errors.append(f"{key} must be one of {', '.join(allowed)}, got {params[key]!r}.")
+    if not layers:
+        errors.append("Enter at least one soil layer.")
+        return
+    total = 0.0
+    for i, layer in enumerate(layers, 1):
+        kind = layer.get("soil_type")
+        phi, c = (0.0 if is_blank(layer.get(k)) else float(layer[k]) for k in ("phi_k", "c_k"))
+        total += float(layer["thickness"])
+        if kind == "clay":
+            add(_strength(0, c, f"Layer {i}: "))
+            if phi > 0:
+                warnings.append(f"Layer {i}: the friction angle is ignored for clay; only cu is used.")
+        elif kind == "sand":
+            if phi == 0:
+                errors.append(f"Layer {i}: sand needs a friction angle above 0.")
+            if c > 0:
+                warnings.append(f"Layer {i}: cohesion is ignored for sand; only φ'k is used.")
+        else:
+            errors.append(f"Layer {i}: soil_type must be 'clay' or 'sand'.")
+    length = num("length")
+    if abs(total - length) > 1e-3:
+        errors.append(f"The layers add up to {total:g} m but the pile is {length:g} m long. They must match.")
+    if num("Gk") + num("Qk") == 0:
+        errors.append("Enter a load: Gk and Qk are both zero.")
+    if not is_blank(params.get("z_w")) and num("z_w") > length:
+        warnings.append(f"Groundwater depth {num('z_w'):g} m is below the pile toe, so the whole pile is treated as dry.")
+
+
+def _check_sheet_pile(params, num, _layers, errors, warnings, add):
+    h, z_prop = num("h_retained"), num("z_prop", None)
+    if params.get("support", "propped") != "propped":
+        errors.append("Only propped sheet piles are assessed. Cantilever calculations are not implemented.")
+    if not is_blank(params.get("z_w")) and num("z_w") >= h:
+        errors.append("Water at or below excavation level is not assessed by this model.")
+    if z_prop is not None and z_prop < -h - 1e-9:
+        errors.append(f"The prop is above the top of the wall. Its level must be between {-h:g} m and 0 m "
+                      "(negative is above the excavation).")
+    if num("c_k") > 0:
+        warnings.append("Cohesion is ignored: this method covers cohesionless soil only.")
+
+
+def _check_slope(params, num, layers, errors, warnings, add):
+    if layers:
+        for i, layer in enumerate(layers, 1):
+            add(_strength(float(layer["phi_k"]), 0.0 if is_blank(layer.get("c_k")) else float(layer["c_k"]),
+                          f"Layer {i}: "))
+    else:
+        add(_strength(num("phi_k"), num("c_k")))
+    if any(num(key, 1) % 1 for key in ("n_cx", "n_cy", "n_r", "num_slices")):
+        errors.append("Grid and slice counts must be whole numbers.")
+    work = num("n_cx", 12) * num("n_cy", 12) * num("n_r", 8) * num("num_slices", 20)
+    if work > MAX_SEARCH_WORK:
+        errors.append(f"The search is too large: {work / num('num_slices', 20):,.0f} circles with "
+                      f"{num('num_slices', 20):g} slices. Reduce the grid or the number of slices.")
+    if _truthy(params.get("tbdy2018_enabled")):
+        if num("kv") > num("kh") > 0:
+            warnings.append("Unusual value: vertical coefficient kv is larger than kh.")
+
+    ground = _points(params.get("slope_points"), "Slope", errors)
+    water = _points(params.get("phreatic_surface_points") or params.get("phreatic_surface"), "Water", errors)
+    if len(ground) < 2:
+        return
+    xs, ys = zip(*ground)
+    height, width = max(ys) - min(ys), max(xs) - min(xs)
+    if height > 300 or width > 3_000 or 0 < height < 0.5:
+        errors.append(f"The slope is {height:g} m high and {width:g} m wide. Enter coordinates in metres "
+                      "(accepted: 0.5 to 300 m high, up to 3000 m wide).")
+    elif height > 60:
+        warnings.append(f"Unusual value: the slope is {height:g} m high. Check that coordinates are in metres.")
+    steepest = max((math.degrees(math.atan(abs((y2 - y1) / (x2 - x1)))) if x2 != x1 else 90.0
+                    for (x1, y1), (x2, y2) in zip(ground, ground[1:])), default=0)
+    if steepest > 60:
+        warnings.append(f"A face is {steepest:.0f}° steep. Tension cracks and wedge or toppling failure are not checked.")
+    if num("surcharge_kpa") > 0 and not is_blank(params.get("surcharge_x_start")) \
+            and not is_blank(params.get("surcharge_x_end")):
+        try:
+            x0, x1 = (read_number(params[k], "Surcharge x") for k in ("surcharge_x_start", "surcharge_x_end"))
+        except ValueError as exc:
+            errors.append(str(exc))
+        else:
+            if x1 <= min(xs) or x0 >= max(xs):
+                errors.append(f"The surcharge (x = {x0:g} to {x1:g} m) is outside the slope "
+                              f"(x = {min(xs):g} to {max(xs):g} m).")
+            elif x0 < min(xs) or x1 > max(xs):
+                warnings.append("Part of the surcharge is outside the slope and is not counted.")
+    if water and (water[0][0] > min(xs) + 1e-6 or water[-1][0] < max(xs) - 1e-6):
+        warnings.append("The water line does not cover the whole slope. It is continued level beyond its ends.")
+
+
+_CROSS_CHECKS = {"foundation": _check_foundation, "wall": _check_wall, "pile": _check_pile,
+                 "sheet_pile": _check_sheet_pile, "slope": _check_slope}
+
+
+def _points(raw, name, errors) -> list[tuple[float, float]]:
+    if not raw:
+        return []
+    try:
+        points = [(read_number(x, f"{name} point x"), read_number(y, f"{name} point y")) for x, y in raw]
+    except (TypeError, ValueError) as exc:
+        errors.append(str(exc) if "point" in str(exc) else f"{name} points must be [x, y] pairs.")
+        return []
+    return points
+
+
+def _level(points, x):
+    """Height of a line at x, continued level beyond its ends."""
+    if x <= points[0][0]:
+        return points[0][1]
+    for (x1, y1), (x2, y2) in zip(points, points[1:]):
+        if x1 <= x <= x2 and x2 > x1:
+            return y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+    return points[-1][1]
+
+
+# ── Method limits and overall status ──────────────────────────────────────────
+
+def method_limits(kind: str, params: dict, result: dict) -> list[str]:
+    """Reasons why the method does not support a PASS for this case."""
+    def num(key, default=0.0):
+        return default if is_blank(params.get(key)) else float(params[key])
+
+    reasons = []
+    if kind == "foundation":
+        if num("phi_k") == 0 and result.get("s_consolidation_mm") is None:
+            reasons.append("Long-term (consolidation) settlement of the clay was not calculated. "
+                           "Enter the consolidation data.")
+    elif kind == "wall":
+        if num("phi_k") == 0:
+            reasons.append("Undrained (φ = 0) backfill: water-filled tension cracks and long-term drained "
+                           "pressure are not covered.")
+    elif kind == "pile":
+        if num("length") < 5 * num("diameter"):
+            reasons.append("The pile is shorter than 5 diameters, so deep-foundation formulas do not apply.")
+        if result.get("toe_review"):
+            reasons.append("Toe resistance is unverified: the pile enters the bearing layer by less than one diameter.")
+    elif kind == "sheet_pile":
+        if num("phi_k") < 20:
+            reasons.append("Below φ'k = 20° the soil is probably clay. Undrained behaviour is not covered.")
+    elif kind == "slope":
+        if result.get("boundary_warning"):
+            reasons.append("The lowest factor of safety is at the edge of the search, so a lower one may exist outside it.")
+        if result.get("seismic_boundary_warning"):
+            reasons.append("The lowest earthquake factor of safety is at the edge of the search, "
+                           "so a lower one may exist outside it.")
+        if _truthy(params.get("tbdy2018_enabled")) and num("kh") == 0:
+            reasons.append("The earthquake check has kh = 0, so it only repeats the static check. Enter the design kh.")
+        ground = _points(params.get("slope_points"), "Slope", [])
+        water = _points(params.get("phreatic_surface_points") or params.get("phreatic_surface"), "Water", [])
+        if ground and water:
+            low, high = min(ground)[0], max(ground)[0]
+            stations = [x for x, _ in ground] + [x for x, _ in water if low <= x <= high]
+            if any(_level(water, x) > _level(sorted(ground), x) + 0.01 for x in stations):
+                reasons.append("The water line is above ground level. The weight and pressure of standing water "
+                               "are not modelled.")
+    return reasons
+
+
+def apply_status(result: dict, reasons: list[str]) -> None:
+    """Record status, reasons and warnings. Only a PASS can become NOT ASSESSED."""
+    review = result.get("verdict") == "REVIEW"
+    result["not_assessed"] = reasons if result.get("passes") or review else []
+    if result["not_assessed"]:
+        result["passes"] = None
+        result["warnings"] = [f"Not assessed: {r}" for r in reasons] + list(result.get("warnings") or [])
+    result["status"] = result_status(result)
+
+
+def result_status(result: dict) -> str:
+    """PASS, FAIL or NOT ASSESSED. Works for results without the newer keys."""
+    if result.get("not_assessed") or result.get("verdict") == "REVIEW":
+        return NOT_ASSESSED
+    return PASS if result.get("passes") else FAIL

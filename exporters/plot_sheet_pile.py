@@ -20,6 +20,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
+from exporters import verdict
+
 
 _C_SOIL_RET = "#D4B483"
 _C_SOIL_EMB = "#B89768"
@@ -50,7 +52,6 @@ def plot_sheet_pile(
     t_des = float(analysis.get("T_design", 0.0))
     m_max = float(analysis.get("M_max_design", 0.0))
     z_mmax_rel = analysis.get("z_Mmax_design")
-    passes = bool(analysis.get("passes", False))
     gov_label = str(analysis.get("governing_combination") or analysis.get("governing") or "—")
 
     fig, (ax_sec, ax_prs) = plt.subplots(
@@ -147,7 +148,7 @@ def plot_sheet_pile(
         ax_prs.plot(p_net, depths, color=_C_NET, linewidth=2.2, label="Net pressure (p_net)", zorder=4)
         ax_prs.fill_betweenx(depths, 0.0, p_net, color="#99F6E4", alpha=0.45, zorder=3)
 
-    verdict_col = _C_PASSIVE if passes else _C_ACTIVE
+    verdict_col = verdict.colour(analysis)
     info = [
         f"Governing : {gov_label}",
         f"Ka_k / Kp_k: {analysis.get('Ka_k', 0):.3f} / {analysis.get('Kp_k', 0):.3f}",
@@ -155,7 +156,7 @@ def plot_sheet_pile(
         f"L_total   : {total_l:.3f} m",
         f"T_design  : {t_des:.2f} kN/m",
         f"M_max     : {m_max:.2f} kN·m/m",
-        "PASS ✓" if passes else "FAIL ✗",
+        verdict.mark(analysis),
     ]
     ax_prs.text(
         0.97, 0.04, "\n".join(info),

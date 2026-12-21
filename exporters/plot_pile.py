@@ -19,6 +19,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
+from exporters import verdict
+
 
 _C_CLAY = ["#C49A6C", "#B08558", "#9B7349"]
 _C_SAND = ["#E6CC99", "#D9B97E", "#CCA766"]
@@ -26,8 +28,6 @@ _C_PILE_CONC = "#94A3B8"
 _C_PILE_STEEL = "#64748B"
 _C_SHAFT = "#0284C7"
 _C_BASE = "#D97706"
-_C_PASS = "#16A34A"
-_C_FAIL = "#DC2626"
 
 
 def plot_pile_capacity(
@@ -42,7 +42,6 @@ def plot_pile_capacity(
     length = float(pile.get("length", 10.0))
     pile_type = str(pile.get("pile_type", "driven"))
     material = str(pile.get("material", "concrete"))
-    passes = bool(analysis.get("passes", False))
     gov_key = "comb2" if analysis.get("governing") == "DA1-C2" else "comb1"
     gov = analysis.get(gov_key, analysis.get("comb2", {}))
 
@@ -171,7 +170,7 @@ def plot_pile_capacity(
     ax_res.tick_params(labelsize=8)
 
     # Summary verdict box
-    verdict_color = _C_PASS if passes else _C_FAIL
+    verdict_color = verdict.colour(analysis)
     summary_lines = [
         f"R_s,k = {analysis.get('R_s_k', 0.0):.1f} kN",
         f"R_b,k = {analysis.get('R_b_k', 0.0):.1f} kN",
@@ -179,7 +178,7 @@ def plot_pile_capacity(
         f"Governing: {analysis.get('governing', '—')}",
         f"F_c,d / R_c,d = {gov.get('F_c_d', 0.0):.1f} / {gov.get('R_c_d', 0.0):.1f} kN",
         f"Utilisation η = {gov.get('utilisation', 0.0):.3f}",
-        "PASS ✓" if passes else "FAIL ✗",
+        verdict.mark(analysis),
     ]
     ax_res.text(
         0.97, 0.04, "\n".join(summary_lines),

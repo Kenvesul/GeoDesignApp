@@ -243,6 +243,16 @@ class WallPage(AnalysisPage):
         splitter.setSizes([450, 880])
 
         self._watch_inputs(left_inner)
+        self._guard_fields("wall", {
+            "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field,
+            "gamma_found": self.gamma_found_field, "phi_k_found": self.phi_found_field,
+            "c_k_found": self.c_found_field,
+            "H_wall": self.h_field, "B_base": self.base_field, "B_toe": self.toe_field,
+            "t_stem_base": self.stem_base_field, "t_stem_top": self.stem_top_field, "t_base": self.t_base_field,
+            "surcharge_kpa": self.q_field, "delta_wall": self.delta_field, "beta_backfill": self.beta_field,
+            "shear_key_depth": self.key_depth_field, "shear_key_width": self.key_width_field,
+            "counterfort_spacing": self.cf_spacing_field, "counterfort_thickness": self.cf_thick_field,
+        })
         self._push_status("Idle", "No wall run yet.", None)
 
     def _toggle_counterfort(self) -> None:
@@ -319,33 +329,20 @@ class WallPage(AnalysisPage):
         wt = self.wall_type_combo.currentData()
         payload: dict = {
             "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Backfill",
-            "gamma": float(self.gamma_field.text()),
-            "phi_k": float(self.phi_field.text()),
-            "c_k": float(self.c_field.text() or 0.0),
-            "H_wall": float(self.h_field.text()),
-            "B_base": float(self.base_field.text()),
-            "B_toe": float(self.toe_field.text()),
-            "t_stem_base": float(self.stem_base_field.text()),
-            "t_stem_top": float(self.stem_top_field.text()),
-            "t_base": float(self.t_base_field.text()),
-            "surcharge_kpa": float(self.q_field.text() or 0.0),
-            "delta_wall": float(self.delta_field.text() or 0.0),
-            "beta_backfill": float(self.beta_field.text() or 0.0),
+            **self._numbers("gamma", "phi_k", "c_k", "H_wall", "B_base", "B_toe", "surcharge_kpa",
+                            "delta_wall", "beta_backfill", "shear_key_depth", "shear_key_width"),
+            **self._numbers("t_stem_base", "t_stem_top", "t_base", required=True),
             "wall_type": wt,
-            "shear_key_depth": float(self.key_depth_field.text() or 0.0),
-            "shear_key_width": float(self.key_width_field.text() or 0.0),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
         }
         if wt == "counterfort":
-            payload["counterfort_spacing"] = float(self.cf_spacing_field.text() or 3.0)
-            payload["counterfort_thickness"] = float(self.cf_thick_field.text() or 0.35)
+            payload.update(self._numbers("counterfort_spacing", "counterfort_thickness", required=True))
         if self.found_soil_grp.isChecked():
-            payload["gamma_found"] = float(self.gamma_found_field.text())
-            payload["phi_k_found"] = float(self.phi_found_field.text())
-            payload["c_k_found"] = float(self.c_found_field.text() or 0.0)
+            payload.update(self._numbers("gamma_found", "phi_k_found", required=True))
+            payload["c_k_found"] = self._numbers("c_k_found").get("c_k_found", 0.0)
         return payload
 
     def _run_request(self, payload: dict) -> dict:
@@ -372,8 +369,7 @@ class WallPage(AnalysisPage):
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Wall Input", str(exc))
+            self._reject_input("Wall", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -391,10 +387,10 @@ class WallPage(AnalysisPage):
 
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
-        self.result_badge.set_pass_state(result.get("passes"))
+        status = self._show_status(result)
         self.ka_label.setText(f"{result.get('Ka', '-')} / {result.get('Kp', '-')}")
         self.kp_label.setText(str(result.get("Kp", "-")))
-        self.warning_label.setText(" | ".join(result.get("warnings") or []) or "None")
+        self.warning_label.setText(self._bullets(result.get("warnings")))
         c2 = result.get("comb2", {})
         self.slide_label.setText(str(c2.get("sliding", {}).get("fos_d", "-")))
 
@@ -442,7 +438,7 @@ class WallPage(AnalysisPage):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            "PASS" if result.get("passes") else "FAIL",
+            status,
             f"Ka={result.get('Ka', '-')}, C2 slide={c2.get('sliding', {}).get('fos_d', '-')}",
             result.get("passes"),
         )

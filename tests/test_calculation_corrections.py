@@ -207,7 +207,7 @@ def test_pile_rejects_impossible_water_depth(bad):
 def test_pile_rejects_unit_weight_lighter_than_water_below_the_table():
     layer = dict(soil_type="sand", thickness=15, gamma=9, phi_k=35, c_k=0)
     out = pile(z_w=0, layers=[layer])
-    assert not out["ok"] and "unit weights" in out["errors"][0]
+    assert not out["ok"] and "total unit weight" in out["errors"][0]
 
 
 @pytest.mark.parametrize("kind,r1,r4", [("driven", 1, 1.3), ("bored", 1.25, 1.6), ("CFA", 1.1, 1.45)])

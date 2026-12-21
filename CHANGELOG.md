@@ -15,6 +15,17 @@ All notable changes are recorded here in reverse chronological order.
 
 Details and sources: `docs/ENGINEERING_CORRECTIONS.md`.
 
+### Added (guard rails)
+- Accepted and usual ranges for every input (`core/guards.py`, `docs/INPUT_LIMITS.md`). Impossible values and unit
+  mistakes are refused by name; unusual values run with a warning. Limits show as tooltips and coloured borders.
+- Third status **NOT ASSESSED** when a method does not support a PASS. A FAIL is never softened.
+- Slope searches are capped at 5 million circle-slices.
+- Blank and comma-decimal entries are named instead of being replaced or misread.
+
+### Changed for `api.py` callers
+- Results have `status` and `not_assessed`. `passes` is `None` when the status is NOT ASSESSED; so is `sls_passes`
+  for a clay footing without consolidation data.
+
 ---
 
 ## v3.0 — 2026-11-28

@@ -26,6 +26,8 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.patches import FancyArrowPatch
 
+from exporters import verdict
+
 # ── Colour constants ──────────────────────────────────────────────────────────
 
 _C_SOIL      = "#C8A96E"   # tan — natural soil
@@ -33,8 +35,6 @@ _C_FILL      = "#A0875A"   # darker tan — overburden fill
 _C_CONC      = "#9E9E9E"   # grey — concrete footing
 _C_LOAD      = "#1A3A5C"   # dark blue — applied load arrow
 _C_BULB      = "#2E6DA4"   # mid blue — stress contour
-_C_PASS      = "#2CA02C"   # green — PASS
-_C_FAIL      = "#D62728"   # red — FAIL
 _C_DIM       = "#555555"   # grey — dimensions
 _ALPHA_FILL  = 0.55
 _ALPHA_BULB  = 0.25
@@ -59,7 +59,6 @@ def plot_foundation_bearing(\
     s       = analysis["soil"]
     B       = float(f["B"])
     Df      = float(f["Df"])
-    passes  = analysis.get("passes", False)
     gov     = analysis.get("comb2", analysis.get("comb1", {}))
     util    = gov.get("utilisation", None)
     q_ult   = analysis.get("q_ult_k", None)
@@ -157,7 +156,7 @@ def plot_foundation_bearing(\
             ha="right", va="center", fontsize=7, color=_C_DIM)
 
     # ── Result annotation box ─────────────────────────────────────────────────
-    c_result = _C_PASS if passes else _C_FAIL
+    c_result = verdict.colour(analysis)
     L_val = f.get("L")
     geom_str = f"B = {B:.2f} m × L = {float(L_val):.2f} m" if L_val else f"Strip B = {B:.2f} m"
     lines = [
@@ -173,7 +172,7 @@ def plot_foundation_bearing(\
     s_lim = analysis.get("s_lim_mm")
     if s_tot is not None and s_lim is not None:
         lines.append(f"Settlement = {s_tot:.1f} / {s_lim:.0f} mm")
-    lines.append(("PASS ✓" if passes else "FAIL ✗"))
+    lines.append(verdict.mark(analysis))
 
     box_txt = "\n".join(lines)
     ax.text(
@@ -181,7 +180,7 @@ def plot_foundation_bearing(\
         ha="right", va="bottom", fontsize=7.5,
         bbox=dict(boxstyle="round,pad=0.4", facecolor="white",
                   edgecolor=c_result, linewidth=1.5),
-        color=c_result if not passes else "#333333",
+        color="#333333" if verdict.result_status(analysis) == verdict.PASS else c_result,
         zorder=6,
     )
 

@@ -28,7 +28,7 @@ import api
 from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
-from desktop.workers import AnalysisPage
+from desktop.workers import AnalysisPage, cell_value
 
 
 PILE_PRESETS = {
@@ -239,6 +239,11 @@ class PilePage(AnalysisPage):
         splitter.setSizes([470, 860])
 
         self._watch_inputs(left_inner)
+        self._guard_fields("pile", {
+            "diameter": self.diameter_field, "length": self.length_field,
+            "gamma_concrete": self.gamma_conc_field, "z_w": self.water_field,
+            "Gk": self.gk_field, "Qk": self.qk_field,
+        })
         self._push_status("Idle", "Ready for EC7 §7 axial pile analysis.", None)
 
     # ── Strata helpers ───────────────────────────────────────────────────────
@@ -317,16 +322,16 @@ class PilePage(AnalysisPage):
             ld = {
                 "label": lbl_item.text().strip() if lbl_item else f"Layer {row + 1}",
                 "soil_type": soil_type,
-                "thickness": float(th_item.text()) if th_item and th_item.text().strip() else 0.0,
-                "gamma": float(g_item.text()) if g_item and g_item.text().strip() else 19.0,
-                "phi_k": float(phi_item.text()) if phi_item and phi_item.text().strip() else 0.0,
-                "c_k": float(c_item.text()) if c_item and c_item.text().strip() else 0.0,
+                "thickness": cell_value(th_item),
+                "gamma": cell_value(g_item),
+                "phi_k": cell_value(phi_item),
+                "c_k": cell_value(c_item),
             }
             if ks_item and ks_item.text().strip():
-                ld["K_s"] = float(ks_item.text())
+                ld["K_s"] = cell_value(ks_item)
             alpha_item = self.layers_table.item(row, 7)
             if alpha_item and alpha_item.text().strip():
-                ld["alpha"] = float(alpha_item.text())
+                ld["alpha"] = cell_value(alpha_item)
             layers.append(ld)
         return layers
 
@@ -391,12 +396,7 @@ class PilePage(AnalysisPage):
         return {
             "pile_type": self.pile_type_combo.currentData(),
             "material": self.material_combo.currentData(),
-            "diameter": float(self.diameter_field.text()),
-            "length": float(self.length_field.text()),
-            "gamma_concrete": float(self.gamma_conc_field.text() or 24.0),
-            "z_w": float(self.water_field.text()) if self.water_field.text().strip() else None,
-            "Gk": float(self.gk_field.text()),
-            "Qk": float(self.qk_field.text() or 0.0),
+            **self._numbers("diameter", "length", "gamma_concrete", "z_w", "Gk", "Qk"),
             "layers": layers,
         }
 
@@ -425,8 +425,7 @@ class PilePage(AnalysisPage):
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Pile Input", str(exc))
+            self._reject_input("Pile", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -445,18 +444,14 @@ class PilePage(AnalysisPage):
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
         passes = result.get("passes")
-        verdict = result.get("verdict", "PASS" if passes else "FAIL")
-        self.result_badge.set_pass_state(None if verdict == "REVIEW" else passes)
-        if verdict == "REVIEW":
-            self.result_badge.setText("REVIEW")
+        status = self._show_status(result)
 
         self.rc_label.setText(f"{result.get('R_c_k', '-')} kN")
         self.rb_rs_label.setText(f"{result.get('R_b_k', '-')} / {result.get('R_s_k', '-')} kN")
         gov_k = "comb2" if result.get("governing") == "DA1-C2" else "comb1"
         gov_util = (result.get(gov_k) or {}).get("utilisation", "-")
         self.gov_label.setText(f"{result.get('governing', '-')}  (η = {gov_util})")
-        warnings = result.get("warnings") or []
-        self.warning_label.setText(" | ".join(warnings) if warnings else "None")
+        self.warning_label.setText(self._bullets(result.get("warnings")))
 
         if self.last_plot_png:
             self.plot_canvas.show_png_bytes(self.last_plot_png)
@@ -497,7 +492,7 @@ class PilePage(AnalysisPage):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            verdict,
+            status,
             f"R_c,k={result.get('R_c_k', '-')} kN, {result.get('governing', '-')}, η={gov_util}",
             passes,
         )

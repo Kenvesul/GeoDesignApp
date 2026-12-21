@@ -1,7 +1,22 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
-from PySide6.QtWidgets import QComboBox, QGroupBox, QLineEdit, QPlainTextEdit, QTableWidget, QWidget
+from PySide6.QtWidgets import (
+    QComboBox, QGroupBox, QLineEdit, QMessageBox, QPlainTextEdit, QTableWidget, QWidget,
+)
+
+from api import guards
+
+FINISHED = (guards.PASS, guards.FAIL, guards.NOT_ASSESSED, "Calculated", "Review checks")
+
+
+def cell_value(item):
+    """Table cell as a number when it is one, otherwise the raw text for api.py to reject by name."""
+    text = item.text().strip() if item else ""
+    try:
+        return float(text)
+    except ValueError:
+        return text
 
 
 class WorkerSignals(QObject):
@@ -36,6 +51,55 @@ class AnalysisPage(QWidget):
 
     _revision = 0
     _running = False
+
+    # ── Input checks while typing ─────────────────────────────────────────
+
+    def _guard_fields(self, kind: str, fields: dict[str, QLineEdit]) -> None:
+        """Show the limits from core/guards.py as tooltips and mark doubtful entries."""
+        self._guard_kind, self._fields = kind, fields
+        for key, field in fields.items():
+            field.textChanged.connect(lambda _text, key=key: self._mark_field(key))
+            self._mark_field(key)
+
+    def _mark_field(self, key: str) -> None:
+        limit, field = guards.LIMITS[self._guard_kind][key], self._fields[key]
+        error, warning = guards.check_number(limit, field.text())
+        field.setToolTip("\n\n".join(filter(None, (error or warning, guards.range_text(limit)))))
+        state = "error" if error else "unusual" if warning else ""
+        if (field.property("inputState") or "") != state:
+            field.setProperty("inputState", state)
+            field.style().unpolish(field)
+            field.style().polish(field)
+
+    def _numbers(self, *keys: str, required: bool = False) -> dict[str, float]:
+        """Read fields as numbers. Blank fields are left out, never guessed."""
+        values, errors = {}, []
+        for key in keys:
+            text = self._fields[key].text()
+            if guards.is_blank(text) and not required:
+                continue
+            try:
+                values[key] = guards.read_number(text, guards.LIMITS[self._guard_kind][key].label)
+            except ValueError as exc:
+                errors.append(str(exc))
+        if errors:
+            raise ValueError("\n".join(errors))
+        return values
+
+    def _reject_input(self, name: str, error: Exception) -> None:
+        self.result_badge.set_pass_state(False)
+        self.result_badge.setText("INPUT ERROR")
+        self._push_status("Input Error", str(error), False)
+        QMessageBox.warning(self, f"Invalid {name} Input", str(error))
+
+    def _show_status(self, result: dict) -> str:
+        status = guards.result_status(result)
+        self.result_badge.set_status(status)
+        return status
+
+    @staticmethod
+    def _bullets(warnings) -> str:
+        return "\n".join(f"• {w}" for w in warnings or []) or "None"
 
     def _watch_inputs(self, panel):
         for widget in panel.findChildren(QLineEdit):
