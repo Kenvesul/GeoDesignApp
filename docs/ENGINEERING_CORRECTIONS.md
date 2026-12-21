@@ -64,7 +64,7 @@ result of the earthquake case. EQ is the independently searched
   1.0696 is below 1.10. The static and seismic radii are 8.9252 and
   9.2448 m. Independent centroid trial: 1.0747. A feasible lower trial
   can disprove a PASS; a finite search cannot guarantee a global minimum.
-- [TBDY 2018](https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-1.pdf)
+- [TBDY 2018](https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-2-1.pdf#page=378)
   remains a user-supplied coefficient check. SDS, FS and ground class are
   traceability inputs, not a coefficient generator. **kh was supplied by
   the user/engineer and must be verified against the project-specific TBDY
@@ -269,8 +269,8 @@ so Combination 2 governed. Kept as a question for the reviewing engineer.
 
 **Still open.** EQU overturning keeps characteristic soil strength; whether 1.25
 should apply needs the standard. Water behind retaining walls, seepage and
-hydraulic heave are not modelled. National Annexes and TBDY 2018 were not checked
-against the official text. All open decisions are in
+hydraulic heave are not modelled. For the later [TBDY 2018 slope clause comparison and limits on
+national factors](CALCULATION_BASIS.md), see Phase 4. All open decisions are in
 [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).
 
 ## Release gate

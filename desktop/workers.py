@@ -51,6 +51,15 @@ class AnalysisPage(QWidget):
 
     _revision = 0
     _running = False
+    _national_annex = None
+
+    def set_national_annex(self, profile):
+        self.invalidate_result()
+        self._national_annex = profile
+
+    def _design_inputs(self):
+        return {} if self._national_annex is None else {"national_annex": self._national_annex}
+
 
     # ── Input checks while typing ─────────────────────────────────────────
 

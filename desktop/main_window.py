@@ -3,17 +3,20 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
     QMainWindow,
     QMessageBox,
     QProgressBar,
+    QPushButton,
     QStatusBar,
     QTabWidget,
 )
 
 import api
+from desktop.annex_dialog import AnnexDialog
 from desktop.pages.foundation_page import FoundationPage
 from desktop.pages.pile_page import PilePage
 from desktop.pages.project_dashboard import ProjectDashboard
@@ -55,6 +58,7 @@ class MainWindow(QMainWindow):
         self._dark_mode = bool(self._prefs.get("dark_mode", False))
         self._project_path: Path | None = None
         self._running_modules: set[str] = set()
+        self._national_annex = None
 
         self.setWindowTitle("GeoDesignApp — Eurocode 7 Geotechnical Suite")
         self.resize(1440, 900)
@@ -108,6 +112,9 @@ class MainWindow(QMainWindow):
         self.progress_bar.setRange(0, 0)
         self.progress_bar.hide()
         sb.addPermanentWidget(self.progress_bar)
+        self.annex_button = QPushButton("DA1: EN recommended values")
+        self.annex_button.clicked.connect(self._edit_annex)
+        sb.addPermanentWidget(self.annex_button)
         sb.showMessage("Ready — Eurocode 7 (EN 1997-1:2004) & TBDY 2018")
 
     def _build_menu(self) -> None:
@@ -159,6 +166,7 @@ class MainWindow(QMainWindow):
         analysis_menu.addAction(run_all_act)
 
         analysis_menu.addSeparator()
+        analysis_menu.addAction("National Annex...", self._edit_annex)
 
         sample_act = QAction("Load Sample EC7 Benchmark Project", self)
         sample_act.triggered.connect(self.load_sample_project)
@@ -243,6 +251,23 @@ class MainWindow(QMainWindow):
 
     # ── Project Save / Load (.geoproj) ───────────────────────────────────────
 
+    def _edit_annex(self) -> None:
+        dialog = AnnexDialog(self._national_annex, self)
+        if dialog.exec():
+            self._set_annex(dialog.profile)
+
+    def _set_annex(self, profile) -> None:
+        checked = api.get_design_basis(profile)
+        selected = checked if profile is not None else None
+        if selected == self._national_annex:
+            return
+        self._national_annex = selected
+        prefix = "DA1: " if not selected else f"DA1 {checked['jurisdiction']} (project): "
+        self.annex_button.setText(prefix + checked["name"][:38].replace("&", "&&"))
+        for page in self._pages.values():
+            page.set_national_annex(selected)
+        self.statusBar().showMessage("Design factors changed. Run the checks again.")
+
     def export_project_state(self) -> dict:
         modules = {}
         for name, page in self._pages.items():
@@ -251,10 +276,12 @@ class MainWindow(QMainWindow):
         return {
             "schema": "geodesignapp-project-v1",
             "metadata": self.dashboard_page.get_metadata(),
+            "national_annex": api.get_design_basis(self._national_annex) if self._national_annex else None,
             "modules": modules,
         }
 
     def load_project_state(self, data: dict) -> None:
+        self._set_annex(data.get("national_annex"))
         for page in self._pages.values():
             page.invalidate_result()
         meta = data.get("metadata") or {}
@@ -267,6 +294,7 @@ class MainWindow(QMainWindow):
                 page.load_state(modules[name])
 
     def new_project(self) -> None:
+        self._set_annex(None)
         for page in self._pages.values():
             page.invalidate_result()
         self._project_path = None
@@ -418,18 +446,20 @@ class MainWindow(QMainWindow):
     # ── Help dialogs ─────────────────────────────────────────────────────────
 
     def _show_standards_reference(self) -> None:
-        QMessageBox.information(
-            self,
-            "EC7 & TBDY 2018 Quick Reference",
-            "Eurocode 7 (EN 1997-1:2004) Design Approach 1 (DA1):\n"
-            "• DA1-C1 (A1 + M1 + R1): γ_G=1.35, γ_Q=1.50, γ_φ=1.00, γ_c=1.00\n"
-            "• DA1-C2 (A2 + M2 + R1): γ_G=1.00, γ_Q=1.30, γ_φ=1.25, γ_c=1.25, γ_cu=1.40\n"
-            "• Pile R4 Factors (Table A.6): Driven 1.30/1.30 • Bored 1.60/1.30 • CFA 1.45/1.30\n"
-            "• EQU Overturning (Table A.2): γ_G,unfav=1.10, γ_G,fav=0.90, γ_Q=1.50\n\n"
-            "Slope Stability Criteria:\n"
-            "• Static Bishop target: FoS ≥ 1.30 (EC7 DA1: FoS_d ≥ 1.00)\n"
-            "• TBDY 2018 Pseudo-Static Seismic target: FoS ≥ 1.10 (user-supplied kh/kv)",
+        reference = api.get_design_basis(self._national_annex)
+        values = reference["factors"]
+        message = QMessageBox(self)
+        message.setWindowTitle("EC7 and TBDY 2018 quick reference")
+        message.setTextFormat(Qt.PlainText)
+        message.setText(
+            f"{reference['standard']} ({reference['jurisdiction']}): {reference['name']}\n{reference['edition']}; {reference['source']}\n"
+            f"A1 G/Q: {values['a1_g']}/{values['a1_q']}. A2 G/Q: 1/{values['a2_q']}.\n"
+            f"M2 tan(phi)/c/cu: {values['m2_phi']}/{values['m2_c']}/{values['m2_cu']}.\n"
+            "Review all applied factors under Analysis > National Annex.\n\n"
+            "Slope targets: static 1.30; DA1 circular 1.00; seismic screening 1.10.\n"
+            "TBDY 2018 compliance is not assessed. Only the supplied kh and upward kv case is run."
         )
+        message.exec()
 
     def _show_about(self) -> None:
         QMessageBox.about(

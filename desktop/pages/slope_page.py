@@ -192,7 +192,7 @@ class SlopePage(AnalysisPage):
         g_form.addRow("Points (x, y low to high)", self.points_field)
         g_form.addRow("Crest surcharge q (kPa)", self.surcharge_field)
         self.surcharge_type_combo = QComboBox()
-        self.surcharge_type_combo.addItem("Variable (× 1.3 in Combination 2)", "variable")
+        self.surcharge_type_combo.addItem("Variable (A2 Q in Combination 2)", "variable")
         self.surcharge_type_combo.addItem("Permanent (× 1.0)", "permanent")
         g_form.addRow("Surcharge type", self.surcharge_type_combo)
         g_form.addRow("Surcharge x_start (m)", self.surcharge_x0_field)
@@ -552,6 +552,7 @@ class SlopePage(AnalysisPage):
     def _build_payload(self) -> dict:
         points = self._parse_polyline(self.points_field.toPlainText())
         payload: dict = {
+            **self._design_inputs(),
             "slope_points": points,
             "surcharge_type": self.surcharge_type_combo.currentData(),
             **self._numbers("surcharge_kpa", "surcharge_x_start", "surcharge_x_end", "n_cx", "n_cy", "n_r",
@@ -652,7 +653,8 @@ class SlopePage(AnalysisPage):
         tbdy = (result.get("standards") or {}).get("TBDY2018") or {}
         if tbdy.get("enabled"):
             self.seismic_label.setText(
-                f"FoS={tbdy.get('fos')} ({'PASS' if tbdy.get('passes') else 'FAIL'}, min 1.10)"
+                f"FoS={tbdy.get('fos')} (target {'met' if tbdy.get('passes') else 'not met'}, min 1.10)\n"
+                "Compliance not assessed"
             )
         else:
             self.seismic_label.setText("Off")

@@ -305,6 +305,7 @@ class FoundationPage(AnalysisPage):
 
     def _build_payload(self) -> dict:
         payload: dict = {
+            **self._design_inputs(),
             "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Soil",
             **self._numbers("gamma", "phi_k", "c_k", "B", "L", "Df", "e_B", "e_L",
                             "Gk", "Qk", "Hk", "Es_kpa", "nu", "s_lim"),

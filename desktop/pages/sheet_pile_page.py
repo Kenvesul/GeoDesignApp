@@ -259,6 +259,7 @@ class SheetPilePage(AnalysisPage):
 
     def _build_payload(self) -> dict:
         payload: dict = {
+            **self._design_inputs(),
             "label": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Sheet Pile",
             **self._numbers("gamma", "phi_k", "c_k", "h_retained", "q", "z_w", "overdig", "z_prop"),
             "prop_type": self.support_combo.currentData(),

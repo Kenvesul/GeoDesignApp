@@ -13,7 +13,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
 [![EC7](https://img.shields.io/badge/standard-EC7%20EN%201997--1-blue)](https://eurocodes.jrc.ec.europa.eu/)
-[![TBDY2018](https://img.shields.io/badge/seismic-TBDY%202018-teal)]()
+[![TBDY2018](https://img.shields.io/badge/seismic-TBDY%202018-teal)](docs/CALCULATION_BASIS.md)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 GeoDesignApp is a teaching and calculation-exploration application with five geotechnical modules, interactive plots, project save/load, and PDF, DOCX and PNG exports. It is not validated for project design or compliance. Start with [Check a calculation](docs/STUDENT_VERIFICATION.md); see [how it compares with published examples](docs/VALIDATION.md) and the [open questions for a reviewing engineer](docs/REVIEW_CHECKLIST.md).
@@ -33,6 +33,9 @@ GeoDesignApp is a teaching and calculation-exploration application with five geo
 ---
 
 ## Key Desktop Features
+
+- **Calculation basis**: Use Analysis > National Annex for first-generation DA1. EN remains the default. Türkiye accepts sourced project factors only; no official Turkish factor set is asserted. Reports include formulas, factors, assumptions, warnings and version. [Scope and review notes](docs/CALCULATION_BASIS.md).
+- **Separate earthquake screen**: The slope page keeps the supplied kh/kv and numerical target distinct from TBDY 2018 compliance, which is not assessed.
 
 - **Project Command Center (`Dashboard`)**: Shared project title block (Project, Job Ref, Client/Site, Engineer, Checker) synced automatically to all 5 modules, live result-status cards with one-click tab navigation, **Load Sample Project**, **Run All Modules**, and **Export Unified Project PDF**.
 - **Project Persistence (`.geoproj`)**: Save and open complete multi-module project files (`File → Save Project / Open Project`, `Ctrl+S` / `Ctrl+O`).

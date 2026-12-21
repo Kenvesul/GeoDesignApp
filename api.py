@@ -43,6 +43,8 @@ from models.stratigraphy  import Stratigraphy, SoilLayer
 from core.seepage         import PhreaticSurface
 
 from core.search            import grid_search, SearchResult, _auto_bounds as _search_auto_bounds
+from core.design_basis import parse_annex
+from core.calculation_record import build_record
 from core.factors_of_safety import A2_GAMMA_Q, verify_slope_da1
 from core.slicer            import create_slices
 from core.limit_equilibrium import (
@@ -79,6 +81,29 @@ TBDY2018_NOTE = (
     "kh was supplied by the user/engineer and must be verified against the "
     "project-specific TBDY 2018 seismic design data."
 )
+TBDY2018_SOURCE = "https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-2-1.pdf#page=378"
+
+
+def _seismic_limitations(kh, kv, surcharge):
+    notes = [
+        "TBDY 2018 compliance: NOT ASSESSED. The 1.10 target is a screen, not approval "
+        "(16.13.11; review special risks).",
+        "16.13.1-8: verify applicability, strength and pore-pressure assumptions, "
+        "irregular geometry, cyclic softening, displacement and soil-structure interaction.",
+        "16.13.3-6: check resistance factors and stress basis independently. "
+        "Seismic analysis uses entered characteristic strengths, not EC7 design strengths.",
+        "16.13.9-11: check topography ST and the seismic loads. Only one upward kv case "
+        "is run, not both vertical directions.",
+    ]
+    if not math.isclose(kv, 0.5 * kh, abs_tol=1e-9):
+        notes.append("Supplied kv magnitude differs from 0.5 kh (16.13.11).")
+    if kh == 0:
+        notes.append("Zero kh applies no horizontal earthquake inertia.")
+    if surcharge["surcharge_kpa"]:
+        notes.append("16.13.9: surcharge inertia is excluded. Check seismic forces on imposed loads.")
+    return notes
+
+
 SLOPE_DIRECTION_MESSAGE = (
     "Preferred input is low side to high side, left to right. "
     "This high-left profile was analyzed in its original coordinates."
@@ -119,6 +144,7 @@ def _guarded(kind: str):
                 guards.apply_status(result, reasons)
                 if kind == "foundation" and result["not_assessed"]:
                     result["sls_passes"] = None      # only the immediate part was checked
+                result["calculation_basis"] = build_record(params["_basis"], result)
                 return result
             except Exception as exc:
                 return failed([_describe(exc)])
@@ -137,11 +163,21 @@ def _check(kind: str, params: dict) -> tuple[dict, list[str], list[str]]:
         return {}, ["Inputs must be given as a dict."], []
     if kind == "sheet_pile":
         params = _normalise_sheet_pile_params(params)
+    try:
+        basis = parse_annex(params.get("national_annex"))
+    except ValueError as exc:
+        return params, [str(exc)], []
     params = {key: value for key, value in params.items() if not guards.is_blank(value)}
     if kind == "pile" and isinstance(params.get("layers"), (list, tuple)):
         params["layers"] = [{key: value for key, value in layer.items() if not guards.is_blank(value)}
                             if isinstance(layer, dict) else layer for layer in params["layers"]]
+    params["_basis"] = basis
     errors, warnings = guards.check_inputs(kind, params)
+    if basis.jurisdiction == "TR":
+        warnings.append("T\u00fcrkiye: project factors only. No official Turkish National Annex verified. "
+                        "TBDY 2018 is a separate slope screen.")
+    if basis.custom:
+        warnings.append("Engineer-supplied National Annex factors. Verify source, edition and DA1 applicability independently.")
     if kind == "slope":
         errors = errors + _slope_model_errors(params)
     return params, errors, warnings
@@ -494,13 +530,16 @@ def slope_check_lines(analysis: dict) -> list[str]:
         footprint = "default crest" if load.get("surcharge_x_start") is None else (
             f"x={load['surcharge_x_start']} to {load['surcharge_x_end']} m")
         kind = load.get("surcharge_type")   # absent in results from versions that did not factor it
+        factor = analysis.get("surcharge_factor_c2", _SURCHARGE_FACTOR.get(kind))
         lines.append(f"Surcharge: {load['surcharge_kpa']} kPa, {footprint}, " + (
-            f"{kind} (factor {_SURCHARGE_FACTOR[kind]} in Combination 2)." if kind else
+            f"{kind} (factor {factor} in Combination 2)." if kind else
             "not factored in Combination 2 (older result, recalculate)."))
     if analysis.get("phreatic_surface_points"):
         lines.append(f"Phreatic points (m): {analysis['phreatic_surface_points']}")
     if analysis.get("boundary_warning"):
         lines.append("Search warning: " + analysis["boundary_warning"])
+    if earthquake.get("source"):
+        lines.append("TBDY 2018 source: " + earthquake["source"])
     for warning in analysis.get("warnings") or []:
         if warning != analysis.get("boundary_warning"):
             lines.append("Review: " + warning)
@@ -512,6 +551,11 @@ def slope_check_lines(analysis: dict) -> list[str]:
 def get_soil_library() -> list:
     with open(SOIL_LIBRARY_PATH) as f:
         return json.load(f).get("soils", [])
+
+def get_design_basis(national_annex=None) -> dict:
+    """Return a detached DA1 template or validate a complete engineer-supplied annex."""
+    return parse_annex(national_annex).snapshot()
+
 
 def get_ec7_factors() -> dict:
     with open(EC7_PATH) as f:
@@ -631,6 +675,7 @@ def run_foundation_analysis(params: dict) -> dict:
         # Path C: immediate only
         consol      = None
         t_95        = None
+        cv          = None
         clay_layers = None
 
         _layer_list = params.get("clay_layers")   # list of dicts
@@ -680,7 +725,7 @@ def run_foundation_analysis(params: dict) -> dict:
         res = check_foundation_da1(
             fdn, soil, Gk=Gk, Qk=Qk, Hk=Hk,
             consolidation=consol, s_immediate_res=imm,
-            clay_layers=clay_layers, s_lim=s_lim,
+            clay_layers=clay_layers, s_lim=s_lim, factors=params["_basis"].factors,
         )
         if fdn.is_strip:
             res.warnings.append(
@@ -690,15 +735,25 @@ def run_foundation_analysis(params: dict) -> dict:
 
         def _c(c):
             return dict(label=c.label,
-                        gG=round(c.gG, 2), gQ=round(c.gQ, 2),
+                        gG=c.gG, gQ=c.gQ,
                         Vd=round(c.Vd, 2), Rd=round(c.Rd, 2),
                         utilisation=round(c.utilisation, 3),
                         Hd=round(c.Hd, 2), R_slide=round(c.R_slide, 2),
                         sliding_utilisation=round(c.sliding_utilisation, 3),
                         bearing_passes=c.bearing_passes, sliding_passes=c.sliding_passes,
-                        g_c=c.g_c, passes=c.passes)
+                        g_c=c.g_c, g_phi=c.g_phi, phi_d=c.bearing.phi_d, c_d=c.bearing.c_d,
+                        q_ult=c.bearing.q_ult, Nc=c.bearing.factors.Nc,
+                        Nq=c.bearing.factors.Nq, Ng=c.bearing.factors.Ngamma, passes=c.passes)
 
         # Consolidation from whichever path was active
+        def _consolidation_inputs(c, cv_value):
+            return dict(H=c.H, Cc=c.Cc, Cs=c.Cs, e0=c.e0, sigma_v0=c.sigma_v0,
+                        sigma_vf=c.sigma_vf, sigma_pc=c.sigma_pc, cv=cv_value, s_c_mm=1000*c.s_c)
+
+        consolidation_inputs = [_consolidation_inputs(lr.consolidation, lr.layer.cv) for lr in res.layer_results]
+        if consol is not None:
+            consolidation_inputs.append(_consolidation_inputs(consol, cv))
+
         if res.layer_results:
             s_cons_mm = round(
                 sum(lr.consolidation.s_c for lr in res.layer_results) * 1000, 2
@@ -745,8 +800,12 @@ def run_foundation_analysis(params: dict) -> dict:
             t_95_years        = round(t_95, 2) if t_95 is not None else None,
             t_target_U        = U_tgt,
             t_target_years    = round(t_95 * target_scale, 2) if t_95 is not None else None,
+            actions=dict(Gk=Gk, Qk=Qk, Hk=Hk),
+            elastic=dict(q_net=imm.q_net, B=imm.B, L=imm.L, Es=Es, nu=nu,
+                         I_s=imm.I_s, rigid_factor=imm.rigid_factor),
             immediate_method  = imm.formula,
             layer_breakdown   = layer_breakdown,
+            consolidation_inputs = consolidation_inputs,
             passes            = res.passes,
             warnings          = list(res.warnings),
         )
@@ -821,10 +880,10 @@ def run_wall_analysis(params: dict) -> dict:
             raise ValueError("Wall surcharge must be finite and nonnegative.")
         surcharge = UniformSurcharge(q=q) if q > 0 else None
 
-        res = analyse_wall_da1(wall, backfill, found_s, surcharge=surcharge)
+        res = analyse_wall_da1(wall, backfill, found_s, surcharge=surcharge, factors=params["_basis"].factors)
 
         def _sl(s):
-            return dict(H_drive=round(s.H_drive, 2),
+            return dict(H_drive=round(s.H_drive, 2), delta_base=s.delta_base, N_total=s.N_total,
                         R_slide=round(s.R_slide, 2),
                         fos_d=round(s.fos_d, 3),
                         passes=s.passes)
@@ -852,7 +911,7 @@ def run_wall_analysis(params: dict) -> dict:
 
         def _c(c):
             return dict(label=c.label,
-                        ka=round(c.ka, 4), Pa=round(c.Pa, 2),
+                        ka=round(c.ka, 4), Pa=round(c.Pa, 2), phi_d=c.phi_d, c_d=c.c_d,
                         ka_horizontal=round(c.ka * math.cos(math.radians(wall.delta_wall)), 6),
                         sliding=_sl(c.sliding),
                         overturn=_ov(c.overturn),
@@ -898,6 +957,8 @@ def run_wall_analysis(params: dict) -> dict:
             comb1         = _c(res.comb1),
             comb2         = _c(res.comb2),
             equ_overturn  = equ_dict,
+            surcharge_kpa = q, delta_wall=wall.delta_wall,
+            active_model = "Coulomb" if wall.delta_wall or wall.beta_backfill else "Rankine",
             stem          = dict(
                 ka      = round(res.stem.ka,    4),
                 phi_d   = round(res.stem.phi_d, 3),
@@ -1238,7 +1299,7 @@ def run_pile_analysis(params: dict) -> dict:
         z_w = None if z_w in (None, "") else float(z_w)
         model = params.get("model_factor")
         res = verify_pile_da1(pile, layers, Gk=Gk, Qk=Qk, z_w=z_w,
-                              model_factor=1.0 if model is None else float(model))
+                              model_factor=1.0 if model is None else float(model), factors=params["_basis"].factors)
 
         def _lr(lr):
             return dict(
@@ -1271,6 +1332,7 @@ def run_pile_analysis(params: dict) -> dict:
                 self_weight=round(pile.self_weight, 2),
                 slenderness=round(pile.slenderness, 2),
             ),
+            actions=dict(Gk=Gk, Qk=Qk),
             R_b_k=round(res.R_b_k, 2), R_s_k=round(res.R_s_k, 2),
             R_c_k=round(res.R_c_k, 2), q_b_k=round(res.q_b_k, 2),
             layer_results=[dict(_lr(lr), alpha_supplied=layer.alpha is not None)
@@ -1390,7 +1452,8 @@ def run_sheet_pile_analysis(params: dict) -> dict:
         )
         soil = Soil(label, gamma, phi_k, 0.0)
 
-        res = analyse_sheet_pile_da1(pile, soil, q=q, z_w=z_w, overdig=overdig)
+        res = analyse_sheet_pile_da1(pile, soil, q=q, z_w=z_w, overdig=overdig,
+                                     factors=params["_basis"].factors)
 
         def _comb_dict(c):
             return {
@@ -1436,6 +1499,8 @@ def run_sheet_pile_analysis(params: dict) -> dict:
                 "z_w":          z_w,
                 "total_length": round(h + res.d_design, 4),
             },
+            "soil":           dict(phi_k=phi_k, gamma=gamma),
+            "surcharge_kpa":  q,
             "Ka_k":           round(res.Ka_k, 6),
             "Kp_k":           round(res.Kp_k, 6),
             "comb1":          _comb_dict(res.comb1),
@@ -1639,6 +1704,8 @@ def run_slope_analysis(params: dict) -> dict:
                 kh=kh,
                 kv=kv,
             )
+        factors = params["_basis"].factors
+        factor = factors.a2_q if surcharge["surcharge_type"] == "variable" else 1.0
         ver = verify_slope_da1(
             slope,
             soil=soil,
@@ -1653,7 +1720,7 @@ def run_slope_analysis(params: dict) -> dict:
             surcharge_kpa=surcharge["surcharge_kpa"],
             surcharge_x_start=surcharge["surcharge_x_start"],
             surcharge_x_end=surcharge["surcharge_x_end"],
-            surcharge_factor=_SURCHARGE_FACTOR[surcharge["surcharge_type"]],
+            surcharge_factor=factor, factors=factors,
         )
         slices = create_slices(
             slope,
@@ -1701,7 +1768,9 @@ def run_slope_analysis(params: dict) -> dict:
         def _c(c):
             return dict(
                 label=c.label,
-                gamma_phi=round(c.gamma_phi, 3),
+                gamma_phi=c.gamma_phi, gamma_c=c.gamma_c,
+                sum_resist=c.search_result.best_fos_result.sum_resist,
+                sum_driving=c.search_result.best_fos_result.sum_driving,
                 phi_d=round(c.phi_d, 3),
                 c_d=round(c.c_d, 3),
                 fos_d=round(c.fos_d, 4),
@@ -1729,6 +1798,8 @@ def run_slope_analysis(params: dict) -> dict:
             passes=static_passes,
             min_fos_required=STATIC_BISHOP_MIN_FOS,
             critical_circle=static_circle,
+            sum_resist=sr.best_fos_result.sum_resist,
+            sum_driving=sr.best_fos_result.sum_driving,
             tensile_slices=sr.best_fos_result.tensile_slices,
             search_diagnostics=dict(sr.search_diagnostics),
             slice_data=_serialise_slice_data(sr.best_fos_result.slice_data),
@@ -1745,6 +1816,8 @@ def run_slope_analysis(params: dict) -> dict:
                 passes=seismic_passes,
                 min_fos_required=EARTHQUAKE_BISHOP_MIN_FOS,
                 critical_circle=seismic_circle,
+                sum_resist=seismic_sr.best_fos_result.sum_resist,
+                sum_driving=seismic_sr.best_fos_result.sum_driving,
                 tensile_slices=seismic_sr.best_fos_result.tensile_slices,
                 search_diagnostics=dict(seismic_sr.search_diagnostics),
                 slice_data=_serialise_slice_data(seismic_sr.best_fos_result.slice_data),
@@ -1762,6 +1835,10 @@ def run_slope_analysis(params: dict) -> dict:
                 passes=seismic_passes,
                 critical_circle=seismic_circle,
                 note=TBDY2018_NOTE,
+                source=TBDY2018_SOURCE,
+                compliance_status="NOT ASSESSED",
+                vertical_pair_checked=False,
+                scope_limitations=_seismic_limitations(kh, kv, surcharge),
                 inertia_model="Downslope kh at soil centroid; upward kv. Surcharge is vertical only.",
             )
 
@@ -1783,13 +1860,13 @@ def run_slope_analysis(params: dict) -> dict:
         if surcharge["surcharge_kpa"] > 0.0:
             if surcharge["surcharge_x_start"] is None:
                 warnings.append("Default surcharge covers the full horizontal crest.")
-            factor = _SURCHARGE_FACTOR[surcharge["surcharge_type"]]
             warnings.append(
                 f"Surcharge treated as {surcharge['surcharge_type']}: multiplied by {factor} in Combination 2, "
                 "unfactored in the other checks."
             )
         if seismic_sr is not None:
             warnings.append(TBDY2018_NOTE)
+            warnings.extend(tbdy_standard["scope_limitations"])
 
         return dict(
             ok=True,
@@ -1809,6 +1886,7 @@ def run_slope_analysis(params: dict) -> dict:
             stratigraphy=_serialise_stratigraphy(stratigraphy),
             phreatic_surface_points=_serialise_phreatic_surface(phreatic_surface),
             surcharge=dict(surcharge),
+            surcharge_factor_c2=factor,
             slope_points=[list(p) for p in pts],
             ru=ru,
             kh=kh,
@@ -1959,7 +2037,7 @@ def _export_slope_report(writer, analysis, out_path, project, job_ref, calc_by, 
                               weight=row["weight_total"]) for row in analysis["slice_data"]]
     writer(out_path, soil, slope, sr, verification, slices, ru=sr.ru, project=project,
            job_ref=job_ref, calc_by=calc_by, checked_by=checked_by,
-           check_lines=slope_check_lines(analysis),
+           check_lines=slope_check_lines(analysis), calculation_basis=analysis.get("calculation_basis"),
            plot_context=_plot_context(analysis, layers, water, load))
     return out_path
 

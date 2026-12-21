@@ -328,6 +328,7 @@ class WallPage(AnalysisPage):
     def _build_payload(self) -> dict:
         wt = self.wall_type_combo.currentData()
         payload: dict = {
+            **self._design_inputs(),
             "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Backfill",
             **self._numbers("gamma", "phi_k", "c_k", "H_wall", "B_base", "B_toe", "surcharge_kpa",
                             "delta_wall", "beta_backfill", "shear_key_depth", "shear_key_width"),

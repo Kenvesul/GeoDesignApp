@@ -49,6 +49,8 @@ Units:
 """
 
 import math
+
+from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
 
 from models.soil       import Soil, cohesion_factor
@@ -67,17 +69,17 @@ from core.boussinesq import stress_below_centre
 # ============================================================
 
 # Combination 1  (A1 + M1 + R1)
-C1_G   : float = 1.35   # gamma_G permanent (unfavourable)
-C1_Q   : float = 1.50   # gamma_Q variable
+C1_G   : float = EN.a1_g   # gamma_G permanent (unfavourable)
+C1_Q   : float = EN.a1_q   # gamma_Q variable
 C1_PHI : float = 1.00   # gamma_phi
 C1_C   : float = 1.00   # gamma_c
 C1_RV  : float = 1.00   # gamma_Rv bearing resistance
 
 # Combination 2  (A2 + M2 + R1)
 C2_G   : float = 1.00
-C2_Q   : float = 1.30
-C2_PHI : float = 1.25
-C2_C   : float = 1.25
+C2_Q   : float = EN.a2_q
+C2_PHI : float = EN.m2_phi
+C2_C   : float = EN.m2_c
 C2_RV  : float = 1.00
 
 # Base friction as a share of phi'_d. EC7 allows 1.0 of the critical-state value
@@ -309,10 +311,11 @@ def _run_combination(
     g_phi      : float,
     g_c        : float,
     gR_v       : float,
+    g_cu       : float | None = None,
 ) -> BearingCombResult:
     """Runs one DA1 combination and returns BearingCombResult."""
     phi_d = _design_phi(soil.phi_k, g_phi)
-    g_c   = cohesion_factor(soil.phi_k, g_c)
+    g_c   = cohesion_factor(soil.phi_k, g_c, g_cu)
     c_d   = soil.c_k / g_c
 
     Hd    = gQ * Hk
@@ -474,6 +477,7 @@ def check_foundation_da1(
     s_immediate_res  : ImmediateSettlementResult | None = None,
     clay_layers      : list[ClayLayer] | None      = None,
     s_lim            : float                       = S_LIM_ISOLATED,
+    factors: Factors = EN,
 ) -> FoundationCheckResult:
     """
     EC7 DA1 foundation bearing capacity (GEO ULS) + full settlement (SLS) check.
@@ -519,13 +523,14 @@ def check_foundation_da1(
     # ── DA1 Combination 1  (A1 + M1 + R1) ────────────────────────────────
     comb1 = _run_combination(
         "DA1-C1", foundation, soil, Gk, Qk, Hk,
-        gG=C1_G, gQ=C1_Q, g_phi=C1_PHI, g_c=C1_C, gR_v=C1_RV,
+        gG=factors.a1_g, gQ=factors.a1_q, g_phi=C1_PHI, g_c=C1_C, gR_v=C1_RV,
     )
 
     # ── DA1 Combination 2  (A2 + M2 + R1) ────────────────────────────────
     comb2 = _run_combination(
         "DA1-C2", foundation, soil, Gk, Qk, Hk,
-        gG=C2_G, gQ=C2_Q, g_phi=C2_PHI, g_c=C2_C, gR_v=C2_RV,
+        gG=C2_G, gQ=factors.a2_q, g_phi=factors.m2_phi, g_c=factors.m2_c,
+        g_cu=factors.m2_cu, gR_v=C2_RV,
     )
 
     governing  = max((comb1, comb2), key=lambda c: max(c.utilisation, c.sliding_utilisation))

@@ -94,6 +94,8 @@ Units:
 from __future__ import annotations
 
 import math
+
+from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
 
 from core.rankine_coulomb import GAMMA_W
@@ -105,37 +107,25 @@ from models.pile import Pile, PileSoilLayer
 # ============================================================
 
 # Combination 1  A1 + M1 + R1
-C1_G_UNFAV : float = 1.35
-C1_Q       : float = 1.50
+C1_G_UNFAV : float = EN.a1_g
+C1_Q       : float = EN.a1_q
 C1_PHI     : float = 1.00   # M1 – strength unfactored
 
 # Combination 2  A2 + M1 + R4
 C2_G_UNFAV : float = 1.00
-C2_Q       : float = 1.30
+C2_Q       : float = EN.a2_q
 C2_PHI     : float = 1.00   # M1 – R4 already factors the pile resistance
 
 # Resistance factors R1 (Combination 1, EC7 Tables A.6 to A.8)
-R1_BASE : dict[str, float] = {
-    'driven': 1.00,
-    'bored' : 1.25,
-    'CFA'   : 1.10,
-}
-R1_SHAFT: float = 1.00
+R1_BASE = {k: EN.pile("r1", k)[0] for k in ("driven", "bored", "CFA")}
+R1_SHAFT: float = EN.r1_shaft_driven
 
 ATMOSPHERIC_PRESSURE : float = 100.0   # kPa, scales the sand base limit
 
 # Resistance factors R4 (Combination 2, EC7 Tables A.6 to A.8)
 # Keys are pile types.
-R4_BASE : dict[str, float] = {
-    'driven': 1.30,
-    'bored' : 1.60,
-    'CFA'   : 1.45,
-}
-R4_SHAFT: dict[str, float] = {
-    'driven': 1.30,
-    'bored' : 1.30,
-    'CFA'   : 1.30,
-}
+R4_BASE = {k: EN.pile("r4", k)[0] for k in ("driven", "bored", "CFA")}
+R4_SHAFT = {k: EN.pile("r4", k)[1] for k in ("driven", "bored", "CFA")}
 
 # Default K_s values by pile type (Meyerhof 1976, Craig §11.2)
 K_S_DEFAULT : dict[str, float] = {
@@ -554,6 +544,7 @@ def verify_pile_da1(
     Qk     : float,
     z_w    : float | None = None,
     model_factor: float = 1.0,
+    factors: Factors = EN,
 ) -> PileResult:
     """
     EC7 §7 pile axial capacity and DA1 ULS verification.
@@ -624,10 +615,10 @@ def verify_pile_da1(
         R_s_k    = R_s_k,
         Gk       = Gk,
         Qk       = Qk,
-        gamma_G  = C1_G_UNFAV,
-        gamma_Q  = C1_Q,
-        gamma_b  = R1_BASE[pile.pile_type],
-        gamma_s  = R1_SHAFT,
+        gamma_G  = factors.a1_g,
+        gamma_Q  = factors.a1_q,
+        gamma_b  = factors.pile("r1", pile.pile_type)[0],
+        gamma_s  = factors.pile("r1", pile.pile_type)[1],
         gamma_phi= C1_PHI,
         model_factor = model_factor,
     )
@@ -641,9 +632,9 @@ def verify_pile_da1(
         Gk       = Gk,
         Qk       = Qk,
         gamma_G  = C2_G_UNFAV,
-        gamma_Q  = C2_Q,
-        gamma_b  = R4_BASE[pile.pile_type],
-        gamma_s  = R4_SHAFT[pile.pile_type],
+        gamma_Q  = factors.a2_q,
+        gamma_b  = factors.pile("r4", pile.pile_type)[0],
+        gamma_s  = factors.pile("r4", pile.pile_type)[1],
         gamma_phi= C2_PHI,
         model_factor = model_factor,
     )

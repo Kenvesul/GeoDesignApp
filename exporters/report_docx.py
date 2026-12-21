@@ -158,7 +158,8 @@ def _header_table(doc: Document,
                   job_ref: str,
                   calc_by: str,
                   checked_by: str,
-                  date: str) -> None:
+                  date: str,
+                  title: str = "Slope Stability") -> None:
     """
     Two-column metadata block at the top of the document.
 
@@ -176,7 +177,7 @@ def _header_table(doc: Document,
     _set_cell_bg(row0.cells[0], _C_HEADER_BG)
     _set_cell_bg(row0.cells[1], _C_HEADER_BG)
     _cell_para(row0.cells[0],
-               "DesignApp — Slope Stability Calculation",
+               "GeoDesignApp: " + title,
                bold=True, fg=_C_HEADER_FG, size_pt=11)
     _cell_para(row0.cells[1],
                f"Project: {project}",
@@ -331,7 +332,7 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
     para.paragraph_format.space_before = Pt(4)
     para.paragraph_format.space_after  = Pt(8)
 
-    label_run = para.add_run("EC7 DA1 Verdict: ")
+    label_run = para.add_run("EC7 DA1 circular check only: ")
     label_run.bold      = True
     label_run.font.size = Pt(11)
 
@@ -397,6 +398,13 @@ def _slice_table(doc: Document, slices: list["Slice"], max_rows: int = 12) -> No
 
 # ── Main public function ─────────────────────────────────────────────────────
 
+def _calculation_record(doc, basis):
+    _section_heading(doc, "Calculation basis and checks")
+    lines = (basis or {}).get("lines") or ["Calculation basis unavailable. Recalculate before review."]
+    for line in lines:
+        doc.add_paragraph(line, style="Normal")
+
+
 def generate_slope_report_docx(
     filepath:       str,
     soil:           "Soil",
@@ -412,6 +420,7 @@ def generate_slope_report_docx(
     date:           str   = "",
     check_lines:    list[str] | None = None,
     plot_context: dict | None = None,
+    calculation_basis: dict | None = None,
 ) -> None:
     """
     Generate an editable Word (.docx) slope stability calculation sheet.
@@ -518,6 +527,7 @@ def generate_slope_report_docx(
     footer_para.runs[0].italic    = True
     footer_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+    _calculation_record(doc, calculation_basis)
     doc.save(filepath)
 
 
@@ -569,7 +579,7 @@ def generate_foundation_report_docx(
     date_str = datetime.date.today().strftime("%d %b %Y")
 
     # ── Header ───────────────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Foundation Bearing Capacity")
 
     # ── 1. Input Parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters  (EC7 §6)")
@@ -609,7 +619,8 @@ def generate_foundation_report_docx(
 
     # ── 2. EC7 DA1 Bearing Capacity ──────────────────────────────────────────
     _section_heading(doc, "2.  EC7 DA1 Bearing Capacity — GEO ULS  (Annex D)")
-    uls_hdrs = ["Combination", "γ_G", "γ_Q", "V_d (kN/m)", "R_d (kN/m)",
+    force_unit = "kN" if f["L"] else "kN/m"
+    uls_hdrs = ["Combination", "γ_G", "γ_Q", f"V_d ({force_unit})", f"R_d ({force_unit})",
                 "Utilisation", "Result"]
     tbl2 = doc.add_table(rows=1 + 2, cols=len(uls_hdrs))
     tbl2.style = "Table Grid"
@@ -703,6 +714,7 @@ def generate_foundation_report_docx(
     fp.runs[0].italic    = True
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for w in analysis["warnings"]:
@@ -755,7 +767,7 @@ def generate_wall_report_docx(
     date_str = datetime.date.today().strftime("%d %b %Y")
 
     # ── Header ───────────────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Retaining Wall")
 
     # ── 1. Input Parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters  (EC7 §9)")
@@ -772,7 +784,7 @@ def generate_wall_report_docx(
         ("Heel projection b_heel",    f"{w.get('b_heel', '—')}",    "m"),
         ("Stem thickness (base/top)", f"{w['t_stem_base']:.2f} / {w['t_stem_top']:.2f}", "m"),
         ("Base slab thickness",       f"{w['t_base']:.2f}",         "m"),
-        ("Ka (Rankine)",              f"{analysis['Ka']:.4f}",      "—"),
+        (f"Ka ({analysis.get('active_model', 'active')})",              f"{analysis['Ka']:.4f}",      "—"),
         ("Kp (Rankine)",              f"{analysis['Kp']:.4f}",      "—"),
     ]
     tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
@@ -846,6 +858,7 @@ def generate_wall_report_docx(
     fp.runs[0].italic    = True
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for w in analysis["warnings"]:
@@ -877,7 +890,7 @@ def generate_sheet_pile_report_docx(
     section.bottom_margin = Cm(2.0)
 
     date_str = datetime.date.today().strftime("%d %b %Y")
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Sheet Pile")
 
     wall = analysis.get("wall", {})
 
@@ -949,6 +962,7 @@ def generate_sheet_pile_report_docx(
     run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for warning in analysis["warnings"]:
@@ -993,7 +1007,7 @@ def generate_pile_report_docx(
     section.bottom_margin = Cm(2.0)
 
     date_str = datetime.date.today().strftime("%d %b %Y")
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Axial Pile Capacity")
 
     pile = analysis.get("pile", {})
 
@@ -1104,6 +1118,7 @@ def generate_pile_report_docx(
     except Exception:
         pass
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for warning in analysis["warnings"]:

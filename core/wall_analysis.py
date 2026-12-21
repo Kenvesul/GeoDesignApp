@@ -70,6 +70,8 @@ Units:
 """
 
 import math
+
+from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
 
 from models.soil         import Soil
@@ -94,18 +96,18 @@ from core.bearing_capacity import (
 # ============================================================
 
 # Combination 1  (A1 + M1 + R1)
-C1_G_UNFAV : float = 1.35   # gamma_G unfavourable permanent actions
+C1_G_UNFAV : float = EN.a1_g   # gamma_G unfavourable permanent actions
 C1_G_FAV   : float = 1.00   # gamma_G favourable permanent actions
-C1_Q       : float = 1.50   # gamma_Q variable actions (surcharge)
+C1_Q       : float = EN.a1_q   # gamma_Q variable actions (surcharge)
 C1_PHI     : float = 1.00   # gamma_phi friction angle
 C1_C       : float = 1.00   # gamma_c  cohesion
 
 # Combination 2  (A2 + M2 + R1)
 C2_G_UNFAV : float = 1.00
 C2_G_FAV   : float = 1.00
-C2_Q       : float = 1.30
-C2_PHI     : float = 1.25
-C2_C       : float = 1.25
+C2_Q       : float = EN.a2_q
+C2_PHI     : float = EN.m2_phi
+C2_C       : float = EN.m2_c
 
 # Resistance factors R1 — EC7 Table A.13 (both DA1 combinations)
 # γ_R,h = 1.00 (sliding horizontal), γ_R,v = 1.00 (bearing vertical)
@@ -118,9 +120,9 @@ R1_BEARING  : float = 1.00   # gamma_R,v — bearing resistance   (Table A.13 R1
 #   γ_G,fav   = 0.90  permanent stabilising  (self-weight, backfill)
 #   γ_Q       = 1.50  variable destabilising (surcharge lateral)
 #   Variable stabilising = 0.00 (surcharge on heel excluded conservatively)
-EQU_G_UNFAV : float = 1.10
-EQU_G_FAV   : float = 0.90
-EQU_Q       : float = 1.50
+EQU_G_UNFAV : float = EN.equ_g_unfav
+EQU_G_FAV   : float = EN.equ_g_fav
+EQU_Q       : float = EN.equ_q
 
 # Minimum design FoS (all limit states)
 FOS_LIMIT   : float = 1.00
@@ -476,9 +478,7 @@ class WallResult:
             lines += [
                 f"{'-'*70}",
                 f"  EQU (Table A.2) — Overturning  [normative per EC7 §2.4.7.2]:",
-                f"    MR_equ = 0.90×{eq.MR_perm_char:.1f} = {eq.MR_equ:.1f} kN·m/m",
-                f"    MO_equ = 1.10×{eq.MO_perm_char:.1f} + 1.50×{eq.MO_var_char:.1f}"
-                f" = {eq.MO_equ:.1f} kN·m/m",
+                f"    MR_equ = {eq.MR_equ:.1f} kN·m/m   MO_equ = {eq.MO_equ:.1f} kN·m/m",
                 f"    FoS_d = {eq.fos_d:.3f}   e = {eq.e:.3f} m"
                 f"  (limit B/3 = {eq.e_limit:.3f} m)   [{eq_tag}]",
             ]
@@ -565,6 +565,7 @@ def _assemble_forces(
     g_phi        : float,
     g_c          : float,
     heel_load    : bool = False,
+    g_cu         : float | None = None,
 ) -> dict:
     """
     Assembles all factored forces and moments for one DA1 combination.
@@ -587,9 +588,9 @@ def _assemble_forces(
     """
     # ── Design strength values ────────────────────────────────────────────
     phi_d_back  = _design_phi(backfill.phi_k,   g_phi)
-    c_d_back    = backfill.get_design_cohesion(g_c)
+    c_d_back    = backfill.get_design_cohesion(g_c, g_cu)
     phi_d_found = _design_phi(foundation.phi_k, g_phi)
-    c_d_found   = foundation.get_design_cohesion(g_c)
+    c_d_found   = foundation.get_design_cohesion(g_c, g_cu)
 
     ka = _select_ka(wall, phi_d_back)
     height, heel_weight, heel_moment = _heel_fill(wall, backfill.gamma)
@@ -764,6 +765,7 @@ def _check_bearing_capacity(
     base_press    : BasePressureResult,
     g_phi         : float,
     g_c           : float,
+    g_cu          : float | None = None,
 ) -> WallBearingCheck:
     """
     GEO bearing capacity check for the wall base using EC7 Annex D.
@@ -796,7 +798,7 @@ def _check_bearing_capacity(
 
     # Design strength of foundation soil
     phi_d = _math.degrees(_math.atan(_math.tan(_math.radians(foundation.phi_k)) / g_phi))
-    c_d   = foundation.get_design_cohesion(g_c)
+    c_d   = foundation.get_design_cohesion(g_c, g_cu)
 
     # Effective base as strip foundation; clamp e_B to safe range
     B_base  = wall.b_base
@@ -837,6 +839,7 @@ def _check_equ_overturning(
     wall      : RetainingWall,
     backfill  : Soil,
     surcharge : UniformSurcharge | None,
+    factors: Factors = EN,
 ) -> EquOverturningResult:
     """
     EQU overturning check using EC7 Table A.2 partial factors.
@@ -897,9 +900,9 @@ def _check_equ_overturning(
     MO_perm_char = Pa_char * math.cos(delta) * y_a
     MO_var_char = Pa_q_char * math.cos(delta) * height/2
 
-    MR_equ = EQU_G_FAV   * MR_perm_char
-    MO_equ = EQU_G_UNFAV * MO_perm_char + EQU_Q * MO_var_char
-    N_equ  = EQU_G_FAV   * N_perm_char
+    MR_equ = factors.equ_g_fav * MR_perm_char
+    MO_equ = factors.equ_g_unfav * MO_perm_char + factors.equ_q * MO_var_char
+    N_equ  = factors.equ_g_fav * N_perm_char
 
     fos_d  = MR_equ / max(MO_equ, 1e-9)
     x_res  = (MR_equ - MO_equ) / max(N_equ, 1e-9)
@@ -997,11 +1000,12 @@ def _run_combination(
     gQ       : float,
     g_phi    : float,
     g_c      : float,
+    g_cu     : float | None = None,
 ) -> WallCombinationResult:
     """Runs one complete DA1 combination and returns WallCombinationResult."""
     def forces(weight, heel_load):
         return _assemble_forces(wall, backfill, foundation, surcharge,
-                                gG_unfav, weight, gQ, g_phi, g_c, heel_load)
+                                gG_unfav, weight, gQ, g_phi, g_c, heel_load, g_cu)
 
     # Sliding and overturning: light wall, no surcharge standing on the heel.
     f        = forces(gG_fav, False)
@@ -1015,7 +1019,7 @@ def _run_combination(
             trial = forces(weight, heel_load)
             pressure = _check_base_pressure(trial, wall)
             trials.append((_check_bearing_capacity(
-                trial, wall, foundation, pressure, g_phi, g_c), pressure))
+                trial, wall, foundation, pressure, g_phi, g_c, g_cu), pressure))
     bearing, base_press = max(trials, key=lambda t: t[0].utilisation)
 
     # All three checks must pass (sliding + overturning + bearing)
@@ -1048,6 +1052,7 @@ def analyse_wall_da1(
     backfill   : Soil,
     foundation : Soil,
     surcharge  : UniformSurcharge | None = None,
+    factors: Factors = EN,
 ) -> WallResult:
     """
     EC7 DA1 (GEO) + EQU retaining wall ULS verification.
@@ -1116,21 +1121,21 @@ def analyse_wall_da1(
     # ── GEO DA1 Combination 1  (A1 + M1 + R1) ────────────────────────────
     comb1 = _run_combination(
         "DA1-C1", wall, backfill, foundation, surcharge,
-        gG_unfav = C1_G_UNFAV, gG_fav = C1_G_FAV,
-        gQ = C1_Q, g_phi = C1_PHI, g_c = C1_C,
+        gG_unfav = factors.a1_g, gG_fav = C1_G_FAV,
+        gQ = factors.a1_q, g_phi = C1_PHI, g_c = C1_C,
     )
 
     # ── GEO DA1 Combination 2  (A2 + M2 + R1) ────────────────────────────
     comb2 = _run_combination(
         "DA1-C2", wall, backfill, foundation, surcharge,
         gG_unfav = C2_G_UNFAV, gG_fav = C2_G_FAV,
-        gQ = C2_Q, g_phi = C2_PHI, g_c = C2_C,
+        gQ = factors.a2_q, g_phi = factors.m2_phi, g_c = factors.m2_c, g_cu = factors.m2_cu,
     )
 
     governing = comb1 if comb1.sliding.fos_d <= comb2.sliding.fos_d else comb2
 
     # ── EQU Overturning (Table A.2 — normative per EC7 §2.4.7.2) ─────────
-    equ_overturn = _check_equ_overturning(wall, backfill, surcharge)
+    equ_overturn = _check_equ_overturning(wall, backfill, surcharge, factors)
 
     # Issue advisory if GEO passes but EQU fails (common mistake).
     if comb1.overturn.passes and comb2.overturn.passes and not equ_overturn.passes:
@@ -1145,8 +1150,8 @@ def analyse_wall_da1(
         ka=governing.ka, phi_d=governing.phi_d,
     )
     stem.design = {
-        "comb1": _stem_design(wall, backfill, surcharge, comb1.ka, C1_G_UNFAV, C1_Q),
-        "comb2": _stem_design(wall, backfill, surcharge, comb2.ka, C2_G_UNFAV, C2_Q),
+        "comb1": _stem_design(wall, backfill, surcharge, comb1.ka, factors.a1_g, factors.a1_q),
+        "comb2": _stem_design(wall, backfill, surcharge, comb2.ka, C2_G_UNFAV, factors.a2_q),
     }
 
     # ── Overall pass (GEO sliding/bearing both combs + EQU overturn) ──────

@@ -22,7 +22,7 @@ python -m verification.audit --strict --output ../audit
 
 | # | Question | What the app does now | Decision |
 |---|---|---|---|
-| 1 | Which National Annexes must be supported? | Recommended values of EN 1997-1 Annex A, Design Approach 1 only. No National Annex was checked. | |
+| 1 | Which National Annexes must be supported? | EN defaults or sourced project DA1 factors. Confirm the Turkish project basis and fixed assumptions; no official Turkish National Annex values verified. | |
 | 2 | Model factor for calculated pile resistance (7.6.2.3(8)) | The user enters it. Blank withholds a PASS. | |
 | 3 | EQU overturning: should soil strength be factored (γφ' = 1.25)? | Characteristic soil strength. | |
 | 4 | Slopes, Combination 1: should soil weight take 1.35? | Characteristic actions. Combination 2 still governed with the factor in 18 trial slopes. | |
@@ -30,7 +30,7 @@ python -m verification.audit --strict --output ../audit
 | 6 | Wall friction on sheet piles | None (Rankine). The app needs 40% more depth than JRC A.7, which uses 20°. | |
 | 7 | Bored piles in sand | End bearing limited to 0.5·pa·Nq·tanφ' and halved. | |
 | 8 | Immediate settlement | Rigid footing, 0.8 times the flexible centre value. 25% below Orr's Example 1. | |
-| 9 | Slope limits FoS 1.30 static and 1.10 earthquake (TBDY 2018) | Not checked against the official text. | |
+| 9 | Slope limits FoS 1.30 static and 1.10 earthquake (TBDY 2018) | See the [16.13 comparison](CALCULATION_BASIS.md). Static target is project-defined. Seismic 1.10 is conditional. Verify both vertical directions, ST, load inertia, soil behaviour, displacement and applicability. | |
 | 10 | Input ranges and NOT ASSESSED rules | Screening values chosen for this software. | |
 
 ## Not covered by the software

@@ -399,6 +399,7 @@ class PilePage(AnalysisPage):
     def _build_payload(self) -> dict:
         layers = self._read_layers()
         return {
+            **self._design_inputs(),
             "pile_type": self.pile_type_combo.currentData(),
             "material": self.material_combo.currentData(),
             **self._numbers("diameter", "length", "gamma_concrete", "z_w", "Gk", "Qk", "model_factor"),

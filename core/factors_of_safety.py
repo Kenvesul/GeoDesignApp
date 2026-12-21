@@ -46,6 +46,8 @@ Units:
 """
 
 import math
+
+from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
 
 from models.soil   import Soil, cohesion_factor
@@ -64,11 +66,11 @@ M1_GAMMA_PHI : float = 1.00   # γ_φ  – friction angle partial factor
 M1_GAMMA_C   : float = 1.00   # γ_c  – cohesion partial factor
 
 #  M2 set – DA1-C2, DA3
-M2_GAMMA_PHI : float = 1.25   # γ_φ
-M2_GAMMA_C   : float = 1.25   # γ_c
+M2_GAMMA_PHI : float = EN.m2_phi   # γ_φ
+M2_GAMMA_C   : float = EN.m2_c   # γ_c
 
 #  A2 set – DA1-C2, DA3 (soil weight and permanent loads take 1.0)
-A2_GAMMA_Q   : float = 1.30   # γ_Q, variable unfavourable load
+A2_GAMMA_Q   : float = EN.a2_q   # γ_Q, variable unfavourable load
 
 #  R1 set – overall stability resistance (EC7 Table A.14)
 R1_GAMMA_R   : float = 1.00
@@ -207,7 +209,7 @@ class VerificationResult:
                     else "  DA2: not computed")
         da3_tick = '✅ PASS' if self.da3_passes else '❌ FAIL'
         da3_line = (
-            f"  DA3  γ_φ={M2_GAMMA_PHI:.2f}  γ_c={self.comb2.gamma_c:.2f}  "
+            f"  DA3  γ_φ={self.comb2.gamma_phi:.2f}  γ_c={self.comb2.gamma_c:.2f}  "
             f"γ_R={R3_GAMMA_R:.2f}  (≡ DA1-C2 for slopes)  "
             f"FoS_d={self.da3_fos_d:.4f}  {da3_tick}"
         )
@@ -264,7 +266,8 @@ class VerificationResult:
 
 def _factored_soil(char_soil: Soil,
                    gamma_phi: float,
-                   gamma_c:   float) -> Soil:
+                   gamma_c:   float,
+                   gamma_cu: float | None = None) -> Soil:
     """
     Returns a new Soil whose strength parameters are design values per EC7.
 
@@ -290,7 +293,7 @@ def _factored_soil(char_soil: Soil,
     phi_d = math.degrees(
         math.atan(math.tan(math.radians(char_soil.phi_k)) / gamma_phi)
     )
-    c_d   = char_soil.c_k / cohesion_factor(char_soil.phi_k, gamma_c)
+    c_d   = char_soil.c_k / cohesion_factor(char_soil.phi_k, gamma_c, gamma_cu)
 
     return Soil(
         name          = f"{char_soil.name} [design γ_φ={gamma_phi:.2f}]",
@@ -305,11 +308,12 @@ def _factored_stratigraphy(
     char_stratigraphy: Stratigraphy,
     gamma_phi: float,
     gamma_c: float,
+    gamma_cu: float | None = None,
 ) -> Stratigraphy:
     """Apply EC7 strength reduction to every layer in a stratigraphy."""
     return Stratigraphy([
         SoilLayer(
-            soil=_factored_soil(layer.soil, gamma_phi, gamma_c),
+            soil=_factored_soil(layer.soil, gamma_phi, gamma_c, gamma_cu),
             depth_bottom=layer.depth_bottom,
         )
         for layer in char_stratigraphy.layers
@@ -339,7 +343,8 @@ def verify_slope_da1(
     surcharge_kpa: float = 0.0,
     surcharge_x_start: float | None = None,
     surcharge_x_end: float | None = None,
-    surcharge_factor: float = A2_GAMMA_Q,
+    surcharge_factor: float | None = None,
+    factors: Factors = EN,
 ) -> VerificationResult:
     """EC7 DA1 verification for homogeneous or layered circular slope analyses.
 
@@ -397,9 +402,11 @@ def verify_slope_da1(
         passes=search_c1.fos_min >= FOS_D_LIMIT,
     )
 
+    if surcharge_factor is None:
+        surcharge_factor = factors.a2_q
     search_kwargs["surcharge_kpa"] = surcharge_kpa * surcharge_factor
     if stratigraphy is not None:
-        stratigraphy_c2 = _factored_stratigraphy(stratigraphy, M2_GAMMA_PHI, M2_GAMMA_C)
+        stratigraphy_c2 = _factored_stratigraphy(stratigraphy, factors.m2_phi, factors.m2_c, factors.m2_cu)
         search_c2 = grid_search(
             slope,
             soil=None,
@@ -410,16 +417,17 @@ def verify_slope_da1(
         c_d_c2 = stratigraphy_c2.layers[0].soil.c_k
     else:
         assert soil is not None
-        soil_c2 = _factored_soil(soil, M2_GAMMA_PHI, M2_GAMMA_C)
+        soil_c2 = _factored_soil(soil, factors.m2_phi, factors.m2_c, factors.m2_cu)
         search_c2 = grid_search(slope, soil_c2, **search_kwargs)
         phi_d_c2 = soil_c2.phi_k
         c_d_c2 = soil_c2.c_k
 
     comb2 = CombinationResult(
         label="DA1-C2",
-        gamma_phi=M2_GAMMA_PHI,
+        gamma_phi=factors.m2_phi,
         gamma_c=cohesion_factor(
-            (stratigraphy.layers[0].soil if stratigraphy is not None else soil).phi_k, M2_GAMMA_C),
+            (stratigraphy.layers[0].soil if stratigraphy is not None else soil).phi_k,
+            factors.m2_c, factors.m2_cu),
         phi_d=phi_d_c2,
         c_d=c_d_c2,
         search_result=search_c2,

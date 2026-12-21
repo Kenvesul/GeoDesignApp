@@ -19,6 +19,8 @@ import math
 import re
 from typing import NamedTuple
 
+from core.design_basis import DEFAULT
+
 PASS, FAIL, NOT_ASSESSED = "PASS", "FAIL", "NOT ASSESSED"
 
 MAX_SEARCH_WORK = 5_000_000   # circles x slices, roughly half a minute
@@ -343,7 +345,8 @@ def _check_wall(params, num, _layers, errors, warnings, add):
         errors.append("Toe width plus stem thickness is more than the base width.")
     if num("t_base", 0.4) >= H:
         errors.append("The base slab is as thick as the wall is high. Enter metres, not cm.")
-    phi_d = math.degrees(math.atan(math.tan(math.radians(phi)) / 1.25))
+    factors = params.get("_basis", DEFAULT).factors
+    phi_d = math.degrees(math.atan(math.tan(math.radians(phi)) / factors.m2_phi))
     if phi > 0 and num("beta_backfill") >= phi_d:
         errors.append(f"Backfill slope β = {num('beta_backfill'):g}° is not less than the design friction angle "
                       f"{phi_d:.1f}°, so the backfill itself is unstable.")

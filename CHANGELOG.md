@@ -6,6 +6,11 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Phase 4: calculation records
+- All five modules report their version, checks, formulas, applied factors and assumptions in PDF and DOCX. The combined PDF preserves each section's basis.
+- Added project-wide engineer-supplied DA1 factors, including a Türkiye project option. No official national factor set is claimed. Existing EN defaults are unchanged.
+- Reviewed the [TBDY 2018 slope provisions](docs/CALCULATION_BASIS.md). Earthquake screening remains separate from national compliance. No automatic coefficient derivation.
+
 ### Corrected (results change; recalculate existing projects)
 - Retaining wall thrust height, surcharge on the heel, cohesion in sliding and bearing load cases.
 - Footing sliding check, undrained inclination factor and strip settlement.

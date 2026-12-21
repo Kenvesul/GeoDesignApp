@@ -285,7 +285,7 @@ calculations, not a replacement code check. The first variant changes the
 angle convention only; the second uses horizontal moment arm
 `(cy - y_centroid)/r`, and applies upward kv to gravity in both driving and
 resistance. Real acceleration directions, load participation, pore response
-and inferred coefficients require review. No automatic [TBDY 2018](https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-1.pdf)
+and inferred coefficients require review. No automatic [TBDY 2018](https://www.resmigazete.gov.tr/eskiler/2018/03/20180318M1-2-1.pdf#page=378)
 compliance is established.
 
 **External seismic check.** [Loukidis, GeoStudio Tables 104-106](https://files.seequent.com/PDFs/Geostudio-Slope%20Stability%20Verification%20Manual-Oct2022.pdf#page=89)

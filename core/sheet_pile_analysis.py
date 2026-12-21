@@ -70,6 +70,8 @@ Das, B.M. (2019). Principles of Geotechnical Engineering, §11.6.
 from __future__ import annotations
 
 import math
+
+from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -84,13 +86,13 @@ GAMMA_W: float = 9.81   # Unit weight of water (kN/m³)
 # EC7 Table A.4 — Design Approach 1 partial factors for GEO
 # C1 (A1 + M1 + R1): actions factored, characteristic strength
 DA1_C1_GAMMA_PHI: float = 1.00   # M1 — characteristic
-DA1_C1_GAMMA_G:   float = 1.35   # A1 permanent unfavourable
-DA1_C1_GAMMA_Q:   float = 1.50   # A1 variable unfavourable
+DA1_C1_GAMMA_G:   float = EN.a1_g   # A1 permanent unfavourable
+DA1_C1_GAMMA_Q:   float = EN.a1_q   # A1 variable unfavourable
 
 # C2 (A2 + M2 + R1): characteristic actions, factored strength
-DA1_C2_GAMMA_PHI: float = 1.25   # M2 — factored tan φ'
+DA1_C2_GAMMA_PHI: float = EN.m2_phi   # M2 — factored tan φ'
 DA1_C2_GAMMA_G:   float = 1.00   # A2 permanent unfavourable
-DA1_C2_GAMMA_Q:   float = 1.30   # A2 variable unfavourable
+DA1_C2_GAMMA_Q:   float = EN.a2_q   # A2 variable unfavourable
 
 _DEPTH_TOL: float = 1e-10   # bisection tolerance on toe depth (m)
 
@@ -437,6 +439,7 @@ def analyse_sheet_pile_da1(
     z_w        : float | None = None,
     gamma_w    : float = GAMMA_W,
     overdig    : float | None = None,
+    factors: Factors = EN,
 ) -> SheetPileResult:
     """
     Free-earth support analysis + EC7 DA1 verification.
@@ -518,8 +521,8 @@ def analyse_sheet_pile_da1(
     # ── Solve each DA1 combination ────────────────────────────────────────
     results = []
     for label, gamma_G, gamma_Q, gamma_phi in [
-        ("DA1-C1", DA1_C1_GAMMA_G, DA1_C1_GAMMA_Q, DA1_C1_GAMMA_PHI),
-        ("DA1-C2", DA1_C2_GAMMA_G, DA1_C2_GAMMA_Q, DA1_C2_GAMMA_PHI),
+        ("DA1-C1", factors.a1_g, factors.a1_q, DA1_C1_GAMMA_PHI),
+        ("DA1-C2", DA1_C2_GAMMA_G, factors.a2_q, factors.m2_phi),
     ]:
         phi_d   = _design_phi(phi_k, gamma_phi)
         Ka_d    = ka_rankine(phi_d)
