@@ -6,6 +6,14 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Licences
+- Notices for every part of the Windows package, with the LGPL and GPL texts and links to the Qt source code. The About
+  window names Qt and its licence.
+- The package leaves out files the app does not use and that add licence conditions. The build stops at a Qt module
+  whose licence was not checked.
+- The engineering disclaimer moved from LICENSE to [DISCLAIMER.md](DISCLAIMER.md). The licence itself is unchanged.
+- [AGENTS.md](AGENTS.md): licensing rules for AI agents and contributors.
+
 ### Test version
 - AI warning in the README, in the app window and at the top of every PDF and Word report page.
 - [Open points](docs/OPEN_POINTS.md) and instructions for testers. The sample project now runs the non-circular check.

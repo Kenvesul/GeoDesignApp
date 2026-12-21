@@ -102,21 +102,48 @@ def write_manifest(stage, publisher, version):
     (stage / "AppxManifest.xml").write_text(manifest, encoding="utf-8")
 
 
+QT_MODULES = {"Qt6Core.dll", "Qt6Gui.dll", "Qt6Network.dll", "Qt6Svg.dll", "Qt6Widgets.dll"}   # all LGPL
+UNUSED = (
+    "PySide6/opengl32sw.dll", "PySide6/translations", "PySide6/plugins/tls", "PySide6/plugins/networkinformation",
+    *(f"PySide6/plugins/imageformats/{name}.dll" for name in ("qicns", "qtga", "qtiff", "qwbmp", "qwebp")),
+    "libssl-3-x64.dll", "libcrypto-3-x64.dll", "lxml/isoschematron", "ucrtbase.dll", "api-ms-win-*.dll",
+)
+
+
+def leave_out_unused(internal):
+    """Remove files that the app does not use and that carry extra licence conditions, then check what is left."""
+    for pattern in UNUSED:
+        for path in internal.glob(pattern):
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    extra = sorted({p.name for p in internal.rglob("Qt6*.dll")} - QT_MODULES)
+    if extra:
+        raise SystemExit("Check the licence of these Qt modules first, some are GPL only: " + ", ".join(extra))
+
+
 def notices(stage):
-    """Collect the notices shipped with the wheels, not a substitute for distribution review."""
+    """Collect every licence text. See docs/THIRD_PARTY_NOTICES.md. Not a substitute for a legal review."""
     folder = stage / "Notices"
     folder.mkdir()
     shutil.copy2(ROOT / "LICENSE", folder / "GeoDesignApp.txt")
+    shutil.copy2(ROOT / "DISCLAIMER.md", folder)
     shutil.copy2(Path(sys.base_prefix) / "LICENSE.txt", folder / "Python.txt")
-    shutil.copy2(ROOT / "docs" / "THIRD_PARTY_NOTICES_TEMPLATE.md", folder)
+    shutil.copy2(ROOT / "docs" / "THIRD_PARTY_NOTICES.md", folder)
+    for path in (ROOT / "docs" / "licenses").glob("*.txt"):
+        shutil.copy2(path, folder)
     shutil.copy2(ROOT / "docs" / "CALCULATION_BASIS.md", folder)
     for name in re.findall(r"^([\w.-]+)==", (ROOT / "requirements.txt").read_text(), re.M):
         dist = metadata.distribution(name)
         dest = folder / f"{name}-{dist.version}"
         dest.mkdir()
         for i, item in enumerate(dist.files or []):
+            if item.name == "LicenseRef-Qt-Commercial.txt":
+                continue                                     # used under the LGPL instead
             if item.name.lower().startswith(("license", "licence", "copying", "notice")):
                 shutil.copyfile(dist.locate_file(item), dest / f"{i}-{item.name}")
+        if not any(dest.iterdir()):
+            dest.rmdir()
+            if name not in ("pyside6-essentials", "shiboken6"):
+                raise SystemExit(f"No licence text found for {name}.")
 
 
 def main():
@@ -152,6 +179,7 @@ def main():
             "--add-data", f"{ROOT / 'data' / 'standards' / 'ec7.json'}:data/standards",
             "--additional-hooks-dir", ROOT / "tools" / "hooks",
             "--hidden-import", "matplotlib.backends.backend_qtagg", ROOT / "desktop" / "app.py")
+        leave_out_unused(stage / "_internal")
         logos(stage / "Assets")
         write_manifest(stage, args.publisher, args.version)
         notices(stage)

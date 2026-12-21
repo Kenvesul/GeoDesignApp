@@ -122,4 +122,6 @@ python -m pytest tests/test_pyslope_parity.py -v
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). Read the [disclaimer](DISCLAIMER.md) for engineering calculations. The app uses Qt under
+the LGPL 3.0 and other libraries, listed in [third-party notices](docs/THIRD_PARTY_NOTICES.md). Contributors and AI
+agents: read [AGENTS.md](AGENTS.md) first.

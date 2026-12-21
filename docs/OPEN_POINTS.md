@@ -8,7 +8,7 @@ not repeated.
 
 | # | Point | For now |
 |---|---|---|
-| A1 | `main` is what visitors see first on GitHub. It still has the older calculations, without the corrections in [ENGINEERING_CORRECTIONS.md](ENGINEERING_CORRECTIONS.md) and without a warning. | `main` is unchanged. |
+| A1 | `main` is what visitors see first on GitHub. It still has the older calculations, without the corrections in [ENGINEERING_CORRECTIONS.md](ENGINEERING_CORRECTIONS.md). | Its README has the AI warning and points to this branch. |
 | A2 | Who tests, and which modules first? | Open to anyone. |
 | A3 | Is feedback collected in public GitHub issues or privately? | GitHub issues, without project data. |
 | A4 | How do results reach `main`: this whole branch at once, or one module at a time after feedback? | No pull request is open. |

@@ -83,7 +83,7 @@ No installer is uploaded. For a particular SDK, pass its x64 directory to
 ## Manual release gate
 
 1. Review the unpacked files, dependencies and
-   [third-party notices](THIRD_PARTY_NOTICES_TEMPLATE.md). Record the source
+   [third-party notices](THIRD_PARTY_NOTICES.md). Record the source
    commit, tool versions, test results and approved release identity.
 2. Use an approved, valid code-signing certificate with private key access in
    `CurrentUser\My`. Rebuild with its exact subject as publisher and an

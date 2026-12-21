@@ -33,6 +33,9 @@ documents/
 .DS_Store
 Thumbs.db
 
+# Private notes, see AGENTS.md
+*.local.md
+
 # IDE
 .vscode/
 .idea/

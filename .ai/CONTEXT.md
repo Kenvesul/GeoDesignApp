@@ -1,4 +1,7 @@
 # CONTEXT.md — GeoDesignApp AI Session Guide
+
+> **Read [AGENTS.md](../AGENTS.md) first: licensing rules.** This page describes v3.0 and is partly out of date.
+
 **Last updated:** 2026-11-28 | **Version:** 3.0
 
 ---

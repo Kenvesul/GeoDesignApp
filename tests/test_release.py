@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from tools.build_windows import write_manifest
+from tools.build_windows import leave_out_unused, write_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,6 +35,43 @@ def test_manifest_encodes_identity(tmp_path):
     assert identity.get("Publisher") == publisher
     assert identity.get("Version") == "3.0.0.1"
     assert root.find(".//{*}Application").get("Executable") == "GeoDesignApp.exe"
+
+
+def test_every_runtime_package_has_a_notice():
+    lock = dict(re.findall(r"^([\w.-]+)==([\w.]+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.M))
+    text = (ROOT / "docs" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    missing = [name for name in lock if name.lower() not in text.lower()]
+    assert not missing, "Read the licence, then add it to docs/THIRD_PARTY_NOTICES.md"
+    assert lock["pyside6-essentials"] == lock["shiboken6"]
+    assert f"Qt for Python {lock['shiboken6']}**" in text and f"PySide6-{lock['shiboken6']}-src" in text
+    assert f"qtbase-everywhere-src-{lock['shiboken6']}.tar.xz" in text and f"lxml-{lock['lxml']})" in text
+    for link in re.findall(r"\]\((licenses/[^)]+|\.\./\w+)\)", text):
+        assert (ROOT / "docs" / link).exists(), link
+
+
+def test_licence_texts_are_complete():
+    """GitHub recognises only an unchanged licence. The LGPL needs its own text and the GPL text."""
+    mit = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert mit.startswith("MIT License") and mit.rstrip().endswith("SOFTWARE.") and "DISCLAIMER" not in mit
+    folder = ROOT / "docs" / "licenses"
+    for name, start, end in (("LGPL-3.0", "GNU LESSER GENERAL PUBLIC LICENSE", "for the\nLibrary."),
+                             ("GPL-3.0", "GNU GENERAL PUBLIC LICENSE", "why-not-lgpl.html>."),
+                             ("LGPL-2.1", "GNU LESSER GENERAL PUBLIC LICENSE", "That's all there is to it!")):
+        text = (folder / f"{name}.txt").read_text(encoding="utf-8").strip()
+        assert text.startswith(start) and text.endswith(end), name
+
+
+def test_package_leaves_out_files_with_extra_conditions(tmp_path):
+    qt = tmp_path / "PySide6"
+    (qt / "plugins" / "tls").mkdir(parents=True)
+    for path in (qt / "Qt6Core.dll", qt / "opengl32sw.dll", qt / "plugins" / "tls" / "qopensslbackend.dll",
+                 tmp_path / "libssl-3.dll", tmp_path / "libssl-3-x64.dll"):
+        path.write_bytes(b"")
+    leave_out_unused(tmp_path)
+    assert sorted(p.name for p in tmp_path.rglob("*.dll")) == ["Qt6Core.dll", "libssl-3.dll"]
+    (qt / "Qt6VirtualKeyboard.dll").write_bytes(b"")
+    with pytest.raises(SystemExit, match="Qt6VirtualKeyboard.dll"):
+        leave_out_unused(tmp_path)
 
 
 def test_workflow_values_do_not_break_yaml():

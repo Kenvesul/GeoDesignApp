@@ -63,7 +63,8 @@ GeoDesignApp/
 │   ├── OPEN_POINTS.md
 │   ├── README.md
 │   ├── RELEASE.md
-│   └── THIRD_PARTY_NOTICES_TEMPLATE.md
+│   ├── THIRD_PARTY_NOTICES.md
+│   └── licenses/
 ├── documents/
 │   ├── G04-001 - Slope Stability - US.pdf
 │   ├── Geostudio-Slope Stability Verification Manual-Oct2022.pdf
@@ -129,8 +130,11 @@ GeoDesignApp/
 │   └── benchmarks.py
 ├── .gitignore
 ├── __init__.py
+├── AGENTS.md
 ├── api.py
 ├── CHANGELOG.md
+├── CLAUDE.md
+├── DISCLAIMER.md
 ├── FILE_STRUCTURE.md
 ├── LICENSE
 ├── README.md

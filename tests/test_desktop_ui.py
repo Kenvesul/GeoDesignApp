@@ -37,6 +37,14 @@ def test_main_window_shows_the_ai_label():
     assert result["status"] == "PASS" and result["noncircular_requested"]
 
 
+def test_about_window_names_qt_and_its_licence(monkeypatch):
+    _qapp()
+    shown = []
+    monkeypatch.setattr("desktop.main_window.QMessageBox.about", lambda *args: shown.append(args[-1]))
+    MainWindow(QApplication.instance())._show_about()
+    assert "Lesser General Public License" in shown[0] and "The Qt Company" in shown[0] and api.AI_LABEL in shown[0]
+
+
 def test_dark_mode_action_is_checkable():
     app = _qapp()
     window = MainWindow(app)

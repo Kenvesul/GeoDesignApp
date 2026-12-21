@@ -483,5 +483,9 @@ class MainWindow(QMainWindow):
             "<p><b>Modules:</b> Slope Stability, Spread Foundations, Retaining Walls, "
             "Axial Pile Capacity, and Embedded Sheet Pile Walls.</p>"
             "<p><b>Architecture:</b> Shared Python engineering kernel (models/ → core/ → api.py) "
-            "with threaded PySide6 UI and stamped PDF/DOCX/PNG exporters.</p>",
+            "with threaded PySide6 UI and PDF/DOCX/PNG exporters.</p>"
+            "<p><b>Licences:</b> GeoDesignApp is under the MIT License, without warranty. It uses Qt and Qt for Python "
+            "(PySide6), copyright The Qt Company Ltd. and other contributors, under the GNU Lesser General Public "
+            "License version 3. The LGPL and GPL texts, the Qt source code links and all other notices are in the "
+            "Notices folder of the Windows package and in docs/THIRD_PARTY_NOTICES.md.</p>",
         )
