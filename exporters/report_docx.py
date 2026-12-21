@@ -42,6 +42,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
+from core.design_basis import AI_LABEL
 from exporters import verdict
 from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows
 from exporters.wall_rows import ka_text, wall_input_rows
@@ -130,6 +131,15 @@ def _apply_normal_style(doc: Document) -> None:
     style.font.size = Pt(10)
     style.paragraph_format.space_before = Pt(0)
     style.paragraph_format.space_after  = Pt(4)
+
+
+def _save(doc, filepath) -> None:
+    """Save with the warning in the header of every page."""
+    line = doc.sections[0].header.paragraphs[0]
+    line.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = line.add_run(AI_LABEL)
+    run.bold, run.font.size, run.font.color.rgb = True, Pt(8.5), RGBColor.from_string(_C_FAIL)
+    doc.save(filepath)
 
 
 def _section_heading(doc: Document, text: str) -> None:
@@ -530,7 +540,7 @@ def generate_slope_report_docx(
     footer_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     _calculation_record(doc, calculation_basis)
-    doc.save(filepath)
+    _save(doc, filepath)
 
 
 # ============================================================
@@ -722,7 +732,7 @@ def generate_foundation_report_docx(
         for w in analysis["warnings"]:
             doc.add_paragraph(f"• {w}", style="Normal")
 
-    doc.save(filepath)
+    _save(doc, filepath)
 
 
 # ============================================================
@@ -851,7 +861,7 @@ def generate_wall_report_docx(
         for w in analysis["warnings"]:
             doc.add_paragraph(f"• {w}", style="Normal")
 
-    doc.save(filepath)
+    _save(doc, filepath)
 
 
 def generate_sheet_pile_report_docx(
@@ -970,7 +980,7 @@ def generate_sheet_pile_report_docx(
     except Exception:
         pass
 
-    doc.save(filepath)
+    _save(doc, filepath)
 
 
 def generate_pile_report_docx(
@@ -1113,4 +1123,4 @@ def generate_pile_report_docx(
         for warning in analysis["warnings"]:
             doc.add_paragraph(f"• {warning}", style="Normal")
 
-    doc.save(filepath)
+    _save(doc, filepath)

@@ -60,6 +60,7 @@ GeoDesignApp/
 ├── docs/
 │   ├── CALCULATION_BASIS.md
 │   ├── COPY_CHECKLIST.md
+│   ├── OPEN_POINTS.md
 │   ├── README.md
 │   ├── RELEASE.md
 │   └── THIRD_PARTY_NOTICES_TEMPLATE.md

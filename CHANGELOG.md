@@ -6,6 +6,10 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Test version
+- AI warning in the README, in the app window and at the top of every PDF and Word report page.
+- [Open points](docs/OPEN_POINTS.md) and instructions for testers. The sample project now runs the non-circular check.
+
 ### Phase 6: new calculations
 - **Retaining wall, layered backfill.** Any number of level layers, Rankine pressure per layer, level ground only.
 - **Cantilever sheet piles.** Simplified fixed-earth method, reported with depth, toe reaction and moment. Movement is

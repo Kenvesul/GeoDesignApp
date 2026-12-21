@@ -1,0 +1,37 @@
+# Open points
+
+Notes on points that were not clear while this branch was built. Each has the choice made for now, so that testing can
+start. Nothing here is decided. Engineering questions 1 to 14 are in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md) and are
+not repeated.
+
+## For the project owner
+
+| # | Point | For now |
+|---|---|---|
+| A1 | `main` is what visitors see first on GitHub. It still has the older calculations, without the corrections in [ENGINEERING_CORRECTIONS.md](ENGINEERING_CORRECTIONS.md) and without a warning. | `main` is unchanged. |
+| A2 | Who tests, and which modules first? | Open to anyone. |
+| A3 | Is feedback collected in public GitHub issues or privately? | GitHub issues, without project data. |
+| A4 | How do results reach `main`: this whole branch at once, or one module at a time after feedback? | No pull request is open. |
+| A5 | When may the AI warning be removed, and who decides? | It stays until a geotechnical engineer has accepted the software. |
+| A6 | Which certificate and publisher name sign the Windows installer? | Unsigned. The package builds and passes its own check, but testers run the app from source. |
+| A7 | Version number: this branch and `main` both say 3.0. | Testers report the commit. |
+
+## For the software
+
+| # | Point | For now |
+|---|---|---|
+| B1 | Plots exported alone as PNG do not carry the AI warning. PDF and Word reports do, on every page. | Left as is, to keep the plots readable. |
+| B2 | Should the non-circular check be on by default? It makes a run 1 to 4 s long. | Off. A slope with different layers gets no PASS without it. |
+| B3 | A tension crack depth could be suggested from the soil values. | The user enters it. A depth above theory gives a warning. |
+| B4 | Layered backfill with sloping ground or wall friction. | Refused. No published example with all inputs was found. |
+| B5 | Movement of cantilever sheet piles. | Not calculated. Walls higher than 6 m are NOT ASSESSED. |
+| B6 | Non-circular factor in deep uniform clay is 7 to 23% below the circle. | Reported, with a note that it is on the safe side. |
+| B7 | Older guides (`docs/README.md`, `docs/COPY_CHECKLIST.md`, `.ai/CONTEXT.md`) describe earlier versions. | Kept, not updated. |
+| B8 | The slope page shows "Review checks" when a check fails. Reports show FAIL. Should the page also say FAIL? | Left as is. |
+| B9 | The slope plot is titled "Critical Slip Circle" and lists Bishop first, also when a non-circular surface governs. | Left as is. The box and legend show both factors. |
+
+## Feedback received
+
+| Date | Module | Reported by | Point | Result |
+|---|---|---|---|---|
+| | | | | |

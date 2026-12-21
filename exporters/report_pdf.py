@@ -47,6 +47,7 @@ from reportlab.platypus.flowables import HRFlowable
 
 from models.soil            import Soil
 from models.geometry        import SlopeGeometry
+from core.design_basis      import AI_LABEL
 from core.factors_of_safety import VerificationResult
 from core.search            import SearchResult
 from core.slicer            import Slice
@@ -62,6 +63,17 @@ from exporters.plot_slope   import plot_slope_stability
 
 PAGE_W, PAGE_H = A4
 MARGIN         = 20 * mm
+
+
+def _ai_label(canvas, doc):
+    """Warning at the top of every page."""
+    canvas.saveState()
+    canvas.setFont("Helvetica-Bold", 8.5)
+    canvas.setFillColor(colors.HexColor("#B91C1C"))
+    canvas.drawCentredString(doc.pagesize[0]/2, doc.pagesize[1] - 11*mm, AI_LABEL)
+    canvas.restoreState()
+
+
 INNER_W        = PAGE_W - 2 * MARGIN
 
 # Colour palette
@@ -443,7 +455,7 @@ def generate_slope_report(
             story.append(_plain(f"• {w}", st["body"]))
 
     _calculation_record(story, st, calculation_basis)
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
 
 
 # ============================================================
@@ -649,7 +661,7 @@ def generate_foundation_report(
         for w in analysis["warnings"]:
             story.append(_plain(f"• {w}", st["body"]))
 
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
 
 
 # ============================================================
@@ -801,7 +813,7 @@ def generate_wall_report(
         for w in analysis["warnings"]:
             story.append(_plain(f"• {w}", st["body"]))
 
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
 
 
 def generate_sheet_pile_report(
@@ -990,7 +1002,7 @@ def generate_pile_report(
         for w in analysis["warnings"]:
             story.append(_plain(f"• {w}", st["body"]))
 
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
 
 
 # ============================================================
@@ -1218,7 +1230,7 @@ def generate_project_report(
         leftMargin=MARGIN, rightMargin=MARGIN,
         topMargin=MARGIN, bottomMargin=MARGIN + 8 * mm,
     )
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
 
     # ── Merge PDFs ────────────────────────────────────────────────────────────
     try:
@@ -1342,7 +1354,7 @@ def _generate_sheet_pile_section(
     if a.get("warnings"):
         story += [Spacer(1, 3*mm), _plain("Notes / Warnings", st["h2"])]
         story += [_plain(f"• {w}", st["body"]) for w in a["warnings"]]
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
 
 
 def _generate_unknown_section(
@@ -1360,7 +1372,7 @@ def _generate_unknown_section(
         _plain("Full calculation sheet not available for this analysis type.",
                   st["body"]),
     ]
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
 
 
 def _generate_error_section(
@@ -1377,4 +1389,4 @@ def _generate_error_section(
         Spacer(1, 3*mm),
         _plain(f"Error: {error_msg}", st["mono"]),
     ]
-    doc.build(story)
+    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)

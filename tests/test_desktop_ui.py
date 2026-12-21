@@ -8,6 +8,7 @@ pytest.importorskip("matplotlib")
 
 from PySide6.QtWidgets import QApplication
 
+import api
 from desktop.main_window import MainWindow
 from desktop.pages.foundation_page import FoundationPage
 from desktop.pages.pile_page import PilePage
@@ -25,6 +26,15 @@ def test_main_window_has_expected_tabs():
     window = MainWindow(app)
     labels = [window.tabs.tabText(i) for i in range(window.tabs.count())]
     assert labels == ["Dashboard", "Slope", "Foundation", "Wall", "Pile", "Sheet Pile"]
+
+
+def test_main_window_shows_the_ai_label():
+    _qapp()
+    window = MainWindow(QApplication.instance())
+    assert window.ai_label.text() == api.AI_LABEL and not window.ai_label.isHidden()
+    window.load_sample_project()
+    result = window.slope_page._run_request(window.slope_page._build_payload())
+    assert result["status"] == "PASS" and result["noncircular_requested"]
 
 
 def test_dark_mode_action_is_checkable():

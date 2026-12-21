@@ -43,7 +43,7 @@ from models.stratigraphy  import Stratigraphy, SoilLayer
 from core.seepage         import PhreaticSurface
 
 from core.search            import grid_search, SearchResult, _auto_bounds as _search_auto_bounds
-from core.design_basis import parse_annex
+from core.design_basis import AI_LABEL, parse_annex
 from core.calculation_record import build_record
 from core.factors_of_safety import A2_GAMMA_Q, verify_slope_da1
 from core.slicer            import create_slices

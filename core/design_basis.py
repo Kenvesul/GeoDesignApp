@@ -7,6 +7,8 @@ from models.soil import GAMMA_CU_M2
 
 STANDARD = "EN 1997-1:2004 DA1"
 SOFTWARE = "GeoDesignApp 3.0 (calculation basis v1)"
+# Shown in the window and on every report page. Remove only after a geotechnical engineer has accepted the software.
+AI_LABEL = "AI-BUILT TEST VERSION. Not checked by a geotechnical engineer. Do not use for design."
 
 
 @dataclass(frozen=True)

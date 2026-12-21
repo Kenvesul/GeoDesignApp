@@ -1,13 +1,32 @@
 # GeoDesignApp v3.0
 
-> **AI verification warning: not approved for design.** The two slope
-> counterexamples no longer pass. On 21 December 2026 the audit returned
-> 0 HOLD and 19 REVIEW flags: 13 explained in the
-> [correction report](docs/ENGINEERING_CORRECTIONS.md) and 6 values less cautious
-> than a [published example](docs/VALIDATION.md). Recalculate old projects from
-> inputs before comparing or exporting. No geotechnical engineer has reviewed the
-> software yet. See also the [original audit](docs/ENGINEERING_VERIFICATION.md).
-> Run `python -m verification.audit --strict` separately from pytest.
+> [!WARNING]
+> **AI-BUILT TEST VERSION. Not checked by a geotechnical engineer. Do not use for design.**
+>
+> AI tools wrote and checked most of the changes on this branch
+> (`codex/engineering-verification`). It is for testing and feedback only. `main` will be developed from the results.
+> Check every result by hand or with other software, and recalculate old projects from their inputs.
+
+On 21 December 2026 the strict audit returned 0 HOLD and 19 REVIEW flags: 13 are explained in the
+[correction report](docs/ENGINEERING_CORRECTIONS.md) and 6 are values less cautious than a
+[published example](docs/VALIDATION.md). See also the [original audit](docs/ENGINEERING_VERIFICATION.md).
+
+## Test this version and send feedback
+
+```powershell
+git clone --branch codex/engineering-verification https://github.com/Kenvesul/GeoDesignApp.git
+```
+
+Then follow [Quick Start](#quick-start). Report problems as a [GitHub issue](https://github.com/Kenvesul/GeoDesignApp/issues)
+and include:
+
+- the module, and every input value with its unit;
+- the result in the app, and the result you expected;
+- the source of the expected value (hand calculation, other software, book and page);
+- the commit, shown by `git rev-parse --short HEAD`.
+
+Issues are public. Leave out client names, site locations and confidential project files.
+Known open points are in [OPEN_POINTS.md](docs/OPEN_POINTS.md).
 
 **Standalone PySide6 desktop geotechnical engineering suite — Eurocode 7 (EN 1997-1:2004) & TBDY 2018**
 

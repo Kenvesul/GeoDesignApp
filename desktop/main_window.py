@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
+    QLabel,
     QMainWindow,
     QMessageBox,
     QProgressBar,
@@ -114,6 +115,9 @@ class MainWindow(QMainWindow):
         self.progress_bar.setRange(0, 0)
         self.progress_bar.hide()
         sb.addPermanentWidget(self.progress_bar)
+        self.ai_label = QLabel(api.AI_LABEL)
+        self.ai_label.setStyleSheet("background: #B91C1C; color: white; font-weight: bold; padding: 3px 8px;")
+        sb.addPermanentWidget(self.ai_label)
         self.annex_button = QPushButton("DA1: EN recommended values")
         self.annex_button.clicked.connect(self._edit_annex)
         sb.addPermanentWidget(self.annex_button)
@@ -369,6 +373,7 @@ class MainWindow(QMainWindow):
                     "water_mode": "ru",
                     "ru": 0.0,
                     "surcharge_kpa": 15.0,
+                    "noncircular": True,
                     "n_cx": 12,
                     "n_cy": 12,
                     "n_r": 8,
@@ -473,6 +478,7 @@ class MainWindow(QMainWindow):
             self,
             "About GeoDesignApp",
             "<h3>GeoDesignApp v3.0</h3>"
+            f"<p><b>{api.AI_LABEL}</b></p>"
             "<p>Standalone Eurocode 7 &amp; TBDY 2018 Geotechnical Design Suite.</p>"
             "<p><b>Modules:</b> Slope Stability, Spread Foundations, Retaining Walls, "
             "Axial Pile Capacity, and Embedded Sheet Pile Walls.</p>"

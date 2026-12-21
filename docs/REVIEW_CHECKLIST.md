@@ -9,6 +9,7 @@ the software. **No such review has taken place yet.**
 1. [VALIDATION.md](VALIDATION.md): the app against published examples, with every difference and its reason.
 2. [INPUT_LIMITS.md](INPUT_LIMITS.md): accepted inputs and the cases where a PASS is withheld.
 3. [ENGINEERING_CORRECTIONS.md](ENGINEERING_CORRECTIONS.md): what was corrected and what is still open.
+4. [OPEN_POINTS.md](OPEN_POINTS.md): unclear points that are not engineering questions.
 
 To repeat the evidence:
 
