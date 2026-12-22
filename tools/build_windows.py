@@ -120,6 +120,15 @@ def leave_out_unused(internal):
         raise SystemExit("Check the licence of these Qt modules first, some are GPL only: " + ", ".join(extra))
 
 
+def licence_files(files):
+    """Licence texts of a package: everything in its licence folder, and files elsewhere that are named as one."""
+    for item in files or []:
+        if item.name == "LicenseRef-Qt-Commercial.txt":
+            continue                                         # used under the LGPL instead
+        if "licenses" in item.parts[1:2] or item.name.lower().startswith(("license", "licence", "copying", "notice")):
+            yield item
+
+
 def notices(stage):
     """Collect every licence text. See docs/THIRD_PARTY_NOTICES.md. Not a substitute for a legal review."""
     folder = stage / "Notices"
@@ -135,11 +144,8 @@ def notices(stage):
         dist = metadata.distribution(name)
         dest = folder / f"{name}-{dist.version}"
         dest.mkdir()
-        for i, item in enumerate(dist.files or []):
-            if item.name == "LicenseRef-Qt-Commercial.txt":
-                continue                                     # used under the LGPL instead
-            if item.name.lower().startswith(("license", "licence", "copying", "notice")):
-                shutil.copyfile(dist.locate_file(item), dest / f"{i}-{item.name}")
+        for i, item in enumerate(licence_files(dist.files)):
+            shutil.copyfile(dist.locate_file(item), dest / f"{i}-{item.name}")
         if not any(dest.iterdir()):
             dest.rmdir()
             if name not in ("pyside6-essentials", "shiboken6"):

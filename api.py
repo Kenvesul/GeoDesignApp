@@ -168,7 +168,7 @@ def _check(kind: str, params: dict) -> tuple[dict, list[str], list[str]]:
     except ValueError as exc:
         return params, [str(exc)], []
     params = {key: value for key, value in params.items() if not guards.is_blank(value)}
-    layer_key = {"pile": "layers", "wall": "backfill_layers"}.get(kind)
+    layer_key = {"pile": "layers", "wall": "backfill_layers", "slope": "stratigraphy"}.get(kind)
     if isinstance(params.get(layer_key), (list, tuple)):
         params[layer_key] = [{key: value for key, value in layer.items() if not guards.is_blank(value)}
                              if isinstance(layer, dict) else layer for layer in params[layer_key]]
@@ -1079,7 +1079,7 @@ def run_wall_analysis(params: dict) -> dict:
 
 def export_foundation_pdf(analysis: dict, out_path: str,
                           project="DesignApp", job_ref="",
-                          calc_by="", checked_by="") -> str:
+                          calc_by="", checked_by="", client="") -> str:
     """
     Generate PDF calculation sheet for foundation bearing capacity → out_path.
 
@@ -1096,62 +1096,62 @@ def export_foundation_pdf(analysis: dict, out_path: str,
     from exporters.report_pdf import generate_foundation_report
     generate_foundation_report(out_path, analysis,
                                project=project, job_ref=job_ref,
-                               calc_by=calc_by, checked_by=checked_by)
+                               calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
 def export_foundation_docx(analysis: dict, out_path: str,
                            project="DesignApp", job_ref="",
-                           calc_by="", checked_by="") -> str:
+                           calc_by="", checked_by="", client="") -> str:
     """Generate Word calculation sheet for foundation → out_path."""
     from exporters.report_docx import generate_foundation_report_docx
     generate_foundation_report_docx(out_path, analysis,
                                     project=project, job_ref=job_ref,
-                                    calc_by=calc_by, checked_by=checked_by)
+                                    calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
 def export_wall_pdf(analysis: dict, out_path: str,
                     project="DesignApp", job_ref="",
-                    calc_by="", checked_by="") -> str:
+                    calc_by="", checked_by="", client="") -> str:
     """Generate PDF calculation sheet for retaining wall → out_path."""
     from exporters.report_pdf import generate_wall_report
     generate_wall_report(out_path, analysis,
                          project=project, job_ref=job_ref,
-                         calc_by=calc_by, checked_by=checked_by)
+                         calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
 def export_wall_docx(analysis: dict, out_path: str,
                      project="DesignApp", job_ref="",
-                     calc_by="", checked_by="") -> str:
+                     calc_by="", checked_by="", client="") -> str:
     """Generate Word calculation sheet for retaining wall → out_path."""
     from exporters.report_docx import generate_wall_report_docx
     generate_wall_report_docx(out_path, analysis,
                               project=project, job_ref=job_ref,
-                              calc_by=calc_by, checked_by=checked_by)
+                              calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
 def export_sheet_pile_pdf(analysis: dict, out_path: str,
                           project="DesignApp", job_ref="",
-                          calc_by="", checked_by="") -> str:
+                          calc_by="", checked_by="", client="") -> str:
     """Generate PDF calculation sheet for sheet pile analysis → out_path."""
     from exporters.report_pdf import generate_sheet_pile_report
     generate_sheet_pile_report(out_path, analysis,
                                project=project, job_ref=job_ref,
-                               calc_by=calc_by, checked_by=checked_by)
+                               calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
 def export_sheet_pile_docx(analysis: dict, out_path: str,
                            project="DesignApp", job_ref="",
-                           calc_by="", checked_by="") -> str:
+                           calc_by="", checked_by="", client="") -> str:
     """Generate Word calculation sheet for sheet pile analysis → out_path."""
     from exporters.report_docx import generate_sheet_pile_report_docx
     generate_sheet_pile_report_docx(out_path, analysis,
                                     project=project, job_ref=job_ref,
-                                    calc_by=calc_by, checked_by=checked_by)
+                                    calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
@@ -1174,23 +1174,23 @@ def export_sheet_pile_plot_png(analysis: dict, dpi: int = 150) -> bytes:
 
 def export_pile_pdf(analysis: dict, out_path: str,
                     project="DesignApp", job_ref="",
-                    calc_by="", checked_by="") -> str:
+                    calc_by="", checked_by="", client="") -> str:
     """Generate PDF calculation sheet for pile axial capacity → out_path."""
     from exporters.report_pdf import generate_pile_report
     generate_pile_report(out_path, analysis,
                          project=project, job_ref=job_ref,
-                         calc_by=calc_by, checked_by=checked_by)
+                         calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
 def export_pile_docx(analysis: dict, out_path: str,
                      project="DesignApp", job_ref="",
-                     calc_by="", checked_by="") -> str:
+                     calc_by="", checked_by="", client="") -> str:
     """Generate Word calculation sheet for pile axial capacity → out_path."""
     from exporters.report_docx import generate_pile_report_docx
     generate_pile_report_docx(out_path, analysis,
                               project=project, job_ref=job_ref,
-                              calc_by=calc_by, checked_by=checked_by)
+                              calc_by=calc_by, checked_by=checked_by, client=client)
     return out_path
 
 
@@ -1270,6 +1270,7 @@ def export_project_pdf(
     job_ref   : str = "—",
     calc_by   : str = "DesignApp",
     checked_by: str = "—",
+    client    : str = "",
 ) -> str:
     """
     Unified multi-section PDF combining all completed analyses.
@@ -1291,7 +1292,7 @@ def export_project_pdf(
     generate_project_report(
         analyses=analyses, out_path=out_path,
         project=project, job_ref=job_ref,
-        calc_by=calc_by, checked_by=checked_by,
+        calc_by=calc_by, checked_by=checked_by, client=client,
     )
     return out_path
 
@@ -2137,7 +2138,7 @@ def _slope_model_errors(params: dict) -> list:
     return errs
 
 
-def _export_slope_report(writer, analysis, out_path, project, job_ref, calc_by, checked_by):
+def _export_slope_report(writer, analysis, out_path, project, job_ref, calc_by, checked_by, client):
     soil, slope, _, _, layers, water, load = _rebuild_context(analysis)
     sr = _rebuild_search_result(analysis)
     combos = [SimpleNamespace(**analysis[name]) for name in ("comb1", "comb2")]
@@ -2151,21 +2152,21 @@ def _export_slope_report(writer, analysis, out_path, project, job_ref, calc_by, 
     slices = [SimpleNamespace(x=row["x"], b=row["width"], alpha=math.radians(row["alpha"]),
                               weight=row["weight_total"]) for row in analysis["slice_data"]]
     writer(out_path, soil, slope, sr, verification, slices, ru=sr.ru, project=project,
-           job_ref=job_ref, calc_by=calc_by, checked_by=checked_by,
+           job_ref=job_ref, calc_by=calc_by, checked_by=checked_by, client=client,
            check_lines=slope_check_lines(analysis), calculation_basis=analysis.get("calculation_basis"),
            plot_context=_plot_context(analysis, layers, water, load))
     return out_path
 
 
 def export_pdf(analysis: dict, out_path: str,
-               project="DesignApp", job_ref="", calc_by="", checked_by="") -> str:
+               project="DesignApp", job_ref="", calc_by="", checked_by="", client="") -> str:
     from exporters.report_pdf import generate_slope_report
     return _export_slope_report(generate_slope_report, analysis, out_path,
-                                project, job_ref, calc_by, checked_by)
+                                project, job_ref, calc_by, checked_by, client)
 
 
 def export_docx(analysis: dict, out_path: str,
-                project="DesignApp", job_ref="", calc_by="", checked_by="") -> str:
+                project="DesignApp", job_ref="", calc_by="", checked_by="", client="") -> str:
     from exporters.report_docx import generate_slope_report_docx
     return _export_slope_report(generate_slope_report_docx, analysis, out_path,
-                                project, job_ref, calc_by, checked_by)
+                                project, job_ref, calc_by, checked_by, client)

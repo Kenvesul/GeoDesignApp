@@ -318,3 +318,14 @@ def test_not_assessed_is_amber_and_counted_separately(window):
     assert dashboard.cards["Foundation"]["completed"] and dashboard.cards["Foundation"]["passes"] is None
     assert "NOT ASSESSED: 1" in dashboard.summary_banner.text()
     assert dashboard.export_project_button.isEnabled()
+
+
+def test_blank_cohesion_in_a_slope_layer_is_zero():
+    """It gave a Python message instead of a result."""
+    def run(c, phi=25):
+        return api.run_slope_analysis({**SLOPE, "stratigraphy": [dict(gamma=19, phi_k=phi, c_k=c, depth_bottom=4),
+                                                                 dict(gamma=19, phi_k=30, c_k=5, depth_bottom="")]})
+    blank, zero = run(""), run(0)
+    assert blank["ok"] and blank["fos_char"] == zero["fos_char"]
+    refused = run(5, phi="")
+    assert not refused["ok"] and "Layer 1" in refused["error"] and "friction" in refused["error"]

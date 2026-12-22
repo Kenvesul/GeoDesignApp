@@ -213,6 +213,7 @@ class PilePage(AnalysisPage):
         self.output_tabs.addTab(self.plot_canvas, "Pile Profile & Shaft Diagram")
 
         self.layer_results_table = QTableWidget(0, 8)
+        self.layer_results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.layer_results_table.setHorizontalHeaderLabels(
             ["Layer", "Type", "z_top–z_bot (m)", "σ'_v,mean (kPa)", "α", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
         )
@@ -221,6 +222,7 @@ class PilePage(AnalysisPage):
         right_layout.addWidget(self.output_tabs, 1)
 
         self.results_table = QTableWidget(2, 7)
+        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setHorizontalHeaderLabels(
             ["Combination", "γ_b / γ_s", "F_c,d (kN)", "R_b,d (kN)", "R_s,d (kN)", "R_c,d (kN)", "η / Pass"]
         )
@@ -521,6 +523,7 @@ class PilePage(AnalysisPage):
             "job_ref": self._project_meta.get("job_ref", ""),
             "calc_by": self._project_meta.get("calc_by", ""),
             "checked_by": self._project_meta.get("checked_by", ""),
+            "client": self._project_meta.get("client", ""),
         }
 
     def export_pdf(self) -> None:

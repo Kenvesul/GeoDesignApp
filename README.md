@@ -3,18 +3,17 @@
 > [!WARNING]
 > **AI-BUILT TEST VERSION. Not checked by a geotechnical engineer. Do not use for design.**
 >
-> AI tools wrote and checked most of the changes on this branch
-> (`codex/engineering-verification`). It is for testing and feedback only. `main` will be developed from the results.
+> AI tools wrote and checked most of this software. It is for testing and feedback only.
 > Check every result by hand or with other software, and recalculate old projects from their inputs.
 
-On 21 December 2026 the strict audit returned 0 HOLD and 19 REVIEW flags: 13 are explained in the
+On 22 December 2026 the strict audit returned 0 HOLD and 19 REVIEW flags: 13 are explained in the
 [correction report](docs/ENGINEERING_CORRECTIONS.md) and 6 are values less cautious than a
 [published example](docs/VALIDATION.md). See also the [original audit](docs/ENGINEERING_VERIFICATION.md).
 
 ## Test this version and send feedback
 
 ```powershell
-git clone --branch codex/engineering-verification https://github.com/Kenvesul/GeoDesignApp.git
+git clone https://github.com/Kenvesul/GeoDesignApp.git
 ```
 
 Then follow [Quick Start](#quick-start). Report problems as a [GitHub issue](https://github.com/Kenvesul/GeoDesignApp/issues)
@@ -57,7 +56,7 @@ GeoDesignApp is a teaching and calculation-exploration application with five geo
 - **Separate earthquake screen**: The slope page keeps the supplied kh/kv and numerical target distinct from TBDY 2018 compliance, which is not assessed.
 
 - **Project Command Center (`Dashboard`)**: Shared project title block (Project, Job Ref, Client/Site, Engineer, Checker) synced automatically to all 5 modules, live result-status cards with one-click tab navigation, **Load Sample Project**, **Run All Modules**, and **Export Unified Project PDF**.
-- **Project Persistence (`.geoproj`)**: Validate all five modules before opening files. Save writes and flushes a temporary file before replacing the project (`Ctrl+S` / `Ctrl+O`). [Limits, backups and release checks](docs/RELEASE.md).
+- **Project Persistence (`.geoproj`)**: Validate all five modules before opening files. Save writes and flushes a temporary file before replacing the project (`Ctrl+S` / `Ctrl+O`). Asks before unsaved changes are lost. [Limits, backups and release checks](docs/RELEASE.md).
 - **Interactive Engineering Plots**: Embedded `NavigationToolbar2QT` (zoom, pan, home, save) across every visual canvas, plus multi-view tabs (e.g., Cross-Section, FoS Contour Heatmap with rejected-region shading, Slice Audit Table, and Search Diagnostics).
 - **Light & Dark Engineering Themes**: Cohesive QSS styling for both light and dark modes (`View → Dark Mode`, `Ctrl+D`), persisted automatically to `~/.designapp/prefs.json`.
 - **Input Guard Rails**: Every field has an accepted and a usual range (tooltips, red and amber borders). Cases outside a method's limits show **NOT ASSESSED** instead of PASS. See `docs/INPUT_LIMITS.md`.

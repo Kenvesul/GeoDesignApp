@@ -45,6 +45,7 @@ from docx.oxml import OxmlElement
 from core.design_basis import AI_LABEL
 from exporters import verdict
 from exporters.footing_rows import footing_load_rows
+from exporters.text import printable
 from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
 from exporters.wall_rows import ka_text, wall_input_rows
 
@@ -115,7 +116,7 @@ def _cell_para(cell,
     para.alignment = align
     para.paragraph_format.space_before = Pt(1)
     para.paragraph_format.space_after  = Pt(1)
-    run  = para.add_run(text)
+    run  = para.add_run(printable(text))
     run.bold   = bold
     run.italic = italic
     run.font.size = Pt(size_pt)
@@ -124,6 +125,10 @@ def _cell_para(cell,
 
 
 # ── Document-level helpers ───────────────────────────────────────────────────
+
+def _paragraph(doc, text, style=None):
+    return doc.add_paragraph(printable(text), style=style)
+
 
 def _apply_normal_style(doc: Document) -> None:
     """Override Normal style: Arial 10 pt, tight spacing."""
@@ -148,7 +153,7 @@ def _section_heading(doc: Document, text: str) -> None:
     para = doc.add_paragraph()
     para.paragraph_format.space_before = Pt(10)
     para.paragraph_format.space_after  = Pt(4)
-    run  = para.add_run(text)
+    run  = para.add_run(printable(text))
     run.bold = True
     run.font.size = Pt(11)
     run.font.color.rgb = RGBColor.from_string(_C_HEADER_BG)
@@ -172,7 +177,8 @@ def _header_table(doc: Document,
                   calc_by: str,
                   checked_by: str,
                   date: str,
-                  title: str = "Slope Stability") -> None:
+                  title: str = "Slope Stability",
+                  client: str = "") -> None:
     """
     Two-column metadata block at the top of the document.
 
@@ -180,8 +186,9 @@ def _header_table(doc: Document,
         | DesignApp — Slope Stability   | Project: <name>     |
         | EC7 EN 1997-1:2004 — DA1      | Job Ref: <ref>      |
         | Date: <date>                  | Calc: <x>  Chk: <y> |
+    A fourth row names the client or site if one was entered.
     """
-    tbl = doc.add_table(rows=3, cols=2)
+    tbl = doc.add_table(rows=4 if client else 3, cols=2)
     tbl.alignment = WD_TABLE_ALIGNMENT.LEFT
     col_w = [Cm(9.5), Cm(9.5)]
 
@@ -211,6 +218,11 @@ def _header_table(doc: Document,
     _cell_para(row2.cells[1],
                f"Calc: {calc_by}   Chk: {checked_by}",
                align=WD_ALIGN_PARAGRAPH.RIGHT)
+
+    if client:
+        for cell in tbl.rows[3].cells:
+            _set_cell_bg(cell, _C_SUBHDR_BG)
+        _cell_para(tbl.rows[3].cells[0], f"Client / Site: {client}")
 
     # Set column widths
     for i, row in enumerate(tbl.rows):
@@ -415,7 +427,7 @@ def _calculation_record(doc, basis):
     _section_heading(doc, "Calculation basis and checks")
     lines = (basis or {}).get("lines") or ["Calculation basis unavailable. Recalculate before review."]
     for line in lines:
-        doc.add_paragraph(line, style="Normal")
+        _paragraph(doc, line, style="Normal")
 
 
 def generate_slope_report_docx(
@@ -430,6 +442,7 @@ def generate_slope_report_docx(
     job_ref:        str   = "",
     calc_by:        str   = "",
     checked_by:     str   = "",
+    client:         str   = "",
     date:           str   = "",
     check_lines:    list[str] | None = None,
     plot_context: dict | None = None,
@@ -488,7 +501,7 @@ def generate_slope_report_docx(
     section.bottom_margin = Cm(2.0)
 
     # ── 1. Header block ──────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date, client=client)
 
     # ── 2. Input parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters")
@@ -497,10 +510,10 @@ def generate_slope_report_docx(
     # ── 3. EC7 DA1 verification ──────────────────────────────────────────────
     _section_heading(doc, "2.  EC7 DA1 Verification  (EN 1997-1:2004 §2.4.7.3)")
     _da1_table(doc, verification)
-    doc.add_paragraph(f"DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only")
+    _paragraph(doc, f"DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only")
     _verdict_paragraph(doc, verification)
     for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
-        doc.add_paragraph(line)
+        _paragraph(doc, line)
 
     # ── 4. Slice summary ─────────────────────────────────────────────────────
     _section_heading(doc, "3.  Slice Summary  (Bishop 1955 — first 12 slices)")
@@ -526,12 +539,12 @@ def generate_slope_report_docx(
         os.unlink(tmp_path)
 
     except Exception as exc:  # graceful degradation — figure is optional
-        note = doc.add_paragraph(f"[Figure not available: {exc}]")
+        note = _paragraph(doc, f"[Figure not available: {exc}]")
         note.runs[0].italic = True
 
     # ── Footer note ──────────────────────────────────────────────────────────
     doc.add_paragraph()
-    footer_para = doc.add_paragraph(
+    footer_para = _paragraph(doc,
         "Generated by DesignApp · Eurocode 7 EN 1997-1:2004 · "
         "Results are characteristic unless noted.  "
         "Verify all inputs before using for design."
@@ -555,6 +568,7 @@ def generate_foundation_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 DA1 foundation analysis.
@@ -592,7 +606,7 @@ def generate_foundation_report_docx(
     date_str = datetime.date.today().strftime("%d %b %Y")
 
     # ── Header ───────────────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Foundation Bearing Capacity")
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Foundation Bearing Capacity", client=client)
 
     # ── 1. Input Parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters  (EC7 §6)")
@@ -676,7 +690,7 @@ def generate_foundation_report_docx(
                 _cell_para(cell, txt, bold=last, fg=(_C_PASS if ok else _C_FAIL) if last else None,
                            align=WD_ALIGN_PARAGRAPH.CENTER)
                 _set_cell_borders(cell)
-        doc.add_paragraph(
+        _paragraph(doc,
             "Vertical load taken as Gk only; base friction 2/3 of the design friction angle, "
             "cohesion and passive resistance ignored (undrained: min(A' cu,d, 0.4 V)).")
 
@@ -718,7 +732,7 @@ def generate_foundation_report_docx(
 
     # ── Footer ───────────────────────────────────────────────────────────────
     doc.add_paragraph()
-    fp = doc.add_paragraph(
+    fp = _paragraph(doc,
         "Generated by DesignApp · Eurocode 7 EN 1997-1:2004 · "
         "Verify all inputs before use for design."
     )
@@ -730,7 +744,7 @@ def generate_foundation_report_docx(
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for w in analysis["warnings"]:
-            doc.add_paragraph(f"• {w}", style="Normal")
+            _paragraph(doc, f"• {w}", style="Normal")
 
     _save(doc, filepath)
 
@@ -746,6 +760,7 @@ def generate_wall_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 DA1 retaining wall.
@@ -779,7 +794,7 @@ def generate_wall_report_docx(
     date_str = datetime.date.today().strftime("%d %b %Y")
 
     # ── Header ───────────────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Retaining Wall")
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Retaining Wall", client=client)
 
     # ── 1. Input Parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters  (EC7 §9)")
@@ -832,7 +847,7 @@ def generate_wall_report_docx(
 
     design = (analysis.get("stem") or {}).get("design") or {}
     if design:
-        doc.add_paragraph("Stem base, factored design actions: " + "  |  ".join(
+        _paragraph(doc, "Stem base, factored design actions: " + "  |  ".join(
             f"{analysis[key]['label']}: M_Ed = {d['M_Ed']} kN·m/m, V_Ed = {d['V_Ed']} kN/m"
             for key, d in design.items()))
 
@@ -847,7 +862,7 @@ def generate_wall_report_docx(
 
     # ── Footer ───────────────────────────────────────────────────────────────
     doc.add_paragraph()
-    fp = doc.add_paragraph(
+    fp = _paragraph(doc,
         "Generated by DesignApp · Eurocode 7 EN 1997-1:2004 · "
         "Verify all inputs before use for design."
     )
@@ -859,7 +874,7 @@ def generate_wall_report_docx(
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for w in analysis["warnings"]:
-            doc.add_paragraph(f"• {w}", style="Normal")
+            _paragraph(doc, f"• {w}", style="Normal")
 
     _save(doc, filepath)
 
@@ -871,6 +886,7 @@ def generate_sheet_pile_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 DA1 sheet pile analysis.
@@ -887,7 +903,7 @@ def generate_sheet_pile_report_docx(
     section.bottom_margin = Cm(2.0)
 
     date_str = datetime.date.today().strftime("%d %b %Y")
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Sheet Pile")
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Sheet Pile", client=client)
 
     wall = analysis.get("wall", {})
 
@@ -950,9 +966,9 @@ def generate_sheet_pile_report_docx(
             _set_cell_borders(cell)
     doc.add_paragraph()
 
-    doc.add_paragraph(f"Design embedment {analysis.get('d_design', '—')} m, set by "
+    _paragraph(doc, f"Design embedment {analysis.get('d_design', '—')} m, set by "
                       f"{analysis.get('governing_combination') or analysis.get('governing', '—')}.")
-    doc.add_paragraph(f"M_max,d (kN·m/m): largest value {analysis.get('M_max_design', '—')}, "
+    _paragraph(doc, f"M_max,d (kN·m/m): largest value {analysis.get('M_max_design', '—')}, "
                       f"{analysis.get('z_Mmax_design', '—')} m below the {moment_level(analysis)}.")
     _section_heading(doc, "3.  Verdict")
     vp = doc.add_paragraph()
@@ -966,7 +982,7 @@ def generate_sheet_pile_report_docx(
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for warning in analysis["warnings"]:
-            doc.add_paragraph(f"• {warning}", style="Normal")
+            _paragraph(doc, f"• {warning}", style="Normal")
 
     try:
         import matplotlib.pyplot as plt
@@ -991,6 +1007,7 @@ def generate_pile_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 §7 axial pile capacity.
@@ -1007,7 +1024,7 @@ def generate_pile_report_docx(
     section.bottom_margin = Cm(2.0)
 
     date_str = datetime.date.today().strftime("%d %b %Y")
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Axial Pile Capacity")
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Axial Pile Capacity", client=client)
 
     pile = analysis.get("pile", {})
 
@@ -1122,6 +1139,6 @@ def generate_pile_report_docx(
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for warning in analysis["warnings"]:
-            doc.add_paragraph(f"• {warning}", style="Normal")
+            _paragraph(doc, f"• {warning}", style="Normal")
 
     _save(doc, filepath)

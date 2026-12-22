@@ -21,6 +21,8 @@ would identify the publisher, not certify the engineering methods. The
   replacement leaves the existing project intact. Keep backups: this is not a
   guarantee against disk failure, power loss, concurrent edits or network
   filesystem behavior. A failed Save As does not redirect later saves.
+- Closing the app and a new, opened or sample project ask first if inputs changed
+  since the last save. Cancel changes nothing.
 - ReportLab paragraphs treat input and warning text as plain text, including
   angle brackets and ampersands. Tests extract the combined PDF and check the
   cover and each module. Review the exported layout before issue.

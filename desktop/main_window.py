@@ -104,6 +104,7 @@ class MainWindow(QMainWindow):
         self._build_menu()
         self._project_template = self.export_project_state()
         self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
+        self._saved_state = self._project_template
 
     # ── Status bar & Menus ───────────────────────────────────────────────────
 
@@ -297,12 +298,37 @@ class MainWindow(QMainWindow):
                 page.soil_picker.setCurrentIndex(0)
             page.load_state(project["modules"][name])
 
+    def has_unsaved_changes(self) -> bool:
+        return self.export_project_state() != self._saved_state
+
+    def _may_discard(self) -> bool:
+        """Ask before inputs are lost. False means: stop and change nothing."""
+        if not self.has_unsaved_changes():
+            return True
+        answer = QMessageBox.question(
+            self, "Unsaved changes",
+            "This project has changes that are not saved. Save them first?",
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        if answer == QMessageBox.Save:
+            self.save_project()
+            return not self.has_unsaved_changes()       # still there if saving was cancelled or failed
+        return answer == QMessageBox.Discard
+
+    def closeEvent(self, event) -> None:
+        if self._may_discard():
+            super().closeEvent(event)
+        else:
+            event.ignore()
+
     def new_project(self) -> None:
+        if not self._may_discard():
+            return
         fresh = dict(self._project_template, metadata={
             "project": "Untitled Geotechnical Project", "job_ref": "", "client": "",
             "calc_by": "", "checked_by": "",
         })
         self.load_project_state(fresh)
+        self._saved_state = self.export_project_state()
         self._project_path = None
         self.setWindowTitle("GeoDesignApp — Eurocode 7 Geotechnical Suite")
         self.statusBar().showMessage("Started new project.")
@@ -314,11 +340,13 @@ class MainWindow(QMainWindow):
         message.exec()
 
     def _save_to(self, path: Path) -> None:
+        state = self.export_project_state()
         try:
-            project_file.save(path, self.export_project_state(), self._project_template)
+            project_file.save(path, state, self._project_template)
         except (OSError, ValueError, TypeError, OverflowError) as exc:
             self._project_error("Save", exc)
             return
+        self._saved_state = state
         self._project_path = path
         self.setWindowTitle(f"GeoDesignApp — {path.name}")
         self.statusBar().showMessage(f"Saved project to {path}")
@@ -339,6 +367,8 @@ class MainWindow(QMainWindow):
         self._save_to(Path(path))
 
     def open_project(self) -> None:
+        if not self._may_discard():
+            return
         path, _ = QFileDialog.getOpenFileName(
             self, "Open GeoDesignApp Project", "",
             "GeoDesignApp Project (*.geoproj *.json);;All Files (*)",
@@ -348,6 +378,7 @@ class MainWindow(QMainWindow):
         try:
             data = project_file.read(Path(path))
             self.load_project_state(data)
+            self._saved_state = self.export_project_state()
             self._project_path = Path(path)
             self.setWindowTitle(f"GeoDesignApp — {self._project_path.name}")
             self.statusBar().showMessage(f"Loaded project from {self._project_path}")
@@ -362,6 +393,8 @@ class MainWindow(QMainWindow):
             self._project_error("Open", exc)
 
     def load_sample_project(self) -> None:
+        if not self._may_discard():
+            return
         sample = {
             "metadata": {
                 "project": "EC7 Benchmark Demonstration Project",
@@ -417,6 +450,7 @@ class MainWindow(QMainWindow):
         for name, state in sample["modules"].items():
             sample["modules"][name] = {**self._project_template["modules"][name], **state}
         self.load_project_state(sample)
+        self._saved_state = self.export_project_state()
         self._project_path = None
         self.setWindowTitle("GeoDesignApp — EC7 Benchmark Demonstration Project")
         self.statusBar().showMessage("Loaded sample EC7 benchmark project across all 5 modules.")
@@ -454,6 +488,7 @@ class MainWindow(QMainWindow):
                 job_ref=meta["job_ref"] or "—",
                 calc_by=meta["calc_by"] or "GeoDesignApp",
                 checked_by=meta["checked_by"] or "—",
+                client=meta["client"],
             )
             self.statusBar().showMessage(f"Exported unified project PDF ({len(analyses)} sections) → {path}")
             QMessageBox.information(

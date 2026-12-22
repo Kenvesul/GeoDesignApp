@@ -38,7 +38,7 @@ install the result, pack it again and sign it with your own certificate. No key 
 | kiwisolver | BSD 3-Clause | own folder |
 | lxml, with libxml2, libxslt, zlib and libiconv | BSD 3-Clause; libiconv is LGPL 2.1 | own folder, `LGPL-2.1.txt` |
 | matplotlib, with its fonts, Qhull, FreeType and Anti-Grain Geometry | Matplotlib licence (PSF based) and others | own folder, `Matplotlib-and-others.txt` |
-| numpy, with OpenBLAS | BSD 3-Clause and others | own folder |
+| numpy, with OpenBLAS, LAPACK, Dragon4 and the GCC runtime library | BSD 3-Clause, MIT and others; the GCC library is GPL 3.0 with an exception that allows any licence for the program | own folder |
 | packaging | Apache 2.0 or BSD 2-Clause | own folder |
 | pillow, with its image libraries | MIT-CMU and others | own folder |
 | pyparsing | MIT | own folder |

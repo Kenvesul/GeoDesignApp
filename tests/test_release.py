@@ -1,4 +1,5 @@
 """Check release inputs and negative signing paths without any signing keys."""
+from importlib import metadata
 import os
 from pathlib import Path
 import re
@@ -8,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from tools.build_windows import leave_out_unused, write_manifest
+from tools.build_windows import leave_out_unused, licence_files, write_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,6 +60,15 @@ def test_licence_texts_are_complete():
                              ("LGPL-2.1", "GNU LESSER GENERAL PUBLIC LICENSE", "That's all there is to it!")):
         text = (folder / f"{name}.txt").read_text(encoding="utf-8").strip()
         assert text.startswith(start) and text.endswith(end), name
+
+
+def test_every_licence_text_of_a_package_is_collected():
+    """numpy keeps one as dragon4_LICENSE.txt, which a search for names that start with LICENSE misses."""
+    dist = metadata.distribution("numpy")
+    found = {item.as_posix() for item in licence_files(dist.files)}
+    assert {f.as_posix() for f in dist.files if ".dist-info/licenses/" in f.as_posix()} <= found
+    assert any(name.endswith("dragon4_LICENSE.txt") for name in found)
+    assert not list(licence_files(f for f in metadata.files("shiboken6") if "Commercial" in f.name))
 
 
 def test_package_leaves_out_files_with_extra_conditions(tmp_path):

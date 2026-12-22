@@ -54,6 +54,7 @@ from core.slicer            import Slice
 from exporters              import verdict
 from exporters.footing_rows import footing_load_rows
 from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
+from exporters.text         import printable
 from exporters.wall_rows    import ka_text, wall_input_rows
 from exporters.plot_slope   import plot_slope_stability
 
@@ -96,8 +97,25 @@ pdfmetrics.registerFontFamily("DejaVuSans", normal="DejaVuSans", bold="DejaVuSan
 
 def _plain(value, style):
     """Use one plain-text boundary for ReportLab's markup-aware paragraph parser."""
-    text = "".join(c if c.isprintable() or c in "\n\r\t" else " " for c in str(value))
-    return Paragraph(escape(text), style)
+    return Paragraph(escape(printable(value)), style)
+
+
+def _result(passes, st, words=("PASS", "FAIL")):
+    """Table entry in the colour of the result. A TEXTCOLOR in the table style does not reach a paragraph."""
+    colour = colors.HexColor(verdict.COLOUR[verdict.PASS if passes else verdict.FAIL])
+    return _plain(words[not passes], ParagraphStyle("result", parent=st["cell_bold"], textColor=colour))
+
+
+def _figure(fig, dpi):
+    """Matplotlib figure at the largest size that fits the page. Height and width keep the same scale."""
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+    buf.seek(0)
+    picture = Image(buf)
+    scale = min(INNER_W / picture.imageWidth, 0.6 * PAGE_H / picture.imageHeight)
+    picture.drawWidth, picture.drawHeight = scale * picture.imageWidth, scale * picture.imageHeight
+    return picture
 
 
 def _styles():
@@ -150,7 +168,7 @@ def _styles():
 
 
 def _header_table(project: str, job_ref: str, calc_by: str, checked_by: str, st,
-                  title: str = "Slope Stability") -> Table:
+                  title: str = "Slope Stability", client: str = "") -> Table:
     """Builds the project/job header block table."""
     today = date.today().strftime("%d %b %Y")
     data = [
@@ -161,12 +179,14 @@ def _header_table(project: str, job_ref: str, calc_by: str, checked_by: str, st,
          _plain(f"Calc by: {calc_by}", st["body"]),
          _plain(f"Checked: {checked_by}", st["body"])],
     ]
+    if client:
+        data.append([_plain(f"Client / Site: {client}", st["body"]), "", ""])
     col_w = [INNER_W * 0.55, INNER_W * 0.25, INNER_W * 0.20]
     t = Table(data, colWidths=col_w)
     t.setStyle(TableStyle([
-        ("BACKGROUND",  (0, 0), (-1, 0), _LIGHT_BLUE),
+        ("BACKGROUND",  (0, 0), (-1, -1), _LIGHT_BLUE),
         ("TEXTCOLOR",   (0, 0), (-1, 0), _DARK_BLUE),
-        ("BACKGROUND",  (0, 1), (-1, 1), _LIGHT_BLUE),
+        *([("SPAN", (0, 2), (-1, 2))] if client else []),
         ("BOX",         (0, 0), (-1, -1), 0.5, _DARK_BLUE),
         ("GRID",        (0, 0), (-1, -1), 0.3, _MID_BLUE),
         ("VALIGN",      (0, 0), (-1, -1), "MIDDLE"),
@@ -228,10 +248,6 @@ def _ec7_results_table(verification: VerificationResult, st) -> Table:
     c1 = verification.comb1
     c2 = verification.comb2
 
-    def verdict(passes):
-        return _plain("PASS" if passes else "FAIL",
-                         st["cell_bold"] if passes else st["cell_bold"])
-
     data = [
         [_plain(h, st["cell_bold"]) for h in
          ["Combination", "γ_φ", "φ'_d (°)", "c'_d (kPa)", "FoS_d", "Result"]],
@@ -240,35 +256,29 @@ def _ec7_results_table(verification: VerificationResult, st) -> Table:
          _plain(f"{c1.phi_d:.2f}", st["cell"]),
          _plain(f"{c1.c_d:.2f}", st["cell"]),
          _plain(f"{c1.fos_d:.4f}", st["cell_bold"]),
-         verdict(c1.passes)],
+         _result(c1.passes, st)],
         [_plain("DA1-C2 (M2)", st["cell"]),
          _plain(f"{c2.gamma_phi:.2f}", st["cell"]),
          _plain(f"{c2.phi_d:.2f}", st["cell"]),
          _plain(f"{c2.c_d:.2f}", st["cell"]),
          _plain(f"{c2.fos_d:.4f}", st["cell_bold"]),
-         verdict(c2.passes)],
+         _result(c2.passes, st)],
     ]
 
     col_w = [INNER_W*0.22, INNER_W*0.10, INNER_W*0.14,
              INNER_W*0.14, INNER_W*0.16, INNER_W*0.24]
     t = Table(data, colWidths=col_w)
 
-    c1_color = _PASS_GREEN if c1.passes else _FAIL_RED
-    c2_color = _PASS_GREEN if c2.passes else _FAIL_RED
-
     t.setStyle(TableStyle([
         ("BACKGROUND",   (0, 0), (-1, 0), _LIGHT_BLUE),
         ("TEXTCOLOR",    (0, 0), (-1, 0), _DARK_BLUE),
         ("BACKGROUND",   (0, 1), (-1, 1), _GREY),
         ("BACKGROUND",   (0, 2), (-1, 2), _WHITE),
-        ("TEXTCOLOR",    (-1, 1), (-1, 1), c1_color),
-        ("TEXTCOLOR",    (-1, 2), (-1, 2), c2_color),
         ("BOX",          (0, 0), (-1, -1), 0.5, _DARK_BLUE),
         ("GRID",         (0, 0), (-1, -1), 0.3, colors.grey),
         ("VALIGN",       (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING",   (0, 0), (-1, -1), 3),
         ("BOTTOMPADDING",(0, 0), (-1, -1), 3),
-        ("FONTNAME",     (-1, 1), (-1, 2), "DejaVuSans-Bold"),
     ]))
     return t
 
@@ -375,6 +385,7 @@ def generate_slope_report(
     job_ref         : str   = "—",
     calc_by         : str   = "DesignApp",
     checked_by      : str   = "—",
+    client      : str = "",
     check_lines     : list[str] | None = None,
     plot_context    : dict | None = None,
     calculation_basis: dict | None = None,
@@ -408,7 +419,7 @@ def generate_slope_report(
     story = []
 
     # ── 1. Header ─────────────────────────────────────────────────────────
-    story.append(_header_table(project, job_ref, calc_by, checked_by, st))
+    story.append(_header_table(project, job_ref, calc_by, checked_by, st, client=client))
     story.append(Spacer(1, 4 * mm))
 
     # ── 2. Input parameters ───────────────────────────────────────────────
@@ -441,12 +452,7 @@ def generate_slope_report(
         title="Critical Slip Circle — Bishop Simplified",
         ru=ru, **(plot_context or {}),
     )
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=120, bbox_inches="tight")
-    plt.close(fig)
-    buf.seek(0)
-    img = Image(buf, width=INNER_W, height=INNER_W * 0.45)
-    story.append(img)
+    story.append(_figure(fig, 120))
 
     # ── 7. Warnings ───────────────────────────────────────────────────────
     if verification.warnings:
@@ -470,6 +476,7 @@ def generate_foundation_report(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     PDF calculation sheet for EC7 DA1 foundation bearing capacity + settlement.
@@ -498,7 +505,7 @@ def generate_foundation_report(
     )
     story = []
 
-    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Foundation Bearing Capacity")
+    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Foundation Bearing Capacity", client=client)
     story += [hdr, Spacer(1, 5*mm)]
 
     # ── 1. Input Parameters ─────────────────────────────────────────────────
@@ -543,7 +550,6 @@ def generate_foundation_report(
                    "Utilisation", "Result"]]
     uls_rows = [uls_header]
     for c in [analysis["comb1"], analysis["comb2"]]:
-        ok_str = "PASS" if c.get("bearing_passes", c["passes"]) else "FAIL"
         uls_rows.append([
             _plain(c["label"],             st["cell"]),
             _plain(f"{c['gG']:.2f}",       st["cell"]),
@@ -551,27 +557,21 @@ def generate_foundation_report(
             _plain(f"{c['Vd']:.1f}",       st["cell"]),
             _plain(f"{c['Rd']:.1f}",       st["cell"]),
             _plain(f"{c['utilisation']:.3f}", st["cell_bold"]),
-            _plain(ok_str, st["cell_bold"]),
+            _result(c.get("bearing_passes", c["passes"]), st),
         ])
     uls_t = Table(uls_rows, colWidths=[INNER_W*0.18, INNER_W*0.08, INNER_W*0.08,
                                        INNER_W*0.14, INNER_W*0.14,
                                        INNER_W*0.18, INNER_W*0.20])
-    c1_col, c2_col = (
-        _PASS_GREEN if analysis[k].get("bearing_passes", analysis[k]["passes"]) else _FAIL_RED
-        for k in ("comb1", "comb2"))
     uls_style = TableStyle([
         ("BACKGROUND",   (0,0),(-1,0), _LIGHT_BLUE),
         ("TEXTCOLOR",    (0,0),(-1,0), _DARK_BLUE),
         ("BACKGROUND",   (0,1),(-1,1), _GREY),
         ("BACKGROUND",   (0,2),(-1,2), _WHITE),
-        ("TEXTCOLOR",    (-1,1),(-1,1), c1_col),
-        ("TEXTCOLOR",    (-1,2),(-1,2), c2_col),
         ("BOX",          (0,0),(-1,-1), 0.5, _DARK_BLUE),
         ("GRID",         (0,0),(-1,-1), 0.3, colors.grey),
         ("VALIGN",       (0,0),(-1,-1), "MIDDLE"),
         ("TOPPADDING",   (0,0),(-1,-1), 3),
         ("BOTTOMPADDING",(0,0),(-1,-1), 3),
-        ("FONTNAME",     (-1,1),(-1,2), "DejaVuSans-Bold"),
     ])
     uls_t.setStyle(uls_style)
     story += [uls_t, Spacer(1, 5*mm)]
@@ -586,7 +586,7 @@ def generate_foundation_report(
                 _plain(f"{c['Hd']:.1f}", st["cell"]),
                 _plain(f"{c['R_slide']:.1f}", st["cell"]),
                 _plain(f"{c['sliding_utilisation']:.3f}", st["cell_bold"]),
-                _plain("PASS" if c["sliding_passes"] else "FAIL", st["cell_bold"]),
+                _result(c["sliding_passes"], st),
             ])
         slide_t = Table(slide_rows, colWidths=[INNER_W * 0.20] * 5)
         slide_t.setStyle(uls_style)
@@ -614,7 +614,7 @@ def generate_foundation_report(
             [_plain("SLS limit s_lim", st["cell"]),
              _plain(f"{analysis['s_lim_mm']:.1f}", st["cell"])],
             [_plain("SLS result", st["cell_bold"]),
-             _plain(sls_str, st["cell_bold"])],
+             _plain(sls_str, ParagraphStyle("sls", parent=st["cell_bold"], textColor=sls_colour))],
         ]
         if analysis.get("t_95_years") is not None:
             sls_data.append([
@@ -626,8 +626,6 @@ def generate_foundation_report(
             ("BACKGROUND",     (0,0),(-1,0), _LIGHT_BLUE),
             ("TEXTCOLOR",      (0,0),(-1,0), _DARK_BLUE),
             ("ROWBACKGROUNDS", (0,1),(-1,-1), [_WHITE, _GREY]),
-            ("TEXTCOLOR",      (1,-1),(1,-1), sls_colour),
-            ("FONTNAME",       (1,-1),(1,-1), "DejaVuSans-Bold"),
             ("BOX",            (0,0),(-1,-1), 0.5, _DARK_BLUE),
             ("GRID",           (0,0),(-1,-1), 0.3, colors.grey),
             ("VALIGN",         (0,0),(-1,-1), "MIDDLE"),
@@ -675,6 +673,7 @@ def generate_wall_report(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     PDF calculation sheet for EC7 DA1 retaining wall ULS verification.
@@ -703,7 +702,7 @@ def generate_wall_report(
     )
     story = []
 
-    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Retaining Wall")
+    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Retaining Wall", client=client)
     story += [hdr, Spacer(1, 5*mm)]
 
     # ── 1. Input Parameters ─────────────────────────────────────────────────
@@ -750,19 +749,15 @@ def generate_wall_report(
             _plain(ka_text(c),              st["cell"]),
             _plain(f"{c['Pa']:.1f}",        st["cell"]),
             _plain(f"{sl['fos_d']:.3f}",    st["cell_bold"]),
-            _plain("✓" if sl["passes"] else "✗", st["cell_bold"]),
+            _result(sl["passes"], st, "✓✗"),
             _plain(f"{ov['fos_d']:.3f}",    st["cell_bold"]),
-            _plain("✓" if ov["passes"] else "✗", st["cell_bold"]),
+            _result(ov["passes"], st, "✓✗"),
             _plain(f"{br['utilisation']:.3f}", st["cell_bold"]),
-            _plain("✓" if br["passes"] else "✗", st["cell_bold"]),
-            _plain("PASS" if c["passes"] else "FAIL", st["cell_bold"]),
+            _result(br["passes"], st, "✓✗"),
+            _result(c["passes"], st),
         ])
     cws = [INNER_W*w for w in [.10, .09, .10, .11, .09, .11, .09, .10, .09, .12]]
     da1_t = Table(da1_rows, colWidths=cws)
-    def _pass_col(i, col):
-        return [("TEXTCOLOR", (i,1),(i,2), _PASS_GREEN if col[0] else _FAIL_RED),
-                ("TEXTCOLOR", (i,2),(i,2), _PASS_GREEN if col[1] else _FAIL_RED)]
-    c1, c2 = analysis["comb1"], analysis["comb2"]
     style_cmds = [
         ("BACKGROUND",   (0,0),(-1,0), _LIGHT_BLUE),
         ("TEXTCOLOR",    (0,0),(-1,0), _DARK_BLUE),
@@ -773,10 +768,6 @@ def generate_wall_report(
         ("VALIGN",       (0,0),(-1,-1), "MIDDLE"),
         ("TOPPADDING",   (0,0),(-1,-1), 3),
         ("BOTTOMPADDING",(0,0),(-1,-1), 3),
-        # Overall column colour
-        ("TEXTCOLOR", (-1,1),(-1,1), _PASS_GREEN if c1["passes"] else _FAIL_RED),
-        ("TEXTCOLOR", (-1,2),(-1,2), _PASS_GREEN if c2["passes"] else _FAIL_RED),
-        ("FONTNAME",  (-1,1),(-1,2), "DejaVuSans-Bold"),
     ]
     da1_t.setStyle(TableStyle(style_cmds))
     story += [da1_t, Spacer(1, 5*mm)]
@@ -823,6 +814,7 @@ def generate_sheet_pile_report(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Standalone PDF calculation sheet for sheet pile analysis.
@@ -830,7 +822,7 @@ def generate_sheet_pile_report(
     st = _styles()
     today = date.today().strftime("%d %b %Y")
     _generate_sheet_pile_section(
-        filepath, analysis, project, job_ref, calc_by, checked_by, st, today
+        filepath, analysis, project, job_ref, calc_by, checked_by, st, today, client
     )
 
 
@@ -841,6 +833,7 @@ def generate_pile_report(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Stamped A4 PDF calculation sheet for EC7 §7 axial pile capacity (DA1).
@@ -853,7 +846,7 @@ def generate_pile_report(
     )
     story: list = []
 
-    story.append(_header_table(project, job_ref, calc_by, checked_by, st, "Axial Pile Capacity"))
+    story.append(_header_table(project, job_ref, calc_by, checked_by, st, "Axial Pile Capacity", client=client))
     story.append(Spacer(1, 4 * mm))
     story.append(_plain("Axial Pile Capacity — EC7 §7 DA1 Verification", st["title"]))
     story.append(HRFlowable(width=INNER_W, thickness=1.0, color=_DARK_BLUE))
@@ -951,10 +944,7 @@ def generate_pile_report(
             _plain(f"{c.get('R_s_d', '—')}", st["cell"]),
             _plain(f"{c.get('R_c_d', '—')}", st["cell"]),
             _plain(f"{c.get('utilisation', '—')}", st["cell"]),
-            _plain("PASS" if c_pass else "FAIL", ParagraphStyle(
-                f"pile_{key}", parent=st["cell_bold"],
-                textColor=_PASS_GREEN if c_pass else _FAIL_RED,
-            )),
+            _result(c_pass, st),
         ])
     c_tbl = Table(
         c_rows,
@@ -975,11 +965,7 @@ def generate_pile_report(
     try:
         from exporters.plot_pile import plot_pile_capacity
         fig = plot_pile_capacity(analysis)
-        img_buf = io.BytesIO()
-        fig.savefig(img_buf, format="png", dpi=140, bbox_inches="tight")
-        plt.close(fig)
-        img_buf.seek(0)
-        story.append(Image(img_buf, width=INNER_W, height=INNER_W * 0.58))
+        story.append(_figure(fig, 140))
         story.append(Spacer(1, 3 * mm))
     except Exception:
         pass
@@ -1016,6 +1002,7 @@ def generate_project_report(
     job_ref   : str = "—",
     calc_by   : str = "DesignApp",
     checked_by: str = "—",
+    client      : str = "",
 ) -> None:
     """
     Unified multi-section PDF combining every completed analysis.
@@ -1049,6 +1036,7 @@ def generate_project_report(
     :param job_ref:    Job reference.
     :param calc_by:    Initials of engineer.
     :param checked_by: Initials of checker.
+    :param client:     Client or site, on the cover and in each header.
 
     References
     ----------
@@ -1117,20 +1105,24 @@ def generate_project_report(
                 # Slope requires rebuilding model objects — delegate to api
                 from api import export_pdf as _export_slope_pdf
                 _export_slope_pdf(a, tmp, project=project, job_ref=job_ref,
-                                  calc_by=calc_by, checked_by=checked_by)
+                                  calc_by=calc_by, checked_by=checked_by,
+                                     client=client)
             elif at == "foundation":
                 generate_foundation_report(tmp, a, project=project,
                                            job_ref=job_ref, calc_by=calc_by,
-                                           checked_by=checked_by)
+                                           checked_by=checked_by,
+                                     client=client)
             elif at == "wall":
                 generate_wall_report(tmp, a, project=project, job_ref=job_ref,
-                                     calc_by=calc_by, checked_by=checked_by)
+                                     calc_by=calc_by, checked_by=checked_by,
+                                     client=client)
             elif at == "pile":
                 generate_pile_report(tmp, a, project=project, job_ref=job_ref,
-                                     calc_by=calc_by, checked_by=checked_by)
+                                     calc_by=calc_by, checked_by=checked_by,
+                                     client=client)
             elif at == "sheet_pile":
                 _generate_sheet_pile_section(tmp, a, project, job_ref,
-                                             calc_by, checked_by, st, today)
+                                             calc_by, checked_by, st, today, client)
             else:
                 _generate_unknown_section(tmp, a, lbl, st, today)
             section_files.append((lbl, tmp))
@@ -1156,6 +1148,7 @@ def generate_project_report(
     ]
     meta_data = [
         ["Job reference:", job_ref or "—"],
+        ["Client / Site:", client or "—"],
         ["Date:",          today],
         ["Prepared by:",   calc_by or "—"],
         ["Checked by:",    checked_by or "—"],
@@ -1269,7 +1262,7 @@ def generate_project_report(
 def _generate_sheet_pile_section(
     out_path: str, a: dict,
     project: str, job_ref: str, calc_by: str, checked_by: str,
-    st: dict, today: str,
+    st: dict, today: str, client: str = "",
 ) -> None:
     """
     Minimal one-page PDF for a sheet pile analysis result.
@@ -1286,7 +1279,7 @@ def _generate_sheet_pile_section(
     )
     story = []
 
-    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Sheet Pile")
+    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Sheet Pile", client=client)
     story += [hdr, Spacer(1, 5*mm)]
     story.append(_plain(f"{'Cantilever' if is_cantilever(a) else 'Free-Earth Support'} — EC7 DA1 Results", st["h2"]))
 
@@ -1330,11 +1323,7 @@ def _generate_sheet_pile_section(
     try:
         from exporters.plot_sheet_pile import plot_sheet_pile
         fig = plot_sheet_pile(a)
-        img_buf = io.BytesIO()
-        fig.savefig(img_buf, format="png", dpi=140, bbox_inches="tight")
-        plt.close(fig)
-        img_buf.seek(0)
-        story.append(Image(img_buf, width=INNER_W, height=INNER_W * 0.58))
+        story.append(_figure(fig, 140))
         story.append(Spacer(1, 3 * mm))
     except Exception:
         pass

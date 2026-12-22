@@ -8,10 +8,10 @@ not repeated.
 
 | # | Point | For now |
 |---|---|---|
-| A1 | `main` is what visitors see first on GitHub. It still has the older calculations, without the corrections in [ENGINEERING_CORRECTIONS.md](ENGINEERING_CORRECTIONS.md). | Its README has the AI warning and points to this branch. |
+| A1 | `main` is what visitors see first on GitHub. | Since 22 December 2026 it has the same corrected version as `codex/engineering-verification`, with the same AI warning. |
 | A2 | Who tests, and which modules first? | Open to anyone. |
 | A3 | Is feedback collected in public GitHub issues or privately? | GitHub issues, without project data. |
-| A4 | How do results reach `main`: this whole branch at once, or one module at a time after feedback? | No pull request is open. |
+| A4 | How do later changes reach `main`: the whole test branch at once, or one module at a time after feedback? | The whole branch was merged on 22 December 2026. |
 | A5 | When may the AI warning be removed, and who decides? | It stays until a geotechnical engineer has accepted the software. |
 | A6 | Which certificate and publisher name sign the Windows installer? | Unsigned. The package builds and passes its own check, but testers run the app from source. |
 | A7 | Version number: this branch and `main` both say 3.0. | Testers report the commit. |

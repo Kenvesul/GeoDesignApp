@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("PySide6")
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QAbstractItemView, QFileDialog, QMessageBox
 
+import api
 from desktop import project_file
 from desktop.main_window import MainWindow
 
@@ -164,3 +165,72 @@ def test_failed_open_and_save_as_retain_path_and_title(tmp_path, window, state, 
     assert errors == ["Open", "Save", "Save"]
     assert source.read_bytes() == original
     assert window._project_path == source and window.windowTitle() == title
+
+
+# ── Unsaved changes ───────────────────────────────────────────────────────────
+
+@pytest.fixture
+def asked(monkeypatch):
+    """Answer the question with asked.answer and count how often it came."""
+    class Asked:
+        answer, count = QMessageBox.Cancel, 0
+
+    def question(*args):
+        Asked.count += 1
+        return Asked.answer
+
+    monkeypatch.setattr(QMessageBox, "question", question)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: ("", ""))
+    return Asked
+
+
+ACTIONS = ("new_project", "load_sample_project", "open_project", "close")
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+def test_no_question_without_changes(window, state, asked, action):
+    getattr(window, action)()
+    assert asked.count == 0
+
+
+@pytest.mark.parametrize("change", (
+    lambda w: w.wall_page.h_field.setText("7.7"),
+    lambda w: w.dashboard_page.client_edit.setText("Harbour"),
+    lambda w: w.pile_page.layers_table.item(0, 3).setText("17"),
+    lambda w: w._set_annex(dict(api.get_design_basis(), jurisdiction="PROJECT", name="P", edition="1", source="S")),
+))
+@pytest.mark.parametrize("action", ACTIONS)
+def test_cancel_keeps_unsaved_changes(window, state, asked, action, change):
+    window.show()
+    change(window)
+    before = window.export_project_state()
+    getattr(window, action)()
+    assert asked.count == 1 and window.isVisible() and window.export_project_state() == before
+    window.hide()
+
+
+def test_save_first_then_continue(window, state, asked, tmp_path, monkeypatch):
+    path = tmp_path / "kept.geoproj"
+    window.wall_page.h_field.setText("7.7")
+    asked.answer = QMessageBox.Save
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: ("", ""))
+    window.new_project()                                   # the file window was cancelled, so nothing may be lost
+    assert window.wall_page.h_field.text() == "7.7" and window.has_unsaved_changes()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(path), ""))
+    window.new_project()
+    assert project_file.read(path)["modules"]["Wall"]["H_wall"] == "7.7"
+    assert window.wall_page.h_field.text() != "7.7" and not window.has_unsaved_changes()
+
+
+def test_discard_continues_without_saving(window, state, asked):
+    window.wall_page.h_field.setText("7.7")
+    asked.answer = QMessageBox.Discard
+    window.new_project()
+    assert asked.count == 1 and window.wall_page.h_field.text() != "7.7"
+
+
+def test_results_cannot_be_typed_over(window):
+    for page in window._pages.values():
+        for name in ("results_table", "slice_table", "layer_results_table"):
+            if hasattr(page, name):
+                assert getattr(page, name).editTriggers() == QAbstractItemView.EditTrigger.NoEditTriggers

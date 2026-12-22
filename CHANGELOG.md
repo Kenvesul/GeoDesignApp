@@ -6,6 +6,16 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Fixed (no calculated result changes)
+- The app asks before unsaved changes are lost: when it closes, and before a new, opened or sample project.
+- The client or site is printed in every PDF and Word report. It was entered but never used.
+- Slope, pile and sheet pile pictures keep their proportions in the PDF.
+- PASS and FAIL are green and red in all PDF tables. They were always black.
+- Word export no longer stops at control characters, for example from pasted text.
+- A slope layer with blank cohesion counts as c = 0 instead of giving a Python message.
+- Results on the screen can no longer be typed over.
+- The Windows package contains every licence text of its Python packages. One of numpy's was missing.
+
 ### Corrected after the December audit (results change; recalculate existing projects)
 - **Footing:** the shorter effective side is used when the load is off centre along L. New input for the height of Hk;
   its moment is added. Without the height a PASS becomes NOT ASSESSED.

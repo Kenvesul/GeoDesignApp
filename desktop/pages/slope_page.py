@@ -334,6 +334,7 @@ class SlopePage(AnalysisPage):
         self.output_tabs.addTab(self.heatmap_canvas, "FoS Contour Heatmap")
 
         self.slice_table = QTableWidget(0, 9)
+        self.slice_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.slice_table.setHorizontalHeaderLabels(
             ["x (m)", "b (m)", "h (m)", "Base Soil", "W_tot (kN/m)", "α (°)", "u (kPa)", "Resist", "Drive"]
         )
@@ -350,6 +351,7 @@ class SlopePage(AnalysisPage):
         right_layout.addWidget(self.output_tabs, 1)
 
         self.results_table = QTableWidget(2, 4)
+        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setHorizontalHeaderLabels(
             ["Combination", "FoS d", "Target", "Pass"]
         )
@@ -779,4 +781,5 @@ class SlopePage(AnalysisPage):
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
+            "client": self._project_meta.get("client", ""),
         }

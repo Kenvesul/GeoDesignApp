@@ -223,6 +223,7 @@ class FoundationPage(AnalysisPage):
         right_layout.addWidget(self.plot_canvas, 1)
 
         self.results_table = QTableWidget(2, 8)
+        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setHorizontalHeaderLabels(
             ["Combination", "Vd", "Rd", "Bearing η", "Hd", "R slide", "Sliding η", "Pass"]
         )
@@ -461,4 +462,5 @@ class FoundationPage(AnalysisPage):
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
+            "client": self._project_meta.get("client", ""),
         }

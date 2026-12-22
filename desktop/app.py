@@ -28,7 +28,7 @@ def main() -> int:
             app.processEvents()
             verify(window)
         finally:
-            window.close()
+            window.hide()       # do not ask about unsaved changes
         return 0
     return app.exec()
 
