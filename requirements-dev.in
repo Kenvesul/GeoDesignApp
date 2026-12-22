@@ -1,0 +1,5 @@
+# Install alongside the runtime lock. PySlope is a reference check only.
+pytest>=9.0.2,<10
+pytest-cov>=7.1,<8
+pytest-qt>=4.5,<5
+pyslope==1.4.0

@@ -97,6 +97,7 @@ class RetainingWall:
     gamma_concrete      : Concrete unit weight γ_c (kN/m³).  Default 24.0.
     delta_wall          : Wall friction angle δ (degrees) for Coulomb Ka.
                           Zero → Rankine (smooth wall).  Default 0.0.
+                          See plane_friction for the part that is used.
     alpha_wall          : Angle of wall back face from horizontal (degrees).
                           90° = vertical wall.  Default 90.0.
     beta_backfill       : Backfill surface inclination (degrees from horizontal).
@@ -115,11 +116,13 @@ class RetainingWall:
                           Required if wall_type == 'counterfort'.  Default 0.0.
     counterfort_thickness: Counterfort rib thickness (m).
                           Required if wall_type == 'counterfort'.  Default 0.0.
+    cover_front         : Soil in front of the wall, from the ground surface down to the
+                          underside of the base (m).  Default 0.0 (no support counted).
 
     Derived properties (computed, not stored)
     ------------------------------------------
     b_heel         : Heel projection = b_base - b_toe - t_stem_base (m).
-    w_counterforts : Extra concrete weight of counterforts per unit run (kN/m).
+    w_counterforts : Concrete weight of the counterforts per unit run (kN/m).
                      Zero for non-counterfort walls.
     """
     # ── Required geometry ─────────────────────────────────────────────────
@@ -140,6 +143,7 @@ class RetainingWall:
     shear_key_width      : float        = 0.0
     counterfort_spacing  : float        = 0.0
     counterfort_thickness: float        = 0.0
+    cover_front          : float        = 0.0
 
     _VALID_WALL_TYPES = ('cantilever', 'L-wall', 'counterfort')
 
@@ -189,6 +193,10 @@ class RetainingWall:
                     f"counterfort_thickness must be > 0 for counterfort wall type, "
                     f"got {self.counterfort_thickness}"
                 )
+            if self.counterfort_thickness >= self.counterfort_spacing:
+                raise ValueError("The counterforts are as thick as their spacing.")
+        if not self.cover_front >= 0:
+            raise ValueError(f"cover_front must be >= 0, got {self.cover_front}")
         # ── Base geometry ─────────────────────────────────────────────────
         b_heel_derived = self.b_base - self.b_toe - self.t_stem_base
         if b_heel_derived < 0:
@@ -213,6 +221,19 @@ class RetainingWall:
     def b_heel(self) -> float:
         """Heel projection behind the stem (m)."""
         return self.b_base - self.b_toe - self.t_stem_base
+
+    @property
+    def plane_friction(self) -> float:
+        """
+        Inclination of the active thrust on the vertical pressure plane (degrees).
+
+        Without a heel the plane is the back of the wall and delta_wall applies. With a
+        heel it runs through soil at the rear of the heel. There the thrust is parallel
+        to the ground surface (Rankine), so level ground gives no friction.
+        """
+        if self.b_heel < 1e-9:
+            return self.delta_wall
+        return min(self.delta_wall, max(0.0, self.beta_backfill))
 
     @property
     def t_stem_mean(self) -> float:
@@ -282,23 +303,22 @@ class RetainingWall:
         """
         Concrete weight of counterforts per unit run of wall (kN/m).
 
-        Counterforts are solid rectangular ribs spanning from the stem back
-        face to the end of the heel slab and full wall height.
-
-        Volume per metre run of wall:
-            V_cf = (b_heel × h_wall × counterfort_thickness) / counterfort_spacing
-
-        Returns 0.0 for non-counterfort wall types.
-
-        Reference:
-            Craig's Soil Mechanics, 9th ed., §11.3 (counterfort walls).
+        Counterforts are triangular ribs: as wide as the heel at the base slab
+        and zero at the top of the wall. A rectangular rib would be heavier, so
+        this is on the safe side. The soil they replace is deducted in
+        wall_analysis. Returns 0.0 for other wall types.
         """
-        if self.wall_type != 'counterfort' or self.counterfort_spacing <= 0:
-            return 0.0
-        vol_per_m = (
-            self.b_heel * self.h_wall * self.counterfort_thickness
-        ) / self.counterfort_spacing
-        return self.gamma_concrete * vol_per_m
+        return self.gamma_concrete * self.rib_share * self.b_heel * self.h_wall / 2.0
+
+    @property
+    def rib_share(self) -> float:
+        """Share of the wall length taken up by counterforts (thickness / spacing)."""
+        return self.counterfort_thickness / self.counterfort_spacing if self.wall_type == 'counterfort' else 0.0
+
+    @property
+    def x_counterfort_centroid(self) -> float:
+        """Horizontal distance of the counterfort centroid from TOE (m)."""
+        return self.b_toe + self.t_stem_base + self.b_heel / 3.0
 
     def __repr__(self) -> str:
         return (

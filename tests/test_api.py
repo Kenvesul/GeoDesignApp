@@ -179,7 +179,7 @@ def test_slope_analysis_exposes_slice_data():
     print("  PASS")
 
 
-def test_slope_analysis_rejects_mirrored_profile():
+def test_slope_analysis_accepts_low_left_profile():
     res = api.run_slope_analysis(dict(
         soil_name="Dense Sand",
         gamma=19.0,
@@ -188,8 +188,8 @@ def test_slope_analysis_rejects_mirrored_profile():
         slope_points=[[0, 0], [6, 0], [12, 3], [18, 3]],
         ru=0.0,
     ))
-    assert res.get("ok") is False
-    assert "high side to low side" in res.get("error", "")
+    assert res["ok"] and res["slope_direction_warning"] is None
+    assert res["fos_char"] == 1.4004
 
 
 def test_slope_analysis_static_threshold_is_one_point_three():
@@ -519,7 +519,7 @@ if __name__ == "__main__":
         test_validate_slope_params_invalid,
         test_slope_analysis_returns_ok,
         test_slope_analysis_exposes_slice_data,
-        test_slope_analysis_rejects_mirrored_profile,
+        test_slope_analysis_accepts_low_left_profile,
         test_slope_analysis_static_threshold_is_one_point_three,
         test_slope_analysis_fos_range,
         test_slope_analysis_combinations,

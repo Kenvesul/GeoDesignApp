@@ -39,6 +39,7 @@ _C_GROUND   = "#8B6914"   # brown -- soil fill
 _C_GROUND_L = "#6E4F1D"   # dark tan -- ground surface line
 _C_CIRCLE   = "#D62728"   # red -- critical slip circle
 _C_SEISMIC  = "#9333EA"   # purple -- seismic critical circle
+_C_SURFACE  = "#15803D"   # green -- critical non-circular surface
 _C_SLICE    = "#4C72B0"   # blue -- slice borders
 _C_WATER    = "#2563EB"   # blue -- phreatic surface
 _C_SURCH    = "#B91C1C"   # crimson -- crest surcharge
@@ -67,6 +68,15 @@ def _ground_y_at_x(slope: SlopeGeometry, x: float) -> float:
     return pts[-1][1]
 
 
+def _draw_crack(ax, slope, x, crack, label=None):
+    """Tension crack from ground level down, with the water standing in it."""
+    top = _ground_y_at_x(slope, x)
+    bottom = top - crack["depth"]
+    ax.plot([x, x], [bottom, top], color="black", linewidth=1.8, zorder=5, label=label)
+    if crack["water"]:
+        ax.plot([x, x], [bottom, bottom + crack["water"]], color=_C_WATER, linewidth=4.5, alpha=0.6, zorder=4.9)
+
+
 def plot_slope_stability(
     slope   : SlopeGeometry,
     result  : SearchResult,
@@ -78,6 +88,8 @@ def plot_slope_stability(
     phreatic_surface=None,
     surcharge: dict | None = None,
     seismic_circle: dict | None = None,
+    crack: dict | None = None,
+    noncircular: dict | None = None,
 ) -> plt.Figure:
     """
     Produces a cross-section plot of the slope with the critical slip circle.
@@ -85,7 +97,8 @@ def plot_slope_stability(
     Draws:
         1. Ground surface polyline (uniform soil or horizontal stratigraphy bands).
         2. Optional phreatic surface line and crest surcharge arrows.
-        3. Critical slip circle arc (below-ground portion only) + optional seismic arc.
+        3. Critical slip circle arc (below-ground portion only) + optional seismic arc,
+           non-circular surface and tension crack.
         4. Vertical slice borders within the slip mass.
         5. Annotation box: FoS, method, circle centre and radius.
         6. Axes labels, grid, and title.
@@ -107,6 +120,8 @@ def plot_slope_stability(
     arc_bottom = circle.cy - circle.r
     if seismic_circle:
         arc_bottom = min(arc_bottom, seismic_circle["cy"] - seismic_circle["r"])
+    if noncircular:
+        arc_bottom = min(arc_bottom, *(y for _, y in noncircular["surface"]))
     y_min = min(min(ys), arc_bottom) - 0.5
 
     # Ground profile clip polygon for clean stratigraphy rendering
@@ -206,6 +221,11 @@ def plot_slope_stability(
     else:
         x_entry = max(circle.x_left,  slope.x_min)
         x_exit  = min(circle.x_right, slope.x_max)
+    right = slope.points[0][1] > slope.points[-1][1]      # slides to the right, so the crack is on the left
+    crack_x = (crack or {}).get("x")
+    if crack_x is not None:
+        x_entry, x_exit = (crack_x, x_exit) if right else (x_entry, crack_x)
+        _draw_crack(ax, slope, crack_x, crack, "Tension crack")
 
     n_arc = 300
     arc_xs = _np.linspace(x_entry, x_exit, n_arc)
@@ -243,16 +263,29 @@ def plot_slope_stability(
     # ── 2b. Optional seismic critical circle (TBDY 2018) ──────────────────
     if seismic_circle:
         scx, scy, sr_rad = seismic_circle["cx"], seismic_circle["cy"], seismic_circle["r"]
-        s_circ_obj = SlipCircle(scx, scy, sr_rad)
+        s_circ_obj = SlipCircle(scx, scy, sr_rad, span=seismic_circle.get("span"))
         s_bounds = _find_circle_slope_intersections(slope, s_circ_obj)
         if s_bounds is not None:
             sx_e, sx_x = s_bounds
             s_xs = _np.linspace(sx_e, sx_x, 220)
             s_ys = [scy - math.sqrt(max(0.0, sr_rad**2 - (x - scx)**2)) for x in s_xs]
             s_fos = seismic_circle.get("fos")
+            s_crack = seismic_circle.get("crack_x")
+            if s_crack is not None:
+                keep = [(x, y) for x, y in zip(s_xs, s_ys) if (x >= s_crack if right else x <= s_crack)]
+                s_xs, s_ys = zip(*keep)
+                _draw_crack(ax, slope, s_crack, crack)
             s_lbl = f"Seismic circle (FoS={s_fos:.3f})" if isinstance(s_fos, (int, float)) else "Seismic circle"
             ax.plot(s_xs, s_ys, color=_C_SEISMIC, linewidth=2.0, linestyle="-.",
                     zorder=4.5, label=s_lbl)
+
+    # ── 2c. Optional critical non-circular surface ────────────────────────
+    if noncircular:
+        n_xs, n_ys = zip(*noncircular["surface"])
+        ax.plot(n_xs, n_ys, color=_C_SURFACE, linewidth=2.2, zorder=4.6,
+                label=f"Non-circular surface (FoS={noncircular['fos']:.3f})")
+        if noncircular.get("crack_used"):
+            _draw_crack(ax, slope, n_xs[0] if right else n_xs[-1], crack)
 
     # ── 3. Slice borders ──────────────────────────────────────────────────
     if bounds is not None and x_exit > x_entry and n_slices > 0:
@@ -277,6 +310,8 @@ def plot_slope_stability(
         f"Radius : {r:.2f} m",
         f"Water  : {'Phreatic line' if phreatic_surface is not None else f'ru = {ru:.2f}'}",
     ]
+    if noncircular:
+        ann_lines.append(f"Non-circ: FoS = {noncircular['fos']:.4f}")
     if seismic_circle and isinstance(seismic_circle.get("fos"), (int, float)):
         ann_lines.append(f"Seismic: FoS = {seismic_circle['fos']:.4f}")
     ann_text = "\n".join(ann_lines)

@@ -7,6 +7,10 @@ Performs the complete Eurocode 7 Design Approach 1 (DA1) foundation check:
         Vd <= Rd   where Rd = bearing_resistance_ec7(phi_d, c_d) * A_eff / gamma_Rv
         Both DA1 Combination 1 (A1+M1+R1) and Combination 2 (A2+M2+R1) must pass.
 
+    GEO ULS (Sliding, when a horizontal load acts):
+        Hd <= V_fav * tan(2/3 phi_d)              drained, cohesion neglected
+        Hd <= min(A' * cu_d, 0.4 * V_fav)         undrained (phi_k = 0)
+
     SLS (Settlement):
         s_d = s_i + s_c <= s_lim  (design total settlement <= serviceability limit)
 
@@ -15,8 +19,9 @@ EC7 DA1 partial factors (Tables A.3 / A.4 / A.5):
     | Comb      | gG_unfav| gG_fav | gQ     | g_phi  | g_c    | gR_v   |
     +-----------+---------+--------+--------+--------+--------+--------+
     | C1 A1+M1  |  1.35   |  1.00  | 1.50   |  1.00  |  1.00  |  1.00  |
-    | C2 A2+M2  |  1.00   |  1.00  | 1.30   |  1.25  |  1.25  |  1.00  |
+    | C2 A2+M2  |  1.00   |  1.00  | 1.30   |  1.25  |  1.25* |  1.00  |
     +-----------+---------+--------+--------+--------+--------+--------+
+    * 1.40 on undrained strength, i.e. on c_k when phi_k = 0.
 
     Resistance factor gamma_Rv = 1.00 for both combinations in R1 set.
     Note: R2 set (gRv = 1.40 for C2) is not used unless the user selects it.
@@ -26,8 +31,14 @@ Design load on foundation:
     Here simplified to: Vd = gG * Gk + gQ * Qk  (single permanent load assumed
     unfavourable for bearing capacity).
 
+    With a horizontal load the check is repeated with the smallest vertical
+    load, V_fav = Gk (gG_fav = 1.00, no Qk), and the worse case is reported.
+    Hk is taken as variable, Hd = gQ * Hk, because its origin is not an input.
+    Hk acts along B at a height h above the base. Its moment Hd * h moves the
+    vertical load by Hd * h / V towards the edge, added to |e_B| in each case.
+
 Pass criterion (GEO ULS):
-    utilisation = Vd / Rd <= 1.0  for each combination.
+    Vd / Rd <= 1.0 and Hd / R_slide <= 1.0  for each combination.
 
 Reference:
     Eurocode 7 -- EN 1997-1:2004, Section 6, Tables A.3/A.4/A.5.
@@ -40,11 +51,13 @@ Units:
 """
 
 import math
-from dataclasses import dataclass, field
 
-from models.soil       import Soil
+from core.design_basis import EN, Factors
+from dataclasses import dataclass, field, replace
+
+from models.soil       import Soil, cohesion_factor
 from models.foundation import Foundation
-from core.bearing_capacity import bearing_resistance_ec7, BearingResult
+from core.bearing_capacity import bearing_resistance_ec7, sliding_resistance, BearingResult
 from core.settlement       import (
     consolidation_settlement, immediate_settlement,
     ConsolidationResult, ImmediateSettlementResult,
@@ -58,18 +71,22 @@ from core.boussinesq import stress_below_centre
 # ============================================================
 
 # Combination 1  (A1 + M1 + R1)
-C1_G   : float = 1.35   # gamma_G permanent (unfavourable)
-C1_Q   : float = 1.50   # gamma_Q variable
+C1_G   : float = EN.a1_g   # gamma_G permanent (unfavourable)
+C1_Q   : float = EN.a1_q   # gamma_Q variable
 C1_PHI : float = 1.00   # gamma_phi
 C1_C   : float = 1.00   # gamma_c
 C1_RV  : float = 1.00   # gamma_Rv bearing resistance
 
 # Combination 2  (A2 + M2 + R1)
 C2_G   : float = 1.00
-C2_Q   : float = 1.30
-C2_PHI : float = 1.25
-C2_C   : float = 1.25
+C2_Q   : float = EN.a2_q
+C2_PHI : float = EN.m2_phi
+C2_C   : float = EN.m2_c
 C2_RV  : float = 1.00
+
+# Base friction as a share of phi'_d. EC7 allows 1.0 of the critical-state value
+# for concrete cast on the ground; 2/3 (precast) is used as phi_k may be a peak.
+BASE_FRICTION_RATIO : float = 2.0 / 3.0
 
 
 # ============================================================
@@ -133,7 +150,7 @@ class LayerConsolidationResult:
 @dataclass
 class BearingCombResult:
     """
-    GEO ULS bearing capacity check for one DA1 combination.
+    GEO ULS bearing and sliding check for one DA1 combination.
 
     Attributes
     ----------
@@ -141,11 +158,15 @@ class BearingCombResult:
     gG, gQ      : Action partial factors applied.
     g_phi, g_c  : Material partial factors applied.
     gR_v        : Resistance partial factor applied.
-    Vd          : Factored design vertical load (kN or kN/m).
+    Vd          : Design vertical load of the governing bearing case (kN or kN/m).
     Rd          : Design bearing resistance (kN or kN/m).
     utilisation : Vd / Rd.  Must be <= 1.0 to pass.
-    passes      : True if utilisation <= 1.0.
+    Hd          : Design horizontal load (kN or kN/m).
+    R_slide     : Design sliding resistance (kN or kN/m).
+    sliding_utilisation : Hd / R_slide.  Must be <= 1.0 to pass.
+    passes      : True if bearing and sliding both pass.
     bearing     : BearingResult (pressure/factor breakdown).
+    footing     : Foundation with the design eccentricity of the governing bearing case.
     """
     label       : str
     gG          : float
@@ -158,6 +179,18 @@ class BearingCombResult:
     utilisation : float
     passes      : bool
     bearing     : BearingResult
+    footing     : Foundation
+    Hd          : float = 0.0
+    R_slide     : float = 0.0
+    sliding_utilisation : float = 0.0
+
+    @property
+    def bearing_passes(self) -> bool:
+        return self.utilisation <= 1.0
+
+    @property
+    def sliding_passes(self) -> bool:
+        return self.sliding_utilisation <= 1.0
 
     def summary_line(self) -> str:
         ok = "PASS" if self.passes else "FAIL"
@@ -165,7 +198,9 @@ class BearingCombResult:
             f"  {self.label}  gG={self.gG:.2f}  gQ={self.gQ:.2f}"
             f"  g_phi={self.g_phi:.2f}  |"
             f"  Vd={self.Vd:.1f} kN  Rd={self.Rd:.1f} kN"
-            f"  eta={self.utilisation:.3f}  [{ok}]"
+            f"  eta={self.utilisation:.3f}"
+            + (f"  Hd={self.Hd:.1f}  R_slide={self.R_slide:.1f}" if self.Hd else "")
+            + f"  [{ok}]"
         )
 
 
@@ -268,9 +303,16 @@ def _design_phi(phi_k: float, g_phi: float) -> float:
     return math.degrees(math.atan(math.tan(math.radians(phi_k)) / g_phi))
 
 
-def _design_c(c_k: float, g_c: float) -> float:
-    """Design cohesion per EC7 §2.4.6.2: c_d = c_k / g_c."""
-    return c_k / g_c
+def with_moment(foundation: Foundation, V: float, H: float, height: float, label: str) -> Foundation:
+    """The footing with the moment H * height added to the eccentricity of the vertical load V."""
+    if not H * height:
+        return foundation
+    e = abs(foundation.e_B) + H * height / V
+    if e >= foundation.B / 2:
+        raise ValueError(
+            f"{label}: the horizontal load moves the vertical load {e:.2f} m from the centre, outside the footing "
+            f"(B/2 = {foundation.B / 2:.2f} m). The footing would overturn. Use a wider footing or a lower load.")
+    return replace(foundation, e_B=e)
 
 
 def _run_combination(
@@ -285,26 +327,40 @@ def _run_combination(
     g_phi      : float,
     g_c        : float,
     gR_v       : float,
+    g_cu       : float | None = None,
+    Hk_height  : float = 0.0,
 ) -> BearingCombResult:
     """Runs one DA1 combination and returns BearingCombResult."""
     phi_d = _design_phi(soil.phi_k, g_phi)
-    c_d   = _design_c(soil.c_k,   g_c)
+    g_c   = cohesion_factor(soil.phi_k, g_c, g_cu)
+    c_d   = soil.c_k / g_c
 
-    Vd = gG * Gk + gQ * Qk
-    Hd = gG * Hk   # horizontal treated as permanent here (conservative)
+    Hd    = gQ * Hk
+    V_fav = Gk
 
-    br = bearing_resistance_ec7(
-        foundation  = foundation,
-        phi_d       = phi_d,
-        c_d         = c_d,
-        gamma_soil  = soil.gamma,
-        V           = Vd if Hd > 0 else None,
-        H           = Hd,
-    )
+    def bearing_case(V):
+        base = with_moment(foundation, V, Hd, Hk_height, label)
+        br = bearing_resistance_ec7(
+            foundation  = base,
+            phi_d       = phi_d,
+            c_d         = c_d,
+            gamma_soil  = soil.gamma,
+            V           = V if Hd > 0 else None,
+            H           = Hd,
+        )
+        Rd = br.R_ult / gR_v
+        return V / max(Rd, 1e-9), V, Rd, br, base
 
-    Rd          = br.R_ult / gR_v
-    utilisation = Vd / max(Rd, 1e-9)
-    passes      = utilisation <= 1.0
+    # A light footing resists an inclined load less well than a heavy one.
+    cases = [bearing_case(gG * Gk + gQ * Qk)]
+    if Hd > 0:
+        cases.append(bearing_case(V_fav))
+    utilisation, Vd, Rd, br, base = max(cases, key=lambda case: case[0])
+
+    R_slide = sliding_resistance(
+        V_fav, BASE_FRICTION_RATIO * phi_d, phi_d, c_d, with_moment(foundation, V_fav, Hd, Hk_height, label).A_eff)
+    sliding_utilisation = Hd / max(R_slide, 1e-9)
+    passes = utilisation <= 1.0 and sliding_utilisation <= 1.0
 
     return BearingCombResult(
         label       = label,
@@ -318,6 +374,10 @@ def _run_combination(
         utilisation = utilisation,
         passes      = passes,
         bearing     = br,
+        footing     = base,
+        Hd          = Hd,
+        R_slide     = R_slide,
+        sliding_utilisation = sliding_utilisation,
     )
 
 
@@ -432,10 +492,12 @@ def check_foundation_da1(
     Gk               : float,
     Qk               : float                       = 0.0,
     Hk               : float                       = 0.0,
+    Hk_height        : float                       = 0.0,
     consolidation    : ConsolidationResult | None  = None,
     s_immediate_res  : ImmediateSettlementResult | None = None,
     clay_layers      : list[ClayLayer] | None      = None,
     s_lim            : float                       = S_LIM_ISOLATED,
+    factors: Factors = EN,
 ) -> FoundationCheckResult:
     """
     EC7 DA1 foundation bearing capacity (GEO ULS) + full settlement (SLS) check.
@@ -457,7 +519,8 @@ def check_foundation_da1(
     :param soil:            Characteristic bearing soil (Soil object).
     :param Gk:              Characteristic permanent vertical load (kN or kN/m).
     :param Qk:              Characteristic variable vertical load (kN or kN/m).
-    :param Hk:              Characteristic horizontal load (kN or kN/m).
+    :param Hk:              Characteristic horizontal load along B (kN or kN/m).
+    :param Hk_height:       Height of Hk above the base (m), for its overturning moment.
     :param consolidation:   Pre-computed ConsolidationResult (single-layer legacy path).
     :param s_immediate_res: Pre-computed ImmediateSettlementResult.
     :param clay_layers:     List of ClayLayer for multi-layer Boussinesq path.
@@ -477,21 +540,30 @@ def check_foundation_da1(
         raise ValueError(f"Qk must be >= 0, got {Qk}")
     if Hk < 0:
         raise ValueError(f"Hk must be >= 0, got {Hk}")
+    if not Hk_height >= 0:
+        raise ValueError(f"Hk_height must be >= 0, got {Hk_height}")
 
     # ── DA1 Combination 1  (A1 + M1 + R1) ────────────────────────────────
     comb1 = _run_combination(
         "DA1-C1", foundation, soil, Gk, Qk, Hk,
-        gG=C1_G, gQ=C1_Q, g_phi=C1_PHI, g_c=C1_C, gR_v=C1_RV,
+        gG=factors.a1_g, gQ=factors.a1_q, g_phi=C1_PHI, g_c=C1_C, gR_v=C1_RV, Hk_height=Hk_height,
     )
 
     # ── DA1 Combination 2  (A2 + M2 + R1) ────────────────────────────────
     comb2 = _run_combination(
         "DA1-C2", foundation, soil, Gk, Qk, Hk,
-        gG=C2_G, gQ=C2_Q, g_phi=C2_PHI, g_c=C2_C, gR_v=C2_RV,
+        gG=C2_G, gQ=factors.a2_q, g_phi=factors.m2_phi, g_c=factors.m2_c,
+        g_cu=factors.m2_cu, gR_v=C2_RV, Hk_height=Hk_height,
     )
 
-    governing  = comb1 if comb1.utilisation >= comb2.utilisation else comb2
+    governing  = max((comb1, comb2), key=lambda c: max(c.utilisation, c.sliding_utilisation))
     uls_passes = comb1.passes and comb2.passes
+    lean = max(c.footing.e_B for c in (comb1, comb2))
+    if Hk * Hk_height and lean > foundation.B / 3 >= abs(foundation.e_B):
+        warnings.append(
+            f"With the moment of Hk the design eccentricity is {lean:.2f} m, more than one third of the footing "
+            "width. EC7 6.5.4 requires special precautions."
+        )
 
     # ── Settlement SLS — resolve active path ──────────────────────────────
     s_total     : float | None = None
@@ -503,11 +575,11 @@ def check_foundation_da1(
     if clay_layers:
         # Path 1: multi-layer Boussinesq (Sprint 5)
         # q_net for SLS uses characteristic (unfactored) loads — EC7 §6.6.1
-        A_ref  = foundation.A_eff if foundation.A_eff else foundation.B
-        q_net  = (Gk + Qk) / max(A_ref, 1e-9)
+        sls    = with_moment(foundation, Gk + Qk, Hk, Hk_height, "Serviceability")
+        q_net  = (Gk + Qk) / sls.A_eff
 
         layer_res = multi_layer_consolidation_settlement(
-            foundation  = foundation,
+            foundation  = sls,
             q_net       = q_net,
             clay_layers = clay_layers,
         )
@@ -537,7 +609,13 @@ def check_foundation_da1(
             f"s_lim={s_lim*1000:.1f} mm."
         )
 
-    if not uls_passes:
+    if not (comb1.sliding_passes and comb2.sliding_passes):
+        warnings.append(
+            "GEO ULS sliding FAILED. The horizontal load exceeds the base friction "
+            "available under the permanent vertical load alone."
+        )
+
+    if not (comb1.bearing_passes and comb2.bearing_passes):
         warnings.append(
             "GEO ULS bearing capacity FAILED.  Increase foundation dimensions, "
             "embedment depth, or improve soil conditions."

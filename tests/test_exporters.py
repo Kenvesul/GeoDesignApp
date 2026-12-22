@@ -965,9 +965,13 @@ def test_wall_report_fail_case():
         "t_stem_base": 0.3, "t_stem_top": 0.2, "t_base": 0.3,
         "Gk_wall": 20.0,
     }
-    fail_result = run_wall_analysis(fail_params)
+    no_contact = run_wall_analysis(fail_params)
+    assert not no_contact["ok"] and "base contact" in no_contact["errors"][0]
+    # Retain compression under the toe but still fail the stability checks.
+    fail_result = run_wall_analysis(dict(fail_params, B_base=1.8))
     assert fail_result["ok"], f"Wall analysis errored: {fail_result.get('error')}"
 
+    assert fail_result["passes"] is False
     print(f"  Wall passes: {fail_result['passes']}")
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -1051,7 +1055,8 @@ def test_foundation_plot_b_annotation():
 def test_wall_plot_pressure_label():
     """
     The active pressure diagram must display the pressure at the base of the
-    wall (Ka × γ × H). The text label must be present in the figure.
+    wall, Ka × γ × (H + t_base), because the thrust acts down to the underside
+    of the base. The text label must be present in the figure.
     """
     print("\n" + "="*60)
     print("  TEST 27 – Wall figure shows Ka*γ*H pressure label")
@@ -1060,6 +1065,7 @@ def test_wall_plot_pressure_label():
     Ka    = float(_WALL_RESULT["Ka"])
     gamma = float(_WALL_PARAMS["gamma"])
     H     = float(_WALL_PARAMS["H_wall"])
+    H    += _WALL_RESULT["wall"]["t_base"]
     pa_h  = Ka * gamma * H
 
     fig = plot_retaining_wall(_WALL_RESULT)

@@ -1,0 +1,2972 @@
+[
+  {
+    "case": "original",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          12,
+          3
+        ],
+        [
+          18,
+          3
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4004,
+    "fos_char_circular": 1.4083,
+    "fos_char_infinite_slope": 1.4004,
+    "fos_ordinary": 1.4043,
+    "fos_spencer": 1.4083,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "infinite_slope",
+      "fos": 1.4004,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "[C1] Refined circle near search limit. Expand bounds and recheck.",
+      "[C2] Refined circle near search limit. Expand bounds and recheck.",
+      "Refined circle near search limit. Expand bounds and recheck."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 3.1160950879881906,
+        "cy": 14.237279264611326,
+        "r": 14.102803513846085,
+        "span": [
+          8.055595276300675,
+          10.71998027616949
+        ]
+      },
+      "fos": 1.4083,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        8.055595499999999,
+        10.7199805
+      ],
+      "gaps": [
+        2.8200437540704115e-08,
+        -3.138188198192893e-08
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "bench_c0",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4004,
+    "fos_char_circular": 1.4086,
+    "fos_char_infinite_slope": 1.4004,
+    "fos_ordinary": 1.4045,
+    "fos_spencer": 1.4086,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "infinite_slope",
+      "fos": 1.4004,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "[C1] Refined circle near search limit. Expand bounds and recheck.",
+      "[C2] Refined circle near search limit. Expand bounds and recheck.",
+      "Refined circle near search limit. Expand bounds and recheck.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 14.944991757582738,
+        "cy": 14.138094257827783,
+        "r": 14.044569135459646,
+        "span": [
+          7.345026328790863,
+          10.05648507707929
+        ]
+      },
+      "fos": 1.4086,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        7.3450264999999995,
+        10.0564855
+      ],
+      "gaps": [
+        2.4566181977547785e-08,
+        -5.4434856622265215e-08
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "bench_c1",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 1
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.7761,
+    "fos_char_circular": 1.7761,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.7255,
+    "fos_spencer": 1.7749,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.7761,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 12.794603009596127,
+        "cy": 9.77915616010425,
+        "r": 9.811385689420431,
+        "span": [
+          5.70190740753589,
+          11.99999999999999
+        ]
+      },
+      "fos": 1.7761,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        5.7019075,
+        12.0000005
+      ],
+      "gaps": [
+        9.67406217355915e-08,
+        4.0627362807299505e-08
+      ],
+      "face_fraction": 0.9526693238731152
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 1.7913529353607514,
+        "circle": [
+          12.509836624753452,
+          8.519673249506905,
+          8.534914508201213
+        ],
+        "span": [
+          6.0,
+          12.0
+        ],
+        "min_y": -1.7763568394002505e-15,
+        "trials": 4929,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.7915020758243603,
+        "face_fraction": 1.0
+      },
+      {
+        "fos": 1.7833810524097342,
+        "circle": [
+          12.799604648253947,
+          10.27414340455022,
+          10.30521180232469
+        ],
+        "span": [
+          5.5,
+          12.0
+        ],
+        "min_y": 0.0,
+        "trials": 19116,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.7834021465647076,
+        "face_fraction": 0.9230769230769231
+      }
+    ]
+  },
+  {
+    "case": "bench_c5",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 5
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 2.5526,
+    "fos_char_circular": 2.5526,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 2.4294,
+    "fos_spencer": 2.5477,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.5526,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 11.028668669088006,
+        "cy": 6.792272671425239,
+        "r": 6.861373958428541,
+        "span": [
+          5.310529060529761,
+          11.999999999999993
+        ]
+      },
+      "fos": 2.5526,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        5.310529,
+        12.0
+      ],
+      "gaps": [
+        -9.12691842103186e-08,
+        -4.440892098500626e-15
+      ],
+      "face_fraction": 0.8969319098625287
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 2.5622799412877724,
+        "circle": [
+          11.007821807821003,
+          7.351584218249008,
+          7.418234836067368
+        ],
+        "span": [
+          5.0,
+          12.0
+        ],
+        "min_y": -0.06665061781836012,
+        "trials": 4922,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 2.562849181695651,
+        "face_fraction": 0.8571428571428571
+      },
+      {
+        "fos": 2.5610838282181967,
+        "circle": [
+          10.97538559806823,
+          6.3216687958145,
+          6.404165131898204
+        ],
+        "span": [
+          5.5,
+          12.0
+        ],
+        "min_y": -0.08249633608370388,
+        "trials": 19018,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 2.5611515731493832,
+        "face_fraction": 0.9230769230769231
+      }
+    ]
+  },
+  {
+    "case": "bench_c10",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 3.3152,
+    "fos_char_circular": 3.3152,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 3.1526,
+    "fos_spencer": 3.3084,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 3.3152,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 10.468624138733919,
+        "cy": 6.1850167260247195,
+        "r": 6.371777140615788,
+        "span": [
+          4.95,
+          11.999999999999993
+        ]
+      },
+      "fos": 3.3152,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        4.95,
+        12.0
+      ],
+      "gaps": [
+        0.0,
+        -5.329070518200751e-15
+      ],
+      "face_fraction": 0.851063829787234
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 3.317502861863516,
+        "circle": [
+          10.532845086362796,
+          6.24330520151319,
+          6.413376909230538
+        ],
+        "span": [
+          5.0,
+          12.0
+        ],
+        "min_y": -0.1700717077173488,
+        "trials": 4914,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 3.318600610844764,
+        "face_fraction": 0.8571428571428571
+      },
+      {
+        "fos": 3.3185186012115557,
+        "circle": [
+          10.532845086362796,
+          6.24330520151319,
+          6.413376909230538
+        ],
+        "span": [
+          5.0,
+          12.0
+        ],
+        "min_y": -0.1700717077173488,
+        "trials": 18849,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 3.318600610844764,
+        "face_fraction": 0.8571428571428571
+      }
+    ]
+  },
+  {
+    "case": "stepped_39",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          7
+        ],
+        [
+          13,
+          7
+        ],
+        [
+          15,
+          5
+        ],
+        [
+          29,
+          0
+        ],
+        [
+          39,
+          0
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 25,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 2.0976,
+    "fos_char_circular": 2.0976,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.9848,
+    "fos_spencer": 2.0946,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.0976,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 5.0,
+      "xc_max": 37.0,
+      "yc_min": 7.0,
+      "yc_max": 59.39274758971894,
+      "r_min": 1.75,
+      "r_max": 52.39274758971894,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -26.19637379485947
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 24.22176641070758,
+        "cy": 18.320911606674713,
+        "r": 18.933761336127336,
+        "span": [
+          9.045328135298947,
+          28.999999999999993
+        ]
+      },
+      "fos": 2.0976,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        9.045328,
+        29.0
+      ],
+      "gaps": [
+        -1.8137727941791582e-07,
+        -3.552713678800501e-15
+      ],
+      "face_fraction": 0.8018172385895392
+    }
+  },
+  {
+    "case": "stepped_40",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          7
+        ],
+        [
+          14,
+          7
+        ],
+        [
+          16,
+          5
+        ],
+        [
+          30,
+          0
+        ],
+        [
+          40,
+          0
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 25,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 2.0976,
+    "fos_char_circular": 2.0976,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.9848,
+    "fos_spencer": 2.0946,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.0976,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 6.0,
+      "xc_max": 38.0,
+      "yc_min": 7.0,
+      "yc_max": 59.39274758971894,
+      "r_min": 1.75,
+      "r_max": 52.39274758971894,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -26.19637379485947
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 25.22176641070758,
+        "cy": 18.320911606674713,
+        "r": 18.933761336127336,
+        "span": [
+          10.045328135298947,
+          29.999999999999993
+        ]
+      },
+      "fos": 2.0976,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        10.045328,
+        30.0
+      ],
+      "gaps": [
+        -1.8137727941791582e-07,
+        -3.552713678800501e-15
+      ],
+      "face_fraction": 0.8018172385895392
+    }
+  },
+  {
+    "case": "stepped_45",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          7
+        ],
+        [
+          19,
+          7
+        ],
+        [
+          21,
+          5
+        ],
+        [
+          35,
+          0
+        ],
+        [
+          45,
+          0
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 25,
+      "c_k": 10
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 2.0976,
+    "fos_char_circular": 2.0976,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.9848,
+    "fos_spencer": 2.0946,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 2.0976,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 11.0,
+      "xc_max": 43.0,
+      "yc_min": 7.0,
+      "yc_max": 59.39274758971894,
+      "r_min": 1.75,
+      "r_max": 52.39274758971894,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -26.19637379485947
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 30.22176641070758,
+        "cy": 18.320911606674713,
+        "r": 18.933761336127336,
+        "span": [
+          15.045328135298947,
+          34.99999999999999
+        ]
+      },
+      "fos": 2.0976,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        15.045328,
+        35.0
+      ],
+      "gaps": [
+        -1.8137727941791582e-07,
+        -3.552713678800501e-15
+      ],
+      "face_fraction": 0.8018172385895392
+    }
+  },
+  {
+    "case": "planar_26.4",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 26.4,
+      "c_k": 0
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.9928,
+    "fos_char_circular": 0.9984,
+    "fos_char_infinite_slope": 0.9928,
+    "fos_ordinary": 0.9956,
+    "fos_spencer": 0.9984,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "infinite_slope",
+      "fos": 0.9928,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "[C1] Refined circle near search limit. Expand bounds and recheck.",
+      "[C2] Refined circle near search limit. Expand bounds and recheck.",
+      "Refined circle near search limit. Expand bounds and recheck.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 14.995985265391754,
+        "cy": 14.181239087921353,
+        "r": 14.102803513846089,
+        "span": [
+          7.3921000772104275,
+          10.056485077079294
+        ]
+      },
+      "fos": 0.9984,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        7.3921005,
+        10.0564845
+      ],
+      "gaps": [
+        5.927667601213216e-08,
+        7.274893221165257e-08
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "planar_30",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 30,
+      "c_k": 0
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.1547,
+    "fos_char_circular": 1.1612,
+    "fos_char_infinite_slope": 1.1547,
+    "fos_ordinary": 1.1579,
+    "fos_spencer": 1.1612,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "infinite_slope",
+      "fos": 1.1547,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "[C1] Refined circle near search limit. Expand bounds and recheck.",
+      "[C2] Refined circle near search limit. Expand bounds and recheck.",
+      "Refined circle near search limit. Expand bounds and recheck.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 14.995985265391754,
+        "cy": 14.181239087921353,
+        "r": 14.102803513846089,
+        "span": [
+          7.3921000772104275,
+          10.056485077079294
+        ]
+      },
+      "fos": 1.1612,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        7.3921005,
+        10.0564845
+      ],
+      "gaps": [
+        5.927667601213216e-08,
+        7.274893221165257e-08
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "earthquake_0",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0,
+      "tbdy2018_enabled": true,
+      "ground_class": "ZD",
+      "SDS": 0.85,
+      "FS": 1.2,
+      "kh": 0
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4004,
+    "fos_char_circular": 1.4086,
+    "fos_char_infinite_slope": 1.4004,
+    "fos_ordinary": 1.4045,
+    "fos_spencer": 1.4086,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "infinite_slope",
+      "fos": 1.4004,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": true,
+        "SDS": 0.85,
+        "FS": 1.2,
+        "ground_class": "ZD",
+        "kh": 0.0,
+        "kv": 0.0,
+        "method": "Bishop Simplified pseudo-static",
+        "fos": 1.4086,
+        "min_fos_required": 1.1,
+        "passes": true,
+        "critical_circle": {
+          "cx": 14.944991757582738,
+          "cy": 14.138094257827783,
+          "r": 14.044569135459646,
+          "span": [
+            7.345026328790863,
+            10.05648507707929
+          ]
+        },
+        "note": "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data.",
+        "inertia_model": "Downslope kh at soil centroid; upward kv. Surcharge is vertical only."
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "[C1] Refined circle near search limit. Expand bounds and recheck.",
+      "[C2] Refined circle near search limit. Expand bounds and recheck.",
+      "Refined circle near search limit. Expand bounds and recheck.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates.",
+      "Seismic: Refined circle near search limit. Expand bounds and recheck.",
+      "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 14.944991757582738,
+        "cy": 14.138094257827783,
+        "r": 14.044569135459646,
+        "span": [
+          7.345026328790863,
+          10.05648507707929
+        ]
+      },
+      "fos": 1.4086,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        7.3450264999999995,
+        10.0564855
+      ],
+      "gaps": [
+        2.4566181977547785e-08,
+        -5.4434856622265215e-08
+      ],
+      "face_fraction": 1.0
+    },
+    "seismic_bishop_tbdy2018": {
+      "circle": {
+        "cx": 14.944991757582738,
+        "cy": 14.138094257827783,
+        "r": 14.044569135459646,
+        "span": [
+          7.345026328790863,
+          10.05648507707929
+        ]
+      },
+      "fos": 1.4086,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        7.3450264999999995,
+        10.0564855
+      ],
+      "gaps": [
+        2.4566181977547785e-08,
+        -5.4434856622265215e-08
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "earthquake_0.1",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 35,
+      "c_k": 0,
+      "tbdy2018_enabled": true,
+      "ground_class": "ZD",
+      "SDS": 0.85,
+      "FS": 1.2,
+      "kh": 0.1
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4004,
+    "fos_char_circular": 1.4086,
+    "fos_char_infinite_slope": 1.4004,
+    "fos_ordinary": 1.4045,
+    "fos_spencer": 1.4086,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "seismic_bishop_tbdy2018",
+      "fos": 1.1157,
+      "min_fos_required": 1.1,
+      "passes": true
+    },
+    "governing_mechanism": "infinite_slope",
+    "standards": {
+      "TBDY2018": {
+        "enabled": true,
+        "SDS": 0.85,
+        "FS": 1.2,
+        "ground_class": "ZD",
+        "kh": 0.1,
+        "kv": 0.0,
+        "method": "Bishop Simplified pseudo-static",
+        "fos": 1.1157,
+        "min_fos_required": 1.1,
+        "passes": true,
+        "critical_circle": {
+          "cx": 14.944991757582738,
+          "cy": 14.138094257827783,
+          "r": 14.044569135459646,
+          "span": [
+            7.345026328790863,
+            10.05648507707929
+          ]
+        },
+        "note": "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data.",
+        "inertia_model": "Downslope kh at soil centroid; upward kv. Surcharge is vertical only."
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "[C1] Refined circle near search limit. Expand bounds and recheck.",
+      "[C2] Refined circle near search limit. Expand bounds and recheck.",
+      "Refined circle near search limit. Expand bounds and recheck.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates.",
+      "Seismic: Refined circle near search limit. Expand bounds and recheck.",
+      "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 14.944991757582738,
+        "cy": 14.138094257827783,
+        "r": 14.044569135459646,
+        "span": [
+          7.345026328790863,
+          10.05648507707929
+        ]
+      },
+      "fos": 1.4086,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        7.3450264999999995,
+        10.0564855
+      ],
+      "gaps": [
+        2.4566181977547785e-08,
+        -5.4434856622265215e-08
+      ],
+      "face_fraction": 1.0
+    },
+    "seismic_bishop_tbdy2018": {
+      "circle": {
+        "cx": 14.944991757582738,
+        "cy": 14.138094257827783,
+        "r": 14.044569135459646,
+        "span": [
+          7.345026328790863,
+          10.05648507707929
+        ]
+      },
+      "fos": 1.1157,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        7.3450264999999995,
+        10.0564855
+      ],
+      "gaps": [
+        2.4566181977547785e-08,
+        -5.4434856622265215e-08
+      ],
+      "face_fraction": 1.0
+    }
+  },
+  {
+    "case": "earthquake_limit",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 26.5,
+      "c_k": 1,
+      "tbdy2018_enabled": true,
+      "ground_class": "ZD",
+      "SDS": 0.85,
+      "FS": 1.2,
+      "kh": 0.1
+    },
+    "passes": false,
+    "static_bishop_passes": true,
+    "fos_char": 1.3345,
+    "fos_char_circular": 1.3345,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.2901,
+    "fos_spencer": 1.3333,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "seismic_bishop_tbdy2018",
+      "fos": 1.0696,
+      "min_fos_required": 1.1,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": true,
+        "SDS": 0.85,
+        "FS": 1.2,
+        "ground_class": "ZD",
+        "kh": 0.1,
+        "kv": 0.0,
+        "method": "Bishop Simplified pseudo-static",
+        "fos": 1.0696,
+        "min_fos_required": 1.1,
+        "passes": false,
+        "critical_circle": {
+          "cx": 12.399501192428827,
+          "cy": 9.236183217105161,
+          "r": 9.24481917739266,
+          "span": [
+            5.574788707248002,
+            12.0
+          ]
+        },
+        "note": "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data.",
+        "inertia_model": "Downslope kh at soil centroid; upward kv. Surcharge is vertical only."
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates.",
+      "kh was supplied by the user/engineer and must be verified against the project-specific TBDY 2018 seismic design data."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 12.34467784062074,
+        "cy": 8.918540454367832,
+        "r": 8.925198409559899,
+        "span": [
+          5.66410559417194,
+          12.0
+        ]
+      },
+      "fos": 1.3345,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        5.6641055,
+        12.000000499999999
+      ],
+      "gaps": [
+        -1.0629689306540513e-07,
+        1.9323653788205775e-08
+      ],
+      "face_fraction": 0.94698539038289
+    },
+    "seismic_bishop_tbdy2018": {
+      "circle": {
+        "cx": 12.399501192428827,
+        "cy": 9.236183217105161,
+        "r": 9.24481917739266,
+        "span": [
+          5.574788707248002,
+          12.0
+        ]
+      },
+      "fos": 1.0696,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        5.5747885,
+        12.0000005
+      ],
+      "gaps": [
+        -2.2680669076180493e-07,
+        2.1626950896802555e-08
+      ],
+      "face_fraction": 0.933821327607556
+    },
+    "fixed_seismic": {
+      "circle": [
+        11.9,
+        8.325,
+        8.325600578937234
+      ],
+      "slices": 480,
+      "static": 1.3419397412376186,
+      "signed": 1.0615761300240192,
+      "centroid": 1.0747442415293615
+    }
+  },
+  {
+    "case": "grid_8_20",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 8,
+      "n_cy": 8,
+      "n_r": 5,
+      "num_slices": 20
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.2161,
+    "fos_char_circular": 1.2161,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.174,
+    "fos_spencer": 1.2149,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.2161,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 8,
+      "n_cy": 8,
+      "n_r": 5,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 12.220373985334483,
+        "cy": 8.726087184451677,
+        "r": 8.728869471132215,
+        "span": [
+          5.632120210613729,
+          12.0
+        ]
+      },
+      "fos": 1.2161,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        5.6321200000000005,
+        12.0
+      ],
+      "gaps": [
+        -2.423254654715379e-07,
+        0.0
+      ],
+      "face_fraction": 0.9422288108444256
+    }
+  },
+  {
+    "case": "grid_12_20",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "num_slices": 20
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.2161,
+    "fos_char_circular": 1.2161,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.174,
+    "fos_spencer": 1.2149,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.2161,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 12.220373985334483,
+        "cy": 8.726087184451677,
+        "r": 8.728869471132215,
+        "span": [
+          5.632120210613729,
+          12.0
+        ]
+      },
+      "fos": 1.2161,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        5.6321200000000005,
+        12.0
+      ],
+      "gaps": [
+        -2.423254654715379e-07,
+        0.0
+      ],
+      "face_fraction": 0.9422288108444256
+    },
+    "reference": null,
+    "bottom": -30,
+    "independent": [
+      {
+        "fos": 1.231829118374633,
+        "circle": [
+          12.018699580428912,
+          7.537399160857823,
+          7.53742235677479
+        ],
+        "span": [
+          6.0,
+          12.0
+        ],
+        "min_y": -8.881784197001252e-16,
+        "trials": 4931,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.23196895026542,
+        "face_fraction": 1.0
+      },
+      {
+        "fos": 1.2178205374640325,
+        "circle": [
+          12.202144317061144,
+          8.979646020299148,
+          8.981921006933563
+        ],
+        "span": [
+          5.5,
+          12.0
+        ],
+        "min_y": 0.0,
+        "trials": 19240,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.217837969494218,
+        "face_fraction": 0.9230769230769231
+      }
+    ]
+  },
+  {
+    "case": "grid_16_20",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 16,
+      "n_cy": 16,
+      "n_r": 12,
+      "num_slices": 20
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.2161,
+    "fos_char_circular": 1.2161,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.174,
+    "fos_spencer": 1.2149,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.2161,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 16,
+      "n_cy": 16,
+      "n_r": 12,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 12.220373985334483,
+        "cy": 8.726087184451677,
+        "r": 8.728869471132215,
+        "span": [
+          5.632120210613729,
+          12.0
+        ]
+      },
+      "fos": 1.2161,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        5.6321200000000005,
+        12.0
+      ],
+      "gaps": [
+        -2.423254654715379e-07,
+        0.0
+      ],
+      "face_fraction": 0.9422288108444256
+    }
+  },
+  {
+    "case": "grid_12_80",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "gamma": 19,
+      "phi_k": 24,
+      "c_k": 1,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "num_slices": 80
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.2163,
+    "fos_char_circular": 1.2163,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.1743,
+    "fos_spencer": 1.2151,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.2163,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "[C1] Bishop: tensile effective normal force; review contact.",
+      "[C2] Bishop: tensile effective normal force; review contact.",
+      "Bishop: tensile effective normal force; review contact.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 12.212686129401408,
+        "cy": 8.725395524977987,
+        "r": 8.727987308477575,
+        "span": [
+          5.6250000000000036,
+          11.999999999999996
+        ]
+      },
+      "fos": 1.2163,
+      "passes": false,
+      "tensile_slices": [
+        1
+      ],
+      "span": [
+        5.625,
+        12.0
+      ],
+      "gaps": [
+        -4.440892098500626e-15,
+        -1.7763568394002505e-15
+      ],
+      "face_fraction": 0.9411764705882353
+    }
+  },
+  {
+    "case": "layered",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          3
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "Upper",
+          "gamma": 17,
+          "phi_k": 32,
+          "c_k": 8,
+          "depth_bottom": 1
+        },
+        {
+          "soil_name": "Middle",
+          "gamma": 20,
+          "phi_k": 25,
+          "c_k": 5,
+          "depth_bottom": 2
+        },
+        {
+          "soil_name": "Base",
+          "gamma": 21,
+          "phi_k": 20,
+          "c_k": 3,
+          "depth_bottom": null
+        }
+      ],
+      "phreatic_surface_points": [
+        [
+          0,
+          1.5
+        ],
+        [
+          6,
+          1.5
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          0
+        ]
+      ],
+      "surcharge_kpa": 20,
+      "surcharge_x_start": 4,
+      "surcharge_x_end": 6
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.1604,
+    "fos_char_circular": 1.1604,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.0185,
+    "fos_spencer": 1.159,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.1604,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 3.0,
+      "xc_max": 15.0,
+      "yc_min": 3.0,
+      "yc_max": 23.12461179749811,
+      "r_min": 0.75,
+      "r_max": 20.12461179749811,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -10.062305898749054
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates.",
+      "Surcharge is included as characteristic vertical load. Permanent/variable action factoring should be reviewed by the engineer."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 9.991467284509419,
+        "cy": 5.510841744167095,
+        "r": 6.369870198990715,
+        "span": [
+          4.1373302782771635,
+          13.186129961966207
+        ]
+      },
+      "fos": 1.1604,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        4.13733,
+        13.18613
+      ],
+      "gaps": [
+        -6.488154387085387e-07,
+        -2.2048380898809228e-08
+      ],
+      "face_fraction": 0.6630713464768809
+    }
+  },
+  {
+    "case": "acads",
+    "inputs": {
+      "slope_points": [
+        [
+          20,
+          35
+        ],
+        [
+          40,
+          35
+        ],
+        [
+          60,
+          25
+        ],
+        [
+          70,
+          25
+        ]
+      ],
+      "gamma": 20,
+      "phi_k": 19.6,
+      "c_k": 3
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.9849,
+    "fos_char_circular": 0.9849,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.9497,
+    "fos_spencer": 0.9838,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.9849,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 30.0,
+      "xc_max": 70.0,
+      "yc_min": 35.0,
+      "yc_max": 102.0820393249937,
+      "r_min": 2.5,
+      "r_max": 67.0820393249937,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -8.54101966249685
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 60.42743865529467,
+        "cy": 53.48643214250119,
+        "r": 28.489638818583938,
+        "span": [
+          38.75,
+          60.0
+        ]
+      },
+      "fos": 0.9849,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        38.75,
+        60.0
+      ],
+      "gaps": [
+        3.552713678800501e-15,
+        0.0
+      ],
+      "face_fraction": 0.9411764705882353
+    },
+    "reference": 0.987,
+    "bottom": 20,
+    "independent": [
+      {
+        "fos": 0.9986053925681806,
+        "circle": [
+          60.06233193476304,
+          50.124663869526074,
+          25.1247411892493
+        ],
+        "span": [
+          40.0,
+          60.0
+        ],
+        "min_y": 25.0,
+        "trials": 4123,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 0.9987229413210055,
+        "face_fraction": 1.0
+      },
+      {
+        "fos": 0.9859290325845642,
+        "circle": [
+          60.67381439020382,
+          54.93215340099715,
+          29.93973668977854
+        ],
+        "span": [
+          38.333333333333336,
+          60.0
+        ],
+        "min_y": 24.999999999999996,
+        "trials": 16402,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 0.9859435380074442,
+        "face_fraction": 0.9230769230769231
+      }
+    ],
+    "app_arc_replay_1920": 0.9850481309460695
+  },
+  {
+    "case": "li_lumb",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          15
+        ],
+        [
+          5,
+          15
+        ],
+        [
+          15,
+          5
+        ],
+        [
+          20,
+          5
+        ]
+      ],
+      "gamma": 18,
+      "phi_k": 30,
+      "c_k": 18,
+      "ru": 0.2
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.3324,
+    "fos_char_circular": 1.3324,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.2639,
+    "fos_spencer": 1.3296,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.3324,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -5.0,
+      "xc_max": 25.0,
+      "yc_min": 15.0,
+      "yc_max": 57.42640687119285,
+      "r_min": 2.5,
+      "r_max": 42.42640687119285,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -16.213203435596427
+    },
+    "warnings": [
+      "[C1] Bishop: tensile effective normal force; review contact.",
+      "[C2] Bishop: tensile effective normal force; review contact.",
+      "Bishop: tensile effective normal force; review contact.",
+      "Spencer: tensile effective normal force; review contact.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 16.058766076858948,
+        "cy": 19.672333678660728,
+        "r": 14.710484736522755,
+        "span": [
+          2.1100149077140316,
+          14.999999999999993
+        ]
+      },
+      "fos": 1.3324,
+      "passes": true,
+      "tensile_slices": [
+        1
+      ],
+      "span": [
+        2.1100155000000003,
+        14.9999995
+      ],
+      "gaps": [
+        1.7682058714996174e-06,
+        4.6391962982283985e-07
+      ],
+      "face_fraction": 0.7757961142542924
+    },
+    "reference": 1.339,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.3341656983219239,
+        "circle": [
+          15.880956347334998,
+          18.913695434168748,
+          13.941556753846324
+        ],
+        "span": [
+          2.5,
+          15.0
+        ],
+        "min_y": 5.0,
+        "trials": 3204,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.3345577145703762,
+        "face_fraction": 0.8
+      },
+      {
+        "fos": 1.3336531976936818,
+        "circle": [
+          15.865901771406785,
+          19.460470343622653,
+          14.486372507861159
+        ],
+        "span": [
+          2.0833333333333335,
+          15.0
+        ],
+        "min_y": 5.000000000000002,
+        "trials": 11584,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.3336890349786255,
+        "face_fraction": 0.7741935483870969
+      }
+    ],
+    "app_arc_replay_1920": 1.3336229546347158
+  },
+  {
+    "case": "arai",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          35
+        ],
+        [
+          18,
+          35
+        ],
+        [
+          48,
+          15
+        ],
+        [
+          66,
+          15
+        ]
+      ],
+      "gamma": 18.82,
+      "phi_k": 15,
+      "c_k": 41.65,
+      "phreatic_surface_points": [
+        [
+          0,
+          32
+        ],
+        [
+          18,
+          29
+        ],
+        [
+          36,
+          23
+        ],
+        [
+          48,
+          15
+        ],
+        [
+          66,
+          15
+        ]
+      ]
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 1.1103,
+    "fos_char_circular": 1.1103,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.0375,
+    "fos_spencer": 1.1103,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.1103,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -2.0,
+      "xc_max": 68.0,
+      "yc_min": 35.0,
+      "yc_max": 143.16653826391968,
+      "r_min": 5.0,
+      "r_max": 108.16653826391968,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -39.08326913195984
+    },
+    "warnings": [
+      "[C1] Bishop: tensile effective normal force; review contact.",
+      "[C2] Bishop: tensile effective normal force; review contact.",
+      "Bishop: tensile effective normal force; review contact.",
+      "Spencer: tensile effective normal force; review contact.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 37.73550492491286,
+        "cy": 42.96249050683559,
+        "r": 29.78692220574927,
+        "span": [
+          9.032552473642067,
+          48.0
+        ]
+      },
+      "fos": 1.1103,
+      "passes": false,
+      "tensile_slices": [
+        1
+      ],
+      "span": [
+        9.032553,
+        48.0
+      ],
+      "gaps": [
+        1.8973994135862426e-06,
+        3.552713678800501e-15
+      ],
+      "face_fraction": 0.7698733766161279
+    },
+    "reference": 1.117,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.1121824591150533,
+        "circle": [
+          37.859704125610975,
+          43.251423044941404,
+          30.016137401144693
+        ],
+        "span": [
+          9.0,
+          48.0
+        ],
+        "min_y": 13.235285643796711,
+        "trials": 4470,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.112956036208826,
+        "face_fraction": 0.7692307692307693
+      },
+      {
+        "fos": 1.1128874512237639,
+        "circle": [
+          37.859704125610975,
+          43.251423044941404,
+          30.016137401144693
+        ],
+        "span": [
+          9.0,
+          48.0
+        ],
+        "min_y": 13.235285643796711,
+        "trials": 16776,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.112956036208826,
+        "face_fraction": 0.7692307692307693
+      }
+    ],
+    "app_arc_replay_1920": 1.1129680356784308
+  },
+  {
+    "case": "low",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          13.5
+        ],
+        [
+          20,
+          13.5
+        ],
+        [
+          38,
+          7.5
+        ],
+        [
+          60,
+          7.5
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "top",
+          "gamma": 18,
+          "phi_k": 0,
+          "c_k": 30,
+          "depth_bottom": 4.5
+        },
+        {
+          "soil_name": "middle",
+          "gamma": 18,
+          "phi_k": 0,
+          "c_k": 20,
+          "depth_bottom": 9
+        },
+        {
+          "soil_name": "bottom",
+          "gamma": 18,
+          "phi_k": 0,
+          "c_k": 150,
+          "depth_bottom": null
+        }
+      ]
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4305,
+    "fos_char_circular": 1.4305,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.4305,
+    "fos_spencer": 1.4305,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.4305,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 11.0,
+      "xc_max": 47.0,
+      "yc_min": 13.5,
+      "yc_max": 70.42099788303082,
+      "r_min": 1.5,
+      "r_max": 56.92099788303083,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -20.960498941515414
+    },
+    "warnings": [
+      "[C1] Bishop: tensile effective normal force; review contact.",
+      "[C2] Bishop: tensile effective normal force; review contact.",
+      "Bishop: tensile effective normal force; review contact.",
+      "Spencer: tensile effective normal force; review contact.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 29.009676946608565,
+        "cy": 21.95214462281525,
+        "r": 17.45214462281525,
+        "span": [
+          13.7408,
+          38.792972288
+        ]
+      },
+      "fos": 1.4305,
+      "passes": true,
+      "tensile_slices": [
+        1
+      ],
+      "span": [
+        13.7407995,
+        38.792972000000006
+      ],
+      "gaps": [
+        -9.03254660400421e-07,
+        1.9495992376050708e-07
+      ],
+      "face_fraction": 0.7185005611788756
+    },
+    "reference": 1.439,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.4557964833179584,
+        "circle": [
+          28.46835681407918,
+          22.0180594949181,
+          17.367391091401508
+        ],
+        "span": [
+          13.333333333333334,
+          38.0
+        ],
+        "min_y": 4.65066840351659,
+        "trials": 4420,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.455551310902538,
+        "face_fraction": 0.7297297297297298
+      },
+      {
+        "fos": 1.456418970959474,
+        "circle": [
+          27.802132522110984,
+          23.529729772968565,
+          18.998650943974454
+        ],
+        "span": [
+          11.666666666666668,
+          38.0
+        ],
+        "min_y": 4.5310788289941115,
+        "trials": 16926,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.4549570997519132,
+        "face_fraction": 0.6835443037974683
+      }
+    ],
+    "app_arc_replay_1920": 1.4360126251499994
+  },
+  {
+    "case": "james_bay",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          36
+        ],
+        [
+          40,
+          36
+        ],
+        [
+          58,
+          30
+        ],
+        [
+          114,
+          30
+        ],
+        [
+          132,
+          24
+        ],
+        [
+          165,
+          24
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "Sand",
+          "gamma": 20,
+          "phi_k": 30,
+          "c_k": 0,
+          "depth_bottom": 12
+        },
+        {
+          "soil_name": "Crust",
+          "gamma": 18.8,
+          "phi_k": 0,
+          "c_k": 43,
+          "depth_bottom": 16
+        },
+        {
+          "soil_name": "Marine",
+          "gamma": 18.8,
+          "phi_k": 0,
+          "c_k": 34.5,
+          "depth_bottom": 24
+        },
+        {
+          "soil_name": "Lacustrine",
+          "gamma": 20.3,
+          "phi_k": 0,
+          "c_k": 31.2,
+          "depth_bottom": 30.5
+        },
+        {
+          "soil_name": "Till",
+          "gamma": 20.6,
+          "phi_k": 29,
+          "c_k": 34,
+          "depth_bottom": null
+        }
+      ]
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.458,
+    "fos_char_circular": 1.458,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.4145,
+    "fos_spencer": 1.4544,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.458,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -6.0,
+      "xc_max": 178.0,
+      "yc_min": 36.0,
+      "yc_max": 314.33792411383683,
+      "r_min": 3.0,
+      "r_max": 278.33792411383683,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -115.16896205691842
+    },
+    "warnings": [
+      "[C1] Only 24.8% of the slip span overlaps inclined faces. Review the deep mechanism and model limits.",
+      "[C2] Only 24.8% of the slip span overlaps inclined faces. Review the deep mechanism and model limits.",
+      "Only 24.8% of the slip span overlaps inclined faces. Review the deep mechanism and model limits.",
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 85.10368764332593,
+        "cy": 127.53012563319682,
+        "r": 122.03012563319683,
+        "span": [
+          4.39688704000001,
+          149.7014016
+        ]
+      },
+      "fos": 1.458,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        4.396887,
+        149.7014015
+      ],
+      "gaps": [
+        -3.527004821535229e-08,
+        6.239508820726769e-08
+      ],
+      "face_fraction": 0.24775555063707258
+    },
+    "reference": 1.461,
+    "bottom": 5.5,
+    "independent": [
+      {
+        "fos": 1.4405277447473717,
+        "circle": [
+          85.55083006604424,
+          124.1713849935692,
+          118.30851350137023
+        ],
+        "span": [
+          6.666666666666667,
+          148.5
+        ],
+        "min_y": 5.862871492198977,
+        "trials": 12480,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.4805686286088613,
+        "face_fraction": 0.25381903642773207
+      },
+      {
+        "fos": 1.4671408486568729,
+        "circle": [
+          85.55083006604424,
+          124.1713849935692,
+          118.30851350137023
+        ],
+        "span": [
+          6.666666666666667,
+          148.5
+        ],
+        "min_y": 5.862871492198977,
+        "trials": 47926,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.4805686286088613,
+        "face_fraction": 0.25381903642773207
+      }
+    ],
+    "app_arc_replay_1920": 1.4595988216865847
+  },
+  {
+    "case": "greco",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          70
+        ],
+        [
+          60,
+          100
+        ],
+        [
+          80,
+          100
+        ],
+        [
+          200,
+          40
+        ],
+        [
+          260,
+          40
+        ]
+      ],
+      "stratigraphy": [
+        {
+          "soil_name": "top",
+          "gamma": 20.38,
+          "phi_k": 29,
+          "c_k": 49,
+          "depth_bottom": 60
+        },
+        {
+          "soil_name": "second",
+          "gamma": 17.64,
+          "phi_k": 30,
+          "c_k": 0,
+          "depth_bottom": 65
+        },
+        {
+          "soil_name": "third",
+          "gamma": 20.38,
+          "phi_k": 20,
+          "c_k": 7.84,
+          "depth_bottom": 75
+        },
+        {
+          "soil_name": "bottom",
+          "gamma": 17.64,
+          "phi_k": 30,
+          "c_k": 0,
+          "depth_bottom": null
+        }
+      ]
+    },
+    "passes": true,
+    "static_bishop_passes": true,
+    "fos_char": 1.4472,
+    "fos_char_circular": 1.4472,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 1.2912,
+    "fos_spencer": 1.4277,
+    "ec7_da_passes": true,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 1.4472,
+      "min_fos_required": 1.3,
+      "passes": true
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": 20.0,
+      "xc_max": 260.0,
+      "yc_min": 100.0,
+      "yc_max": 502.49223594996215,
+      "r_min": 15.0,
+      "r_max": 402.49223594996215,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -161.24611797498108
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 174.59615526121786,
+        "cy": 135.91517669978384,
+        "r": 108.38863788261224,
+        "span": [
+          72.33082924760096,
+          225.07759443144445
+        ]
+      },
+      "fos": 1.4472,
+      "passes": true,
+      "tensile_slices": [],
+      "span": [
+        72.330829,
+        225.077594
+      ],
+      "gaps": [
+        -7.050221100257659e-07,
+        2.2707499169882794e-07
+      ],
+      "face_fraction": 0.7856140193869244
+    },
+    "reference": 1.412,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 1.4428730591293992,
+        "circle": [
+          172.40112785818812,
+          127.49528692048642,
+          99.6046076367494
+        ],
+        "span": [
+          76.66666666666667,
+          220.0
+        ],
+        "min_y": 27.890679283737015,
+        "trials": 7131,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 1.4551064359040582,
+        "face_fraction": 0.8372093023255816
+      },
+      {
+        "fos": 1.447805175360603,
+        "circle": [
+          175.74333911721294,
+          141.60936743619416,
+          115.18788478365799
+        ],
+        "span": [
+          68.33333333333333,
+          230.0
+        ],
+        "min_y": 26.42148265253617,
+        "trials": 27816,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 1.4506227924664927,
+        "face_fraction": 0.7422680412371133
+      }
+    ],
+    "app_arc_replay_1920": 1.4484415418325238
+  },
+  {
+    "case": "lodalen",
+    "inputs": {
+      "slope_points": [
+        [
+          0,
+          41.25
+        ],
+        [
+          10,
+          41.25
+        ],
+        [
+          12,
+          40
+        ],
+        [
+          16,
+          40
+        ],
+        [
+          50,
+          20
+        ],
+        [
+          80,
+          20
+        ]
+      ],
+      "gamma": 19.1,
+      "phi_k": 27.1,
+      "c_k": 10.5,
+      "phreatic_surface_points": [
+        [
+          0,
+          34.61
+        ],
+        [
+          13.095,
+          33.367
+        ],
+        [
+          25.929,
+          30.483
+        ],
+        [
+          38.296,
+          26.003
+        ],
+        [
+          50,
+          20
+        ],
+        [
+          80,
+          20
+        ]
+      ]
+    },
+    "passes": false,
+    "static_bishop_passes": false,
+    "fos_char": 0.9463,
+    "fos_char_circular": 0.9463,
+    "fos_char_infinite_slope": null,
+    "fos_ordinary": 0.8635,
+    "fos_spencer": 0.9508,
+    "ec7_da_passes": false,
+    "governing": {
+      "method": "static_bishop",
+      "fos": 0.9463,
+      "min_fos_required": 1.3,
+      "passes": false
+    },
+    "governing_mechanism": "circular",
+    "standards": {
+      "TBDY2018": {
+        "enabled": false
+      }
+    },
+    "search_zone": {
+      "xc_min": -11.25,
+      "xc_max": 71.25,
+      "yc_min": 41.25,
+      "yc_max": 177.1325319899508,
+      "r_min": 5.3125,
+      "r_max": 135.8825319899508,
+      "n_cx": 12,
+      "n_cy": 12,
+      "n_r": 8,
+      "model_floor": -47.941265994975396
+    },
+    "warnings": [
+      "Preferred input is low side to high side, left to right. This high-left profile was analyzed in its original coordinates."
+    ],
+    "static_bishop": {
+      "circle": {
+        "cx": 45.04542405889156,
+        "cy": 53.135817148832814,
+        "r": 33.50418184163124,
+        "span": [
+          14.223670236152628,
+          49.99999999999998
+        ]
+      },
+      "fos": 0.9463,
+      "passes": false,
+      "tensile_slices": [],
+      "span": [
+        14.223669999999998,
+        50.0
+      ],
+      "gaps": [
+        -5.541062542135933e-07,
+        -1.4210854715202004e-14
+      ],
+      "face_fraction": 0.9503490156760069
+    },
+    "reference": 0.951,
+    "bottom": 0,
+    "independent": [
+      {
+        "fos": 0.9462677548766194,
+        "circle": [
+          44.90024541743317,
+          52.20154468190971,
+          32.60286761472737
+        ],
+        "span": [
+          14.666666666666666,
+          50.0
+        ],
+        "min_y": 19.598677067182336,
+        "trials": 10885,
+        "slices": 40,
+        "divisions": 6,
+        "replay_480": 0.9466215183315694,
+        "face_fraction": 0.9622641509433961
+      },
+      {
+        "fos": 0.946378073572345,
+        "circle": [
+          44.68067802778995,
+          52.3166535940032,
+          32.75150814479901
+        ],
+        "span": [
+          14.333333333333332,
+          50.0
+        ],
+        "min_y": 19.565145449204188,
+        "trials": 41138,
+        "slices": 120,
+        "divisions": 12,
+        "replay_480": 0.9463839053132409,
+        "face_fraction": 0.9532710280373831
+      }
+    ],
+    "app_arc_replay_1920": 0.9464988037231283
+  }
+]

@@ -3,17 +3,22 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
+    QLabel,
     QMainWindow,
     QMessageBox,
     QProgressBar,
+    QPushButton,
     QStatusBar,
     QTabWidget,
 )
 
 import api
+from desktop import project_file
+from desktop.annex_dialog import AnnexDialog
 from desktop.pages.foundation_page import FoundationPage
 from desktop.pages.pile_page import PilePage
 from desktop.pages.project_dashboard import ProjectDashboard
@@ -21,6 +26,7 @@ from desktop.pages.sheet_pile_page import SheetPilePage
 from desktop.pages.slope_page import SlopePage
 from desktop.pages.wall_page import WallPage
 from desktop.theme import build_palette, build_stylesheet
+from desktop.workers import FINISHED
 
 
 def _prefs_path() -> Path:
@@ -54,6 +60,7 @@ class MainWindow(QMainWindow):
         self._dark_mode = bool(self._prefs.get("dark_mode", False))
         self._project_path: Path | None = None
         self._running_modules: set[str] = set()
+        self._national_annex = None
 
         self.setWindowTitle("GeoDesignApp — Eurocode 7 Geotechnical Suite")
         self.resize(1440, 900)
@@ -95,7 +102,9 @@ class MainWindow(QMainWindow):
         self.dashboard_page.export_project_pdf_requested.connect(self.export_project_pdf)
 
         self._build_menu()
+        self._project_template = self.export_project_state()
         self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
+        self._saved_state = self._project_template
 
     # ── Status bar & Menus ───────────────────────────────────────────────────
 
@@ -107,6 +116,12 @@ class MainWindow(QMainWindow):
         self.progress_bar.setRange(0, 0)
         self.progress_bar.hide()
         sb.addPermanentWidget(self.progress_bar)
+        self.ai_label = QLabel(api.AI_LABEL)
+        self.ai_label.setStyleSheet("background: #B91C1C; color: white; font-weight: bold; padding: 3px 8px;")
+        sb.addPermanentWidget(self.ai_label)
+        self.annex_button = QPushButton("DA1: EN recommended values")
+        self.annex_button.clicked.connect(self._edit_annex)
+        sb.addPermanentWidget(self.annex_button)
         sb.showMessage("Ready — Eurocode 7 (EN 1997-1:2004) & TBDY 2018")
 
     def _build_menu(self) -> None:
@@ -158,6 +173,7 @@ class MainWindow(QMainWindow):
         analysis_menu.addAction(run_all_act)
 
         analysis_menu.addSeparator()
+        analysis_menu.addAction("National Annex...", self._edit_annex)
 
         sample_act = QAction("Load Sample EC7 Benchmark Project", self)
         sample_act.triggered.connect(self.load_sample_project)
@@ -209,7 +225,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Running: {running_list}…")
         else:
             self.progress_bar.hide()
-            if status in ("PASS", "FAIL"):
+            if status in FINISHED:
                 self.statusBar().showMessage(f"{name}: {status} — {state.get('summary', '')}")
             elif status in ("Error", "Input Error"):
                 self.statusBar().showMessage(f"{name}: {status}")
@@ -242,50 +258,104 @@ class MainWindow(QMainWindow):
 
     # ── Project Save / Load (.geoproj) ───────────────────────────────────────
 
+    def _edit_annex(self) -> None:
+        dialog = AnnexDialog(self._national_annex, self)
+        if dialog.exec():
+            self._set_annex(dialog.profile)
+
+    def _set_annex(self, profile) -> None:
+        checked = api.get_design_basis(profile)
+        selected = checked if profile is not None else None
+        if selected == self._national_annex:
+            return
+        self._national_annex = selected
+        prefix = "DA1: " if not selected else f"DA1 {checked['jurisdiction']} (project): "
+        self.annex_button.setText(prefix + checked["name"][:38].replace("&", "&&"))
+        for page in self._pages.values():
+            page.set_national_annex(selected)
+        self.statusBar().showMessage("Design factors changed. Run the checks again.")
+
     def export_project_state(self) -> dict:
         modules = {}
         for name, page in self._pages.items():
             if hasattr(page, "export_state"):
                 modules[name] = page.export_state()
         return {
-            "schema": "geodesignapp-project-v1",
+            "schema": project_file.SCHEMA,
             "metadata": self.dashboard_page.get_metadata(),
+            "national_annex": api.get_design_basis(self._national_annex) if self._national_annex else None,
             "modules": modules,
         }
 
     def load_project_state(self, data: dict) -> None:
-        meta = data.get("metadata") or {}
-        if meta:
-            self.dashboard_page.set_metadata(meta)
-            self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
-        modules = data.get("modules") or {}
+        project = project_file.validate(data, self._project_template)
+        self._set_annex(project["national_annex"])
+        self.dashboard_page.set_metadata(project["metadata"])
+        self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
         for name, page in self._pages.items():
-            if name in modules and hasattr(page, "load_state"):
-                page.load_state(modules[name])
+            page.preset_combo.setCurrentIndex(0)
+            if hasattr(page, "soil_picker"):
+                page.soil_picker.setCurrentIndex(0)
+            page.load_state(project["modules"][name])
+
+    def has_unsaved_changes(self) -> bool:
+        return self.export_project_state() != self._saved_state
+
+    def _may_discard(self) -> bool:
+        """Ask before inputs are lost. False means: stop and change nothing."""
+        if not self.has_unsaved_changes():
+            return True
+        answer = QMessageBox.question(
+            self, "Unsaved changes",
+            "This project has changes that are not saved. Save them first?",
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        if answer == QMessageBox.Save:
+            self.save_project()
+            return not self.has_unsaved_changes()       # still there if saving was cancelled or failed
+        return answer == QMessageBox.Discard
+
+    def closeEvent(self, event) -> None:
+        if self._may_discard():
+            super().closeEvent(event)
+        else:
+            event.ignore()
 
     def new_project(self) -> None:
-        self._project_path = None
-        self.dashboard_page.set_metadata({
-            "project": "Untitled Geotechnical Project",
-            "job_ref": "",
-            "client": "",
-            "calc_by": "",
-            "checked_by": "",
+        if not self._may_discard():
+            return
+        fresh = dict(self._project_template, metadata={
+            "project": "Untitled Geotechnical Project", "job_ref": "", "client": "",
+            "calc_by": "", "checked_by": "",
         })
-        self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
+        self.load_project_state(fresh)
+        self._saved_state = self.export_project_state()
+        self._project_path = None
         self.setWindowTitle("GeoDesignApp — Eurocode 7 Geotechnical Suite")
         self.statusBar().showMessage("Started new project.")
+
+    def _project_error(self, action, exc):
+        message = QMessageBox(QMessageBox.Critical, f"{action} Error", "", parent=self)
+        message.setTextFormat(Qt.PlainText)
+        message.setText(f"Could not {action.lower()} project:\n{exc}")
+        message.exec()
+
+    def _save_to(self, path: Path) -> None:
+        state = self.export_project_state()
+        try:
+            project_file.save(path, state, self._project_template)
+        except (OSError, ValueError, TypeError, OverflowError) as exc:
+            self._project_error("Save", exc)
+            return
+        self._saved_state = state
+        self._project_path = path
+        self.setWindowTitle(f"GeoDesignApp — {path.name}")
+        self.statusBar().showMessage(f"Saved project to {path}")
 
     def save_project(self) -> None:
         if self._project_path is None:
             self.save_project_as()
             return
-        try:
-            state = self.export_project_state()
-            self._project_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
-            self.statusBar().showMessage(f"Saved project to {self._project_path}")
-        except OSError as exc:
-            QMessageBox.critical(self, "Save Error", f"Could not save project:\n{exc}")
+        self._save_to(self._project_path)
 
     def save_project_as(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
@@ -294,11 +364,11 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
-        self._project_path = Path(path)
-        self.setWindowTitle(f"GeoDesignApp — {self._project_path.name}")
-        self.save_project()
+        self._save_to(Path(path))
 
     def open_project(self) -> None:
+        if not self._may_discard():
+            return
         path, _ = QFileDialog.getOpenFileName(
             self, "Open GeoDesignApp Project", "",
             "GeoDesignApp Project (*.geoproj *.json);;All Files (*)",
@@ -306,15 +376,25 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            raw = json.loads(Path(path).read_text(encoding="utf-8"))
-            self.load_project_state(raw)
+            data = project_file.read(Path(path))
+            self.load_project_state(data)
+            self._saved_state = self.export_project_state()
             self._project_path = Path(path)
             self.setWindowTitle(f"GeoDesignApp — {self._project_path.name}")
             self.statusBar().showMessage(f"Loaded project from {self._project_path}")
+            added = project_file.missing_factors(data)
+            if added:
+                QMessageBox.warning(
+                    self, "Check National Annex",
+                    "This project was saved before these design factors existed: "
+                    + ", ".join(f"{key} = {value:g}" for key, value in added.items())
+                    + ".\nThe EN values were filled in. Check them under Analysis > National Annex.")
         except Exception as exc:
-            QMessageBox.critical(self, "Open Error", f"Could not load project:\n{exc}")
+            self._project_error("Open", exc)
 
     def load_sample_project(self) -> None:
+        if not self._may_discard():
+            return
         sample = {
             "metadata": {
                 "project": "EC7 Benchmark Demonstration Project",
@@ -334,6 +414,7 @@ class MainWindow(QMainWindow):
                     "water_mode": "ru",
                     "ru": 0.0,
                     "surcharge_kpa": 15.0,
+                    "noncircular": True,
                     "n_cx": 12,
                     "n_cy": 12,
                     "n_r": 8,
@@ -348,7 +429,7 @@ class MainWindow(QMainWindow):
                 "Wall": {
                     "gamma": 18.0, "phi_k": 30.0, "c_k": 0.0,
                     "H_wall": 4.0, "B_base": 3.0, "B_toe": 0.8,
-                    "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5,
+                    "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5, "cover_front": 0.5,
                     "surcharge_kpa": 10.0, "wall_type": "cantilever",
                 },
                 "Pile": {
@@ -365,7 +446,13 @@ class MainWindow(QMainWindow):
                 },
             },
         }
+        sample["schema"] = project_file.SCHEMA
+        for name, state in sample["modules"].items():
+            sample["modules"][name] = {**self._project_template["modules"][name], **state}
         self.load_project_state(sample)
+        self._saved_state = self.export_project_state()
+        self._project_path = None
+        self.setWindowTitle("GeoDesignApp — EC7 Benchmark Demonstration Project")
         self.statusBar().showMessage("Loaded sample EC7 benchmark project across all 5 modules.")
 
     # ── Unified Project PDF Export ───────────────────────────────────────────
@@ -401,6 +488,7 @@ class MainWindow(QMainWindow):
                 job_ref=meta["job_ref"] or "—",
                 calc_by=meta["calc_by"] or "GeoDesignApp",
                 checked_by=meta["checked_by"] or "—",
+                client=meta["client"],
             )
             self.statusBar().showMessage(f"Exported unified project PDF ({len(analyses)} sections) → {path}")
             QMessageBox.information(
@@ -413,27 +501,34 @@ class MainWindow(QMainWindow):
     # ── Help dialogs ─────────────────────────────────────────────────────────
 
     def _show_standards_reference(self) -> None:
-        QMessageBox.information(
-            self,
-            "EC7 & TBDY 2018 Quick Reference",
-            "Eurocode 7 (EN 1997-1:2004) Design Approach 1 (DA1):\n"
-            "• DA1-C1 (A1 + M1 + R1): γ_G=1.35, γ_Q=1.50, γ_φ=1.00, γ_c=1.00\n"
-            "• DA1-C2 (A2 + M2 + R1): γ_G=1.00, γ_Q=1.30, γ_φ=1.25, γ_c=1.25, γ_cu=1.40\n"
-            "• Pile R4 Factors (Table A.6): Driven 1.30/1.30 • Bored 1.60/1.30 • CFA 1.45/1.30\n"
-            "• EQU Overturning (Table A.2): γ_G,unfav=1.10, γ_G,fav=0.90, γ_Q=1.50\n\n"
-            "Slope Stability Criteria:\n"
-            "• Static Bishop target: FoS ≥ 1.30 (EC7 DA1: FoS_d ≥ 1.00)\n"
-            "• TBDY 2018 Pseudo-Static Seismic target: FoS ≥ 1.10 (user-supplied kh/kv)",
+        reference = api.get_design_basis(self._national_annex)
+        values = reference["factors"]
+        message = QMessageBox(self)
+        message.setWindowTitle("EC7 and TBDY 2018 quick reference")
+        message.setTextFormat(Qt.PlainText)
+        message.setText(
+            f"{reference['standard']} ({reference['jurisdiction']}): {reference['name']}\n{reference['edition']}; {reference['source']}\n"
+            f"A1 G/Q: {values['a1_g']}/{values['a1_q']}. A2 G/Q: 1/{values['a2_q']}.\n"
+            f"M2 tan(phi)/c/cu: {values['m2_phi']}/{values['m2_c']}/{values['m2_cu']}.\n"
+            "Review all applied factors under Analysis > National Annex.\n\n"
+            "Slope targets: static 1.30; DA1 circular 1.00; seismic screening 1.10.\n"
+            "TBDY 2018 compliance is not assessed. The supplied kh is run with kv upward and downward."
         )
+        message.exec()
 
     def _show_about(self) -> None:
         QMessageBox.about(
             self,
             "About GeoDesignApp",
             "<h3>GeoDesignApp v3.0</h3>"
+            f"<p><b>{api.AI_LABEL}</b></p>"
             "<p>Standalone Eurocode 7 &amp; TBDY 2018 Geotechnical Design Suite.</p>"
             "<p><b>Modules:</b> Slope Stability, Spread Foundations, Retaining Walls, "
             "Axial Pile Capacity, and Embedded Sheet Pile Walls.</p>"
             "<p><b>Architecture:</b> Shared Python engineering kernel (models/ → core/ → api.py) "
-            "with threaded PySide6 UI and stamped PDF/DOCX/PNG exporters.</p>",
+            "with threaded PySide6 UI and PDF/DOCX/PNG exporters.</p>"
+            "<p><b>Licences:</b> GeoDesignApp is under the MIT License, without warranty. It uses Qt and Qt for Python "
+            "(PySide6), copyright The Qt Company Ltd. and other contributors, under the GNU Lesser General Public "
+            "License version 3. The LGPL and GPL texts, the Qt source code links and all other notices are in the "
+            "Notices folder of the Windows package and in docs/THIRD_PARTY_NOTICES.md.</p>",
         )

@@ -20,6 +20,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
+from exporters import verdict
+from exporters.sheet_pile_rows import is_cantilever
+
 
 _C_SOIL_RET = "#D4B483"
 _C_SOIL_EMB = "#B89768"
@@ -45,10 +48,12 @@ def plot_sheet_pile(
     total_l = h_ret + d_des
     z_prop = wall.get("z_prop")
     support = str(wall.get("support", "propped"))
+    cantilever = is_cantilever(analysis)
+    overdig = float(wall.get("overdig") or 0.0)
+    z_w = wall.get("z_w")
     t_des = float(analysis.get("T_design", 0.0))
     m_max = float(analysis.get("M_max_design", 0.0))
     z_mmax_rel = analysis.get("z_Mmax_design")
-    passes = bool(analysis.get("passes", False))
     gov_label = str(analysis.get("governing_combination") or analysis.get("governing") or "—")
 
     fig, (ax_sec, ax_prs) = plt.subplots(
@@ -65,15 +70,22 @@ def plot_sheet_pile(
         (-3.5, -h_ret), 3.5, h_ret + d_des + 0.15 * total_l,
         facecolor=_C_SOIL_RET, edgecolor="none", alpha=0.55, zorder=1,
     ))
-    # Passive soil (right of wall below dredge line: x in [0, 3.5], z >= 0)
+    # Passive soil starts at the design level, below any over-dig allowance
     ax_sec.add_patch(mpatches.Rectangle(
-        (0.0, 0.0), 3.5, d_des + 0.15 * total_l,
+        (0.0, overdig), 3.5, d_des - overdig + 0.15 * total_l,
         facecolor=_C_SOIL_EMB, edgecolor="none", alpha=0.60, zorder=1,
     ))
 
     # Ground surface lines
     ax_sec.plot([-3.5, 0.0], [-h_ret, -h_ret], color="#5D4037", linewidth=1.8, zorder=3)
     ax_sec.plot([0.0, 3.5], [0.0, 0.0], color="#5D4037", linewidth=1.8, zorder=3)
+    if overdig:
+        ax_sec.plot([0.0, 3.5], [overdig, overdig], color="#5D4037", linewidth=1.1, linestyle="--", zorder=3)
+        ax_sec.text(3.45, overdig, f"design level, over-dig {overdig:.2f} m", ha="right", va="top",
+                    fontsize=6.5, color="#5D4037", zorder=6)
+    if z_w is not None:
+        for xs, level in (((-3.5, 0.0), float(z_w) - h_ret), ((0.0, 3.5), overdig)):
+            ax_sec.plot(xs, [level, level], color=_C_WATER, linewidth=1.3, linestyle="-.", zorder=4)
     ax_sec.text(1.75, -0.04 * total_l, "Excavation / Dredge\n(z = 0)", ha="center", va="bottom",
                 fontsize=7.2, color="#475569")
 
@@ -95,6 +107,20 @@ def plot_sheet_pile(
             2.3, zp, f"Prop\nT={t_des:.1f} kN/m",
             ha="left", va="center", fontsize=7.5, fontweight="bold", color=_C_PROP, zorder=6,
         )
+
+    # A cantilever turns about O. The pressures below O are replaced by the force R.
+    if cantilever:
+        combs = (analysis["comb1"], analysis["comb2"])
+        gov = next(c for c in combs if c["label"] == analysis["governing"])
+        pivot = overdig + gov["d0"]
+        for ax, x in ((ax_sec, 0.0), (ax_prs, 0.0)):
+            ax.plot(x, pivot, marker="o", color="white", markeredgecolor="#7C3AED", markersize=7, zorder=8)
+        ax_sec.annotate("", xy=(-0.12, pivot), xytext=(-1.7, pivot),
+                        arrowprops=dict(arrowstyle="-|>", color="#7C3AED", lw=2.0), zorder=7)
+        ax_sec.text(0.35, pivot, f"O, d0 = {gov['d0']:.2f} m\nR = {gov['R_toe']:.0f} kN/m",
+                    fontsize=7.2, color="#7C3AED", fontweight="bold", va="center", zorder=7)
+        ax_prs.text(0.02, pivot + 0.02 * total_l, "Below O the pressures reverse (force R)",
+                    transform=ax_prs.get_yaxis_transform(), fontsize=7, color="#7C3AED", va="top", zorder=7)
 
     # Mark M_max depth
     if z_mmax_rel is not None:
@@ -138,20 +164,20 @@ def plot_sheet_pile(
         ax_prs.plot(p_net, depths, color=_C_NET, linewidth=2.2, label="Net pressure (p_net)", zorder=4)
         ax_prs.fill_betweenx(depths, 0.0, p_net, color="#99F6E4", alpha=0.45, zorder=3)
 
-    verdict_col = _C_PASSIVE if passes else _C_ACTIVE
+    verdict_col = verdict.colour(analysis)
     info = [
         f"Governing : {gov_label}",
         f"Ka_k / Kp_k: {analysis.get('Ka_k', 0):.3f} / {analysis.get('Kp_k', 0):.3f}",
-        f"d_design  : {d_des:.3f} m",
+        f"d_design  : {d_des:.3f} m (over-dig {overdig:.2f})",
         f"L_total   : {total_l:.3f} m",
-        f"T_design  : {t_des:.2f} kN/m",
+        *([] if cantilever else [f"T_design  : {t_des:.2f} kN/m"]),
         f"M_max     : {m_max:.2f} kN·m/m",
-        "PASS ✓" if passes else "FAIL ✗",
+        verdict.mark(analysis),
     ]
     ax_prs.text(
-        0.97, 0.04, "\n".join(info),
+        *((0.03, 0.96) if cantilever else (0.97, 0.04)), "\n".join(info),
         transform=ax_prs.transAxes,
-        ha="right", va="bottom", fontsize=7.5, family="monospace",
+        ha="left" if cantilever else "right", va="top" if cantilever else "bottom", fontsize=7.5, family="monospace",
         bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor=verdict_col, linewidth=1.6, alpha=0.92),
         color="#0F172A", zorder=7,
     )

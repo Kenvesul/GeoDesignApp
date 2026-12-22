@@ -1,0 +1,1010 @@
+[
+  {
+    "c": 0,
+    "slices": 20,
+    "kh": 0,
+    "kv": 0,
+    "signed": 1.9512707894193075,
+    "centroid": 1.9512707894193075,
+    "high_left": {
+      "fos": 1.952335824648423,
+      "converged": true,
+      "spencer": 1.9518917290900717,
+      "spencer_converged": true,
+      "theta_deg": 20.146684943047802,
+      "force_residual": -1.430035989076067e-10,
+      "moment_residual": 3.0888791117977845e-10,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.9523358246484235,
+      "converged": true,
+      "spencer": 1.951891729090045,
+      "spencer_converged": true,
+      "theta_deg": 20.146684943044832,
+      "force_residual": -1.430042203653188e-10,
+      "moment_residual": 3.089004936516971e-10,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 1.4945284767761589,
+    "centroid": 1.5333483440911122,
+    "high_left": {
+      "fos": 1.534015367540701,
+      "converged": true,
+      "spencer": 1.539850096890283,
+      "spencer_converged": true,
+      "theta_deg": 26.744483220719417,
+      "force_residual": -1.7621603544427998e-08,
+      "moment_residual": 2.7423255728555096e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.5340153675407013,
+      "converged": true,
+      "spencer": 1.539850096889856,
+      "spencer_converged": true,
+      "theta_deg": 26.74448322063609,
+      "force_residual": -1.7621570865690634e-08,
+      "moment_residual": 2.7423464641590717e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.406776450566405,
+    "centroid": 1.5157193757498548,
+    "high_left": {
+      "fos": 1.5163716118264414,
+      "converged": true,
+      "spencer": 1.5225870408257722,
+      "spencer_converged": true,
+      "theta_deg": 27.03611371699286,
+      "force_residual": -2.3029443257160592e-08,
+      "moment_residual": 3.640410596553595e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.5163716118264419,
+      "converged": true,
+      "spencer": 1.5225870408255802,
+      "spencer_converged": true,
+      "theta_deg": 27.03611371696071,
+      "force_residual": -2.3029438636285483e-08,
+      "moment_residual": 3.640420634483129e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 80,
+    "kh": 0,
+    "kv": 0,
+    "signed": 1.9521204979638598,
+    "centroid": 1.9521204979638598,
+    "high_left": {
+      "fos": 1.9522040831630223,
+      "converged": true,
+      "spencer": 1.951790770605204,
+      "spencer_converged": true,
+      "theta_deg": 20.122949487353768,
+      "force_residual": -1.401873918772724e-10,
+      "moment_residual": 2.955680045920445e-10,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.9522040831630223,
+      "converged": true,
+      "spencer": 1.9517907706051465,
+      "spencer_converged": true,
+      "theta_deg": 20.122949487345743,
+      "force_residual": -1.4018662235761273e-10,
+      "moment_residual": 2.955937743377057e-10,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 1.4949450751345903,
+    "centroid": 1.533822956689288,
+    "high_left": {
+      "fos": 1.5338749162434828,
+      "converged": true,
+      "spencer": 1.5397045939588514,
+      "spencer_converged": true,
+      "theta_deg": 26.77551923986576,
+      "force_residual": -1.7487420608701554e-08,
+      "moment_residual": 2.701934174798384e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.5338749162434828,
+      "converged": true,
+      "spencer": 1.539704593958421,
+      "spencer_converged": true,
+      "theta_deg": 26.775519239809555,
+      "force_residual": -1.7487439755441456e-08,
+      "moment_residual": 2.7019583888602286e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.4071829700489198,
+    "centroid": 1.516180526819963,
+    "high_left": {
+      "fos": 1.5162312905062638,
+      "converged": true,
+      "spencer": 1.5224399303892209,
+      "spencer_converged": true,
+      "theta_deg": 27.069426520349236,
+      "force_residual": -2.2857370994600324e-08,
+      "moment_residual": 3.588510856793774e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.5162312905062643,
+      "converged": true,
+      "spencer": 1.5224399303906,
+      "spencer_converged": true,
+      "theta_deg": 27.06942652056665,
+      "force_residual": -2.2857376620549435e-08,
+      "moment_residual": 3.58843678451177e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 320,
+    "kh": 0,
+    "kv": 0,
+    "signed": 1.9522048938922372,
+    "centroid": 1.9522048938922372,
+    "high_left": {
+      "fos": 1.9522057273692286,
+      "converged": true,
+      "spencer": 1.951793581170177,
+      "spencer_converged": true,
+      "theta_deg": 20.121546604507163,
+      "force_residual": -1.399953709146316e-10,
+      "moment_residual": 2.94744668623738e-10,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.9522057273692286,
+      "converged": true,
+      "spencer": 1.9517935811700597,
+      "spencer_converged": true,
+      "theta_deg": 20.12154660449308,
+      "force_residual": -1.399967215512283e-10,
+      "moment_residual": 2.9479794541655684e-10,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 1.4949906183150221,
+    "centroid": 1.533872003682549,
+    "high_left": {
+      "fos": 1.5338722828783053,
+      "converged": true,
+      "spencer": 1.5397013919531704,
+      "spencer_converged": true,
+      "theta_deg": 26.77760298004692,
+      "force_residual": -1.7476120961041483e-08,
+      "moment_residual": 2.6989976167298064e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.5338722828783053,
+      "converged": true,
+      "spencer": 1.5397013919552036,
+      "spencer_converged": true,
+      "theta_deg": 26.777602980358687,
+      "force_residual": -1.747611533287824e-08,
+      "moment_residual": 2.698888467593622e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 0,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.407227118537609,
+    "centroid": 1.5162282989929998,
+    "high_left": {
+      "fos": 1.5162287396238876,
+      "converged": true,
+      "spencer": 1.5224365070242425,
+      "spencer_converged": true,
+      "theta_deg": 27.07165577469426,
+      "force_residual": -2.2842716926460987e-08,
+      "moment_residual": 3.584499103343716e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.5162287396238876,
+      "converged": true,
+      "spencer": 1.5224365070224852,
+      "spencer_converged": true,
+      "theta_deg": 27.071655774425707,
+      "force_residual": -2.2842725881275157e-08,
+      "moment_residual": 3.584594471502802e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 1,
+    "slices": 20,
+    "kh": 0,
+    "kv": 0,
+    "signed": 2.092361741146319,
+    "centroid": 2.092361741146319,
+    "high_left": {
+      "fos": 2.09357697434118,
+      "converged": true,
+      "spencer": 2.0923864140803494,
+      "spencer_converged": true,
+      "theta_deg": 19.692697117872395,
+      "force_residual": -6.458201941993418e-11,
+      "moment_residual": 2.060816122954043e-10,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 2.09357697434118,
+      "converged": true,
+      "spencer": 2.0923864140803445,
+      "spencer_converged": true,
+      "theta_deg": 19.69269711787209,
+      "force_residual": -6.4582405629484e-11,
+      "moment_residual": 2.060840364413703e-10,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 1,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 1.6064273960230795,
+    "centroid": 1.647736905891842,
+    "high_left": {
+      "fos": 1.6485093922864955,
+      "converged": true,
+      "spencer": 1.6530583377151689,
+      "spencer_converged": true,
+      "theta_deg": 26.30116151681835,
+      "force_residual": -6.938459700332545e-09,
+      "moment_residual": 1.059394349996381e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.6485093922864955,
+      "converged": true,
+      "spencer": 1.6530583377154895,
+      "spencer_converged": true,
+      "theta_deg": 26.301161516869215,
+      "force_residual": -6.938465175827873e-09,
+      "moment_residual": 1.059378330207551e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 1,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.5186300276945024,
+    "centroid": 1.6349361080283742,
+    "high_left": {
+      "fos": 1.6356982112528953,
+      "converged": true,
+      "spencer": 1.640532705500637,
+      "spencer_converged": true,
+      "theta_deg": 26.574354457007505,
+      "force_residual": -8.65216174021906e-09,
+      "moment_residual": 1.322664091744076e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.6356982112528957,
+      "converged": true,
+      "spencer": 1.640532705500387,
+      "spencer_converged": true,
+      "theta_deg": 26.574354456979727,
+      "force_residual": -8.652178992192366e-09,
+      "moment_residual": 1.322677820663263e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 1,
+    "slices": 80,
+    "kh": 0,
+    "kv": 0,
+    "signed": 2.0935159771899157,
+    "centroid": 2.0935159771899157,
+    "high_left": {
+      "fos": 2.0936122252723415,
+      "converged": true,
+      "spencer": 2.0924718511377516,
+      "spencer_converged": true,
+      "theta_deg": 19.656203954174444,
+      "force_residual": -6.354870753093076e-11,
+      "moment_residual": 1.9423200434071004e-10,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 2.0936122252723415,
+      "converged": true,
+      "spencer": 2.092471851137753,
+      "spencer_converged": true,
+      "theta_deg": 19.656203954174167,
+      "force_residual": -6.354810583707128e-11,
+      "moment_residual": 1.942307331873366e-10,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 1,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 1.6070645600142315,
+    "centroid": 1.6484404340211436,
+    "high_left": {
+      "fos": 1.6485010209469175,
+      "converged": true,
+      "spencer": 1.653066435817057,
+      "spencer_converged": true,
+      "theta_deg": 26.318166158111616,
+      "force_residual": -7.0140268839273615e-09,
+      "moment_residual": 1.061256397084119e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.648501020946918,
+      "converged": true,
+      "spencer": 1.6530664358167995,
+      "spencer_converged": true,
+      "theta_deg": 26.318166158065456,
+      "force_residual": -7.01401344637328e-09,
+      "moment_residual": 1.06126875732173e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 1,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.519257205188209,
+    "centroid": 1.635635125773072,
+    "high_left": {
+      "fos": 1.6356950405347108,
+      "converged": true,
+      "spencer": 1.6405459334138117,
+      "spencer_converged": true,
+      "theta_deg": 26.592864032847462,
+      "force_residual": -8.755403771943562e-09,
+      "moment_residual": 1.3273249736282363e-08,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 1.6356950405347113,
+      "converged": true,
+      "spencer": 1.6405459334140091,
+      "spencer_converged": true,
+      "theta_deg": 26.592864032894905,
+      "force_residual": -8.755435719464603e-09,
+      "moment_residual": 1.3273166260789052e-08,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 1,
+    "slices": 320,
+    "kh": 0,
+    "kv": 0,
+    "signed": 2.093623959493466,
+    "centroid": 2.093623959493466,
+    "high_left": {
+      "fos": 2.0936245955616775,
+      "converged": true,
+      "spencer": 2.0924872284676295,
+      "spencer_converged": true,
+      "theta_deg": 19.653983251158238,
+      "force_residual": -6.348244606402189e-11,
+      "moment_residual": 1.9350466298654884e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.0936245955616775,
+      "converged": true,
+      "spencer": 2.0924872284676113,
+      "spencer_converged": true,
+      "theta_deg": 19.65398325115469,
+      "force_residual": -6.348061339591968e-11,
+      "moment_residual": 1.9351263717028958e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 1,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 1.6071270488903737,
+    "centroid": 1.6485069949299378,
+    "high_left": {
+      "fos": 1.648507240754369,
+      "converged": true,
+      "spencer": 1.6530734685376676,
+      "spencer_converged": true,
+      "theta_deg": 26.319353308518856,
+      "force_residual": -7.017808998566696e-09,
+      "moment_residual": 1.0612704438838645e-08,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 1.648507240754369,
+      "converged": true,
+      "spencer": 1.6530734685382344,
+      "spencer_converged": true,
+      "theta_deg": 26.319353308626397,
+      "force_residual": -7.017849018859335e-09,
+      "moment_residual": 1.0612438271757968e-08,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 1,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.5193182931596747,
+    "centroid": 1.6357010858239789,
+    "high_left": {
+      "fos": 1.6357016000967473,
+      "converged": true,
+      "spencer": 1.6405531884935607,
+      "spencer_converged": true,
+      "theta_deg": 26.59414735256815,
+      "force_residual": -8.76073894750699e-09,
+      "moment_residual": 1.3274187121131715e-08,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 1.6357016000967473,
+      "converged": true,
+      "spencer": 1.6405531884936766,
+      "spencer_converged": true,
+      "theta_deg": 26.594147352583242,
+      "force_residual": -8.760734660736658e-09,
+      "moment_residual": 1.3274124950007092e-08,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 5,
+    "slices": 20,
+    "kh": 0,
+    "kv": 0,
+    "signed": 2.6562809369681872,
+    "centroid": 2.6562809369681872,
+    "high_left": {
+      "fos": 2.658103981729467,
+      "converged": true,
+      "spencer": 2.65496263197523,
+      "spencer_converged": true,
+      "theta_deg": 18.31918604422614,
+      "force_residual": -6.088357046879511e-12,
+      "moment_residual": 9.272138992380906e-11,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 2.658103981729467,
+      "converged": true,
+      "spencer": 2.6549626319752297,
+      "spencer_converged": true,
+      "theta_deg": 18.319186044225408,
+      "force_residual": -6.08752801725952e-12,
+      "moment_residual": 9.272138992380906e-11,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 5,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 2.0535006835150704,
+    "centroid": 2.1047767428824424,
+    "high_left": {
+      "fos": 2.105980945529274,
+      "converged": true,
+      "spencer": 2.107001379681683,
+      "spencer_converged": true,
+      "theta_deg": 25.01784066243046,
+      "force_residual": -3.564107569485867e-10,
+      "moment_residual": 1.0841003306425012e-09,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 2.105980945529274,
+      "converged": true,
+      "spencer": 2.1070013796816833,
+      "spencer_converged": true,
+      "theta_deg": 25.017840662431574,
+      "force_residual": -3.5641238167052027e-10,
+      "moment_residual": 1.0841010801063062e-09,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 5,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.9654691026770537,
+    "centroid": 2.111252666605189,
+    "high_left": {
+      "fos": 2.1124624695375678,
+      "converged": true,
+      "spencer": 2.113570560654583,
+      "spencer_converged": true,
+      "theta_deg": 25.260132888147968,
+      "force_residual": -3.8987283580093953e-10,
+      "moment_residual": 1.1731982468917012e-09,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 2.1124624695375678,
+      "converged": true,
+      "spencer": 2.1135705606545696,
+      "spencer_converged": true,
+      "theta_deg": 25.260132888146405,
+      "force_residual": -3.898731522901643e-10,
+      "moment_residual": 1.1732043008958947e-09,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 5,
+    "slices": 80,
+    "kh": 0,
+    "kv": 0,
+    "signed": 2.6586757348957666,
+    "centroid": 2.6586757348957666,
+    "high_left": {
+      "fos": 2.6588215908271557,
+      "converged": true,
+      "spencer": 2.655794653451721,
+      "spencer_converged": true,
+      "theta_deg": 18.24313901124987,
+      "force_residual": -5.42750951568825e-12,
+      "moment_residual": 8.622187108190076e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.6588215908271557,
+      "converged": true,
+      "spencer": 2.6557946534516925,
+      "spencer_converged": true,
+      "theta_deg": 18.243139011247397,
+      "force_residual": -5.428087009578893e-12,
+      "moment_residual": 8.623157807129781e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 5,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 2.055032311176381,
+    "centroid": 2.1064091859615313,
+    "high_left": {
+      "fos": 2.1065056389810226,
+      "converged": true,
+      "spencer": 2.1076095031143596,
+      "spencer_converged": true,
+      "theta_deg": 24.995664765264284,
+      "force_residual": -3.664834643632356e-10,
+      "moment_residual": 1.0437946824049128e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.1065056389810226,
+      "converged": true,
+      "spencer": 2.1076095031143645,
+      "spencer_converged": true,
+      "theta_deg": 24.995664765264376,
+      "force_residual": -3.664826521886715e-10,
+      "moment_residual": 1.0437918689972623e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 5,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.9669898693133987,
+    "centroid": 2.1129174605745678,
+    "high_left": {
+      "fos": 2.11301455393951,
+      "converged": true,
+      "spencer": 2.114208949424768,
+      "spencer_converged": true,
+      "theta_deg": 25.238152700234405,
+      "force_residual": -4.0199819818035977e-10,
+      "moment_residual": 1.1308882532459929e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.11301455393951,
+      "converged": true,
+      "spencer": 2.114208949424736,
+      "spencer_converged": true,
+      "theta_deg": 25.238152700229826,
+      "force_residual": -4.019976792634412e-10,
+      "moment_residual": 1.1309021332460518e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 5,
+    "slices": 320,
+    "kh": 0,
+    "kv": 0,
+    "signed": 2.658879748918394,
+    "centroid": 2.658879748918394,
+    "high_left": {
+      "fos": 2.6588808997096987,
+      "converged": true,
+      "spencer": 2.6558604584644088,
+      "spencer_converged": true,
+      "theta_deg": 18.238376776543383,
+      "force_residual": -5.395439744846306e-12,
+      "moment_residual": 8.581458281399089e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.6588808997096978,
+      "converged": true,
+      "spencer": 2.655860458464348,
+      "spencer_converged": true,
+      "theta_deg": 18.238376776536093,
+      "force_residual": -5.3943622105741e-12,
+      "moment_residual": 8.583561616820569e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 5,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 2.0551636087320033,
+    "centroid": 2.106546895945269,
+    "high_left": {
+      "fos": 2.1065476878298277,
+      "converged": true,
+      "spencer": 2.1076566420569995,
+      "spencer_converged": true,
+      "theta_deg": 24.994348702579646,
+      "force_residual": -3.672312271152507e-10,
+      "moment_residual": 1.0414851512224927e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.1065476878298277,
+      "converged": true,
+      "spencer": 2.1076566420569613,
+      "spencer_converged": true,
+      "theta_deg": 24.994348702575742,
+      "force_residual": -3.672328795023696e-10,
+      "moment_residual": 1.041502220429217e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 5,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 1.9671196835319944,
+    "centroid": 2.1130573556281487,
+    "high_left": {
+      "fos": 2.113057833996872,
+      "converged": true,
+      "spencer": 2.114257976535606,
+      "spencer_converged": true,
+      "theta_deg": 25.23684956736486,
+      "force_residual": -4.02902301168144e-10,
+      "moment_residual": 1.1284890021908017e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.113057833996872,
+      "converged": true,
+      "spencer": 2.1142579765355745,
+      "spencer_converged": true,
+      "theta_deg": 25.23684956736071,
+      "force_residual": -4.029022980199904e-10,
+      "moment_residual": 1.128502687658485e-09,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 10,
+    "slices": 20,
+    "kh": 0,
+    "kv": 0,
+    "signed": 3.36103629755902,
+    "centroid": 3.36103629755902,
+    "high_left": {
+      "fos": 3.363632108693305,
+      "converged": true,
+      "spencer": 3.359316252577873,
+      "spencer_converged": true,
+      "theta_deg": 17.181582403332552,
+      "force_residual": -7.659857543260689e-12,
+      "moment_residual": 2.206584637309301e-11,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 3.363632108693305,
+      "converged": true,
+      "spencer": 3.3593162525778792,
+      "spencer_converged": true,
+      "theta_deg": 17.181582403332893,
+      "force_residual": -7.659647455329674e-12,
+      "moment_residual": 2.2064345711304548e-11,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 10,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 2.6122053847429743,
+    "centroid": 2.6759387183157233,
+    "high_left": {
+      "fos": 2.67769511135361,
+      "converged": true,
+      "spencer": 2.6764033184814555,
+      "spencer_converged": true,
+      "theta_deg": 23.994663479336776,
+      "force_residual": -7.454745299580068e-11,
+      "moment_residual": 6.178602091651632e-10,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 2.67769511135361,
+      "converged": true,
+      "spencer": 2.6764033184814466,
+      "spencer_converged": true,
+      "theta_deg": 23.994663479332097,
+      "force_residual": -7.4542374403121e-11,
+      "moment_residual": 6.178622701906267e-10,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 10,
+    "slices": 20,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 2.5239158515245674,
+    "centroid": 2.7065407638367702,
+    "high_left": {
+      "fos": 2.7083234149966833,
+      "converged": true,
+      "spencer": 2.707052866409474,
+      "spencer_converged": true,
+      "theta_deg": 24.23130845564288,
+      "force_residual": -7.942171294872587e-11,
+      "moment_residual": 6.572414431192649e-10,
+      "contact_warning": ""
+    },
+    "low_left": {
+      "fos": 2.7083234149966833,
+      "converged": true,
+      "spencer": 2.7070528664095295,
+      "spencer_converged": true,
+      "theta_deg": 24.231308455649014,
+      "force_residual": -7.942154477244324e-11,
+      "moment_residual": 6.572226952353111e-10,
+      "contact_warning": ""
+    }
+  },
+  {
+    "c": 10,
+    "slices": 80,
+    "kh": 0,
+    "kv": 0,
+    "signed": 3.3650250509897686,
+    "centroid": 3.3650250509897686,
+    "high_left": {
+      "fos": 3.3652348105597047,
+      "converged": true,
+      "spencer": 3.361093169173338,
+      "spencer_converged": true,
+      "theta_deg": 17.070600511945038,
+      "force_residual": -5.085485178146299e-12,
+      "moment_residual": 2.1098257013933346e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 3.3652348105597047,
+      "converged": true,
+      "spencer": 3.361093169173346,
+      "spencer_converged": true,
+      "theta_deg": 17.070600511945678,
+      "force_residual": -5.085431033175358e-12,
+      "moment_residual": 2.1095945825981658e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 10,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 2.614886380381748,
+    "centroid": 2.6787648058014466,
+    "high_left": {
+      "fos": 2.6789062382898203,
+      "converged": true,
+      "spencer": 2.6777613510022236,
+      "spencer_converged": true,
+      "theta_deg": 23.94080898759335,
+      "force_residual": -6.988876143402683e-11,
+      "moment_residual": 5.640707907836686e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.678906238289821,
+      "converged": true,
+      "spencer": 2.677761351002303,
+      "spencer_converged": true,
+      "theta_deg": 23.940808987602882,
+      "force_residual": -6.988931264242286e-11,
+      "moment_residual": 5.640443447517546e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 10,
+    "slices": 80,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 2.526584952329227,
+    "centroid": 2.709447911599926,
+    "high_left": {
+      "fos": 2.7095921105958447,
+      "converged": true,
+      "spencer": 2.708472833471658,
+      "spencer_converged": true,
+      "theta_deg": 24.177169292725143,
+      "force_residual": -7.43109108074354e-11,
+      "moment_residual": 5.986682526793691e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.7095921105958447,
+      "converged": true,
+      "spencer": 2.708472833471634,
+      "spencer_converged": true,
+      "theta_deg": 24.17716929272015,
+      "force_residual": -7.430779730592404e-11,
+      "moment_residual": 5.986758769047536e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 10,
+    "slices": 320,
+    "kh": 0,
+    "kv": 0,
+    "signed": 3.3653522273588297,
+    "centroid": 3.3653522273588297,
+    "high_left": {
+      "fos": 3.3653534470591193,
+      "converged": true,
+      "spencer": 3.361222884313169,
+      "spencer_converged": true,
+      "theta_deg": 17.06358456204063,
+      "force_residual": -4.940936874942651e-12,
+      "moment_residual": 2.1054618704787868e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 3.3653534470591193,
+      "converged": true,
+      "spencer": 3.361222884313178,
+      "spencer_converged": true,
+      "theta_deg": 17.063584562040877,
+      "force_residual": -4.9403037025505754e-12,
+      "moment_residual": 2.1052538482942443e-11,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 10,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0,
+    "signed": 2.6151060421421826,
+    "centroid": 2.678993883463302,
+    "high_left": {
+      "fos": 2.678994410760643,
+      "converged": true,
+      "spencer": 2.6778587417442012,
+      "spencer_converged": true,
+      "theta_deg": 23.93746399871849,
+      "force_residual": -6.961376551179214e-11,
+      "moment_residual": 5.60672233268408e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.678994410760644,
+      "converged": true,
+      "spencer": 2.6778587417441475,
+      "spencer_converged": true,
+      "theta_deg": 23.937463998712243,
+      "force_residual": -6.961359346519811e-11,
+      "moment_residual": 5.606904279173338e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  },
+  {
+    "c": 10,
+    "slices": 320,
+    "kh": 0.1,
+    "kv": 0.05,
+    "signed": 2.5268030556335255,
+    "centroid": 2.7096828499637864,
+    "high_left": {
+      "fos": 2.709684254079956,
+      "converged": true,
+      "spencer": 2.708574218940362,
+      "spencer_converged": true,
+      "theta_deg": 24.173806749349065,
+      "force_residual": -7.400133915958189e-11,
+      "moment_residual": 5.950060110812736e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    },
+    "low_left": {
+      "fos": 2.709684254079956,
+      "converged": true,
+      "spencer": 2.708574218940869,
+      "spencer_converged": true,
+      "theta_deg": 24.17380674940135,
+      "force_residual": -7.399388284063498e-11,
+      "moment_residual": 5.948312281082855e-10,
+      "contact_warning": "Spencer: tensile effective normal force; review contact."
+    }
+  }
+]

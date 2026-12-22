@@ -1,0 +1,2 @@
+# Additional build tools for the Windows x64 desktop package.
+pyinstaller>=6.19,<7

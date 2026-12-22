@@ -18,7 +18,9 @@
 
 ## Future Research & v4.0 Backlog (Optional Extensions)
 
-- Non-circular slip surface search (A-star / Morgenstern-Price / Janbu generalized).
+- Reinforced slopes, sloping soil layers and seepage for slope stability.
+- Water pressure behind retaining walls.
+- Movement of cantilever sheet piles.
 - 2D Finite Element Strength Reduction (SSR) solver mode.
 - Interactive CAD canvas click-and-drag polyline editing directly on the slope cross-section.
-- PyInstaller / Nuitka signed standalone `.exe` / `.app` installer packaging.
+- Windows x64: [unsigned MSIX build](docs/RELEASE.md) implemented. Review notices, sign using the approved publisher identity, then verify install, upgrade and uninstall on a clean system.

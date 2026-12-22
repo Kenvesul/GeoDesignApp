@@ -80,13 +80,9 @@ def test_critical_fos_le_fixed_circles():
     """
     result = grid_search(SLOPE, SOIL, ru=0.0, **COARSE)
 
-    probe_circles = [
-        SlipCircle(center_x=5,  center_y=18, radius=14),
-        SlipCircle(center_x=3,  center_y=16, radius=12),
-        SlipCircle(center_x=8,  center_y=20, radius=16),
-        SlipCircle(center_x=2,  center_y=15, radius=11),
-        SlipCircle(center_x=6,  center_y=22, radius=17),
-    ]
+    probe_circles = [SlipCircle(cx, cy, radius) for cx, cy, radius in (
+        (15, 15, 10), (16, 17, 13), (18, 15, 14), (20, 16, 16), (18, 18, 16))]
+    checked = 0
 
     print(f"\n{'═'*58}")
     print(f"  TEST 2 – Optimality  (critical FoS ≤ fixed circles)")
@@ -103,6 +99,7 @@ def test_critical_fos_le_fixed_circles():
             r = bishop_simplified(slices, ru=0.0)
             if not r.converged:
                 continue
+            checked += 1
             probe_fos = r.fos
             ok = probe_fos >= result.fos_min - 1e-4   # small tolerance for grid resolution
             print(f"  cx={c.cx:5.1f} cy={c.cy:5.1f}   R={c.r:5.1f}   "
@@ -115,7 +112,7 @@ def test_critical_fos_le_fixed_circles():
         except ValueError:
             pass   # probe circle outside slope — expected
 
-    print(f"\n  ✅  test_critical_fos_le_fixed_circles passed")
+    assert checked == 5
 
 
 # ─────────────────────────────────────────────────────────────────────────────

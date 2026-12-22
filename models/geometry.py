@@ -1,4 +1,5 @@
 import math
+from dataclasses import dataclass
 
 
 class SlopeGeometry:
@@ -14,7 +15,11 @@ class SlopeGeometry:
         """
         if len(points) < 2:
             raise ValueError("SlopeGeometry requires at least two points.")
-        self.points = sorted(points, key=lambda p: p[0])
+        if not all(math.isfinite(x) and math.isfinite(y) for x, y in points):
+            raise ValueError("Slope coordinates must be finite.")
+        if any(a[0] >= b[0] for a, b in zip(points, points[1:])):
+            raise ValueError("Slope x coordinates must increase strictly from left to right.")
+        self.points = list(points)
 
     def get_y_at_x(self, x: float) -> float | None:
         """
@@ -44,17 +49,18 @@ class SlipCircle:
     Convention: the slip arc is the LOWER arc of the circle (y = cy - sqrt(...)).
     """
 
-    def __init__(self, center_x: float, center_y: float, radius: float):
+    def __init__(self, center_x: float, center_y: float, radius: float, *, span=None):
         """
         :param center_x: x-coordinate of the circle centre (m).
         :param center_y: y-coordinate of the circle centre (m).
         :param radius:   Circle radius R (m).
         """
-        if radius <= 0:
+        if not all(map(math.isfinite, (center_x, center_y, radius))) or radius <= 0:
             raise ValueError(f"Radius must be positive, got {radius}")
         self.cx = center_x
         self.cy = center_y
         self.r  = radius
+        self.span = tuple(span) if span is not None else None
 
     def get_y_at_x(self, x: float) -> float | None:
         """
@@ -76,3 +82,49 @@ class SlipCircle:
     def x_right(self) -> float:
         """Rightmost x of the full circle."""
         return self.cx + self.r
+
+
+class SlipPolyline:
+    """
+    A trial failure surface of straight pieces, for non-circular slips.
+
+    :param points: (x, y) from left to right, from one ground exit to the other.
+                   With a tension crack the uphill end is the bottom of the crack.
+    """
+
+    def __init__(self, points):
+        self.points = [(float(x), float(y)) for x, y in points]
+        if len(self.points) < 2 or not all(math.isfinite(v) for p in self.points for v in p):
+            raise ValueError("A slip surface needs at least two finite points.")
+        if any(a[0] >= b[0] for a, b in zip(self.points, self.points[1:])):
+            raise ValueError("Slip surface x coordinates must increase from left to right.")
+
+    @property
+    def span(self) -> tuple[float, float]:
+        return self.points[0][0], self.points[-1][0]
+
+    def get_y_at_x(self, x: float) -> float | None:
+        for (x1, y1), (x2, y2) in zip(self.points, self.points[1:]):
+            if x1 <= x <= x2:
+                return y1 + (x - x1) * (y2 - y1) / (x2 - x1)
+        return None
+
+
+@dataclass(frozen=True)
+class TensionCrack:
+    """
+    Vertical crack at the uphill end of a slip surface.
+
+    The surface stops where it is ``depth`` below the ground: soil above the
+    crack bottom gives no strength. Water ``water`` deep in the crack pushes
+    the mass downslope with ½ γw water², one third of its height above the bottom.
+    """
+
+    depth: float
+    water: float = 0.0
+
+    def __post_init__(self):
+        if not (math.isfinite(self.depth) and self.depth > 0):
+            raise ValueError(f"Crack depth must be positive, got {self.depth}")
+        if not 0 <= self.water <= self.depth:
+            raise ValueError("Water in the crack must be between zero and the crack depth.")

@@ -8,6 +8,7 @@ pytest.importorskip("matplotlib")
 
 from PySide6.QtWidgets import QApplication
 
+import api
 from desktop.main_window import MainWindow
 from desktop.pages.foundation_page import FoundationPage
 from desktop.pages.pile_page import PilePage
@@ -25,6 +26,23 @@ def test_main_window_has_expected_tabs():
     window = MainWindow(app)
     labels = [window.tabs.tabText(i) for i in range(window.tabs.count())]
     assert labels == ["Dashboard", "Slope", "Foundation", "Wall", "Pile", "Sheet Pile"]
+
+
+def test_main_window_shows_the_ai_label():
+    _qapp()
+    window = MainWindow(QApplication.instance())
+    assert window.ai_label.text() == api.AI_LABEL and not window.ai_label.isHidden()
+    window.load_sample_project()
+    result = window.slope_page._run_request(window.slope_page._build_payload())
+    assert result["status"] == "PASS" and result["noncircular_requested"]
+
+
+def test_about_window_names_qt_and_its_licence(monkeypatch):
+    _qapp()
+    shown = []
+    monkeypatch.setattr("desktop.main_window.QMessageBox.about", lambda *args: shown.append(args[-1]))
+    MainWindow(QApplication.instance())._show_about()
+    assert "Lesser General Public License" in shown[0] and "The Qt Company" in shown[0] and api.AI_LABEL in shown[0]
 
 
 def test_dark_mode_action_is_checkable():
@@ -117,6 +135,31 @@ def test_slope_page_layered_phreatic_and_tbdy2018_payload():
     assert payload["kh"] == 0.12
 
 
+def test_slope_page_crack_and_noncircular_check():
+    page = SlopePage()
+    assert page._build_payload()["noncircular"] is False and "crack_depth" not in page._build_payload()
+    page.crack_depth_field.setText("1.2")
+    page.crack_water_field.setText("0.5")
+    page.c_field.setText("5")
+    page.noncircular_check.setChecked(True)
+    payload = page._build_payload()
+    assert (payload["crack_depth"], payload["crack_water"], payload["noncircular"]) == (1.2, .5, True)
+
+    copy = SlopePage()
+    copy.load_state(page.export_state())
+    assert copy._build_payload() == payload
+    result = page._run_request(payload)
+    page._on_result(dict(result))
+    assert f"non-circ={result['methods']['noncircular_spencer']['fos']}" in page.fos_label.text()
+    assert page.method_label.text() == "Spencer, non-circular"
+    page.noncircular_check.setChecked(False)
+    assert page.last_result is None                   # a changed input clears the old result
+
+    old = {key: value for key, value in page.export_state().items() if key not in ("crack_depth", "noncircular")}
+    copy.load_state(old)
+    assert not copy.noncircular_check.isChecked() and copy.crack_depth_field.text() == ""
+
+
 def test_pile_page_is_functional_end_to_end():
     _qapp()
     page = PilePage()
@@ -159,12 +202,13 @@ def test_wall_page_counterfort_and_equ_display():
     assert result["ok"] is True
     page._on_result(result)
     assert "FoS=" in page.equ_label.text()
-    assert "M_max=" in page.stem_label.text()
+    assert "M_Ed=" in page.stem_label.text() and "Unfactored: M=" in page.stem_label.toolTip()
 
 
 def test_sheet_pile_page_craig_ex_12_1_calibration():
     _qapp()
     page = SheetPilePage()
+    page.overdig_field.setText("0")   # the textbook example has no over-dig
     payload = page._build_payload()
     result = page._run_request(payload)
     assert result["ok"] is True

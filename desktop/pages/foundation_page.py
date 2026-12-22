@@ -28,26 +28,26 @@ from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
-from desktop.workers import AnalysisWorker
+from desktop.workers import AnalysisPage
 
 
 FOUNDATION_PRESETS = {
     "EC7 Strip Footing — Medium Sand (2 m)": {
         "gamma": 18.0, "phi_k": 30.0, "c_k": 0.0,
         "B": 2.0, "L": "", "Df": 1.0, "e_B": 0.0, "e_L": 0.0,
-        "Gk": 200.0, "Qk": 80.0, "Hk": 0.0,
+        "Gk": 200.0, "Qk": 80.0, "Hk": 0.0, "Hk_height": "",
         "Es_kpa": 15000.0, "nu": 0.3, "s_lim": 0.025, "consol_enabled": False,
     },
     "Rectangular Pad 2×3 m + Eccentric Load": {
         "gamma": 19.0, "phi_k": 33.0, "c_k": 0.0,
         "B": 2.0, "L": 3.0, "Df": 1.2, "e_B": 0.15, "e_L": 0.10,
-        "Gk": 650.0, "Qk": 220.0, "Hk": 45.0,
+        "Gk": 650.0, "Qk": 220.0, "Hk": 45.0, "Hk_height": 1.2,
         "Es_kpa": 22000.0, "nu": 0.3, "s_lim": 0.025, "consol_enabled": False,
     },
     "Pad on Clay — Bearing + Terzaghi Consolidation": {
         "gamma": 19.0, "phi_k": 24.0, "c_k": 15.0,
         "B": 2.5, "L": 2.5, "Df": 1.2, "e_B": 0.0, "e_L": 0.0,
-        "Gk": 400.0, "Qk": 120.0, "Hk": 0.0,
+        "Gk": 400.0, "Qk": 120.0, "Hk": 0.0, "Hk_height": "",
         "Es_kpa": 12000.0, "nu": 0.35, "s_lim": 0.050,
         "consol_enabled": True, "H_layer": 4.0, "Cc": 0.25, "Cs": 0.05,
         "e0": 0.85, "sigma_v0": 60.0, "sigma_pc": 90.0, "cv": 2.5,
@@ -55,7 +55,7 @@ FOUNDATION_PRESETS = {
 }
 
 
-class FoundationPage(QWidget):
+class FoundationPage(AnalysisPage):
     """Full PySide6 desktop page for EC7 §6 spread foundation bearing & settlement."""
 
     def __init__(self, status_callback=None):
@@ -111,7 +111,7 @@ class FoundationPage(QWidget):
         left_layout.addWidget(soil_grp)
 
         # Geometry & loads group
-        geom_grp = QGroupBox("Footing Geometry & Characteristic Loads")
+        geom_grp = QGroupBox("Footing Geometry && Characteristic Loads")
         g_form = QFormLayout(geom_grp)
         g_form.setSpacing(6)
         self.b_field = QLineEdit("2.0")
@@ -123,6 +123,10 @@ class FoundationPage(QWidget):
         self.gk_field = QLineEdit("200.0")
         self.qk_field = QLineEdit("80.0")
         self.hk_field = QLineEdit("0.0")
+        self.hk_height_field = QLineEdit("")
+        self.hk_height_field.setPlaceholderText("Needed if Hk is not 0")
+        self.hk_height_field.setToolTip("Hk acts along the width B. Its moment, Hk times this height, is added\n"
+                                        "to the eccentricity e_B, which is for the vertical loads only.")
         g_form.addRow("Width B (m)", self.b_field)
         g_form.addRow("Length L (m)", self.l_field)
         g_form.addRow("Embedment Df (m)", self.df_field)
@@ -130,11 +134,12 @@ class FoundationPage(QWidget):
         g_form.addRow("Eccentricity e_L (m)", self.el_field)
         g_form.addRow("Permanent Gk (kN or kN/m)", self.gk_field)
         g_form.addRow("Variable Qk (kN or kN/m)", self.qk_field)
-        g_form.addRow("Horizontal Hk (kN or kN/m)", self.hk_field)
+        g_form.addRow("Horizontal Hk along B (kN or kN/m)", self.hk_field)
+        g_form.addRow("Height of Hk above base (m)", self.hk_height_field)
         left_layout.addWidget(geom_grp)
 
         # Elastic settlement group
-        sls_grp = QGroupBox("Elastic Settlement & SLS Limit")
+        sls_grp = QGroupBox("Elastic Settlement && SLS Limit")
         sls_form = QFormLayout(sls_grp)
         sls_form.setSpacing(6)
         self.es_field = QLineEdit("10000")
@@ -202,7 +207,7 @@ class FoundationPage(QWidget):
 
         summary_layout.addWidget(QLabel("Overall Status"), 0, 0)
         summary_layout.addWidget(self.result_badge, 0, 1)
-        summary_layout.addWidget(QLabel("ULS Bearing"), 0, 2)
+        summary_layout.addWidget(QLabel("ULS Bearing + Sliding"), 0, 2)
         summary_layout.addWidget(self.uls_label, 0, 3)
         summary_layout.addWidget(QLabel("SLS Settlement"), 1, 0)
         summary_layout.addWidget(self.sls_label, 1, 1)
@@ -210,16 +215,17 @@ class FoundationPage(QWidget):
         summary_layout.addWidget(self.settlement_label, 1, 3)
         summary_layout.addWidget(QLabel("t_95 Consolidation"), 2, 0)
         summary_layout.addWidget(self.t95_label, 2, 1)
-        summary_layout.addWidget(QLabel("Warnings"), 2, 2)
-        summary_layout.addWidget(self.warning_label, 2, 3)
+        summary_layout.addWidget(QLabel("Notes / Warnings"), 3, 0)
+        summary_layout.addWidget(self.warning_label, 3, 1, 1, 3)
         right_layout.addLayout(summary_layout)
 
         self.plot_canvas = PlotCanvas()
         right_layout.addWidget(self.plot_canvas, 1)
 
-        self.results_table = QTableWidget(2, 5)
+        self.results_table = QTableWidget(2, 8)
+        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setHorizontalHeaderLabels(
-            ["Combination", "Vd", "Rd", "Utilisation η", "Pass"]
+            ["Combination", "Vd", "Rd", "Bearing η", "Hd", "R slide", "Sliding η", "Pass"]
         )
         self.results_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.results_table.setMaximumHeight(112)
@@ -238,6 +244,16 @@ class FoundationPage(QWidget):
         splitter.addWidget(right)
         splitter.setSizes([450, 880])
 
+        self._watch_inputs(left_inner)
+        self._guard_fields("foundation", {
+            "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field,
+            "B": self.b_field, "L": self.l_field, "Df": self.df_field, "e_B": self.eb_field, "e_L": self.el_field,
+            "Gk": self.gk_field, "Qk": self.qk_field, "Hk": self.hk_field,
+            "Hk_height": self.hk_height_field,
+            "Es_kpa": self.es_field, "nu": self.nu_field, "s_lim": self.s_lim_field,
+            "H_layer": self.h_layer_field, "Cc": self.cc_field, "Cs": self.cs_field, "e0": self.e0_field,
+            "sigma_v0": self.sv0_field, "sigma_pc": self.spc_field, "cv": self.cv_field,
+        })
         self._push_status("Idle", "No foundation run yet.", None)
 
     def _apply_preset(self) -> None:
@@ -258,6 +274,7 @@ class FoundationPage(QWidget):
             "B": self.b_field.text(), "L": self.l_field.text(), "Df": self.df_field.text(),
             "e_B": self.eb_field.text(), "e_L": self.el_field.text(),
             "Gk": self.gk_field.text(), "Qk": self.qk_field.text(), "Hk": self.hk_field.text(),
+            "Hk_height": self.hk_height_field.text(),
             "Es_kpa": self.es_field.text(), "nu": self.nu_field.text(), "s_lim": self.s_lim_field.text(),
             "consol_enabled": self.consol_grp.isChecked(),
             "H_layer": self.h_layer_field.text(), "Cc": self.cc_field.text(),
@@ -266,6 +283,7 @@ class FoundationPage(QWidget):
         }
 
     def load_state(self, state: dict) -> None:
+        self.invalidate_result()
         if "consol_enabled" in state:
             self.consol_grp.setChecked(bool(state["consol_enabled"]))
         for key, field in (
@@ -273,6 +291,7 @@ class FoundationPage(QWidget):
             ("B", self.b_field), ("L", self.l_field), ("Df", self.df_field),
             ("e_B", self.eb_field), ("e_L", self.el_field),
             ("Gk", self.gk_field), ("Qk", self.qk_field), ("Hk", self.hk_field),
+            ("Hk_height", self.hk_height_field),
             ("Es_kpa", self.es_field), ("nu", self.nu_field), ("s_lim", self.s_lim_field),
             ("H_layer", self.h_layer_field), ("Cc", self.cc_field), ("Cs", self.cs_field),
             ("e0", self.e0_field), ("sigma_v0", self.sv0_field),
@@ -295,37 +314,18 @@ class FoundationPage(QWidget):
 
     def _build_payload(self) -> dict:
         payload: dict = {
+            **self._design_inputs(),
             "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Soil",
-            "gamma": float(self.gamma_field.text()),
-            "phi_k": float(self.phi_field.text()),
-            "c_k": float(self.c_field.text() or 0.0),
-            "B": float(self.b_field.text()),
-            "Df": float(self.df_field.text()),
-            "e_B": float(self.eb_field.text() or 0.0),
-            "e_L": float(self.el_field.text() or 0.0),
-            "Gk": float(self.gk_field.text()),
-            "Qk": float(self.qk_field.text() or 0.0),
-            "Hk": float(self.hk_field.text() or 0.0),
-            "Es_kpa": float(self.es_field.text() or 10000.0),
-            "nu": float(self.nu_field.text() or 0.3),
-            "s_lim": float(self.s_lim_field.text() or 0.025),
+            **self._numbers("gamma", "phi_k", "c_k", "B", "L", "Df", "e_B", "e_L",
+                            "Gk", "Qk", "Hk", "Hk_height", "Es_kpa", "nu", "s_lim"),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
         }
-        if self.l_field.text().strip():
-            payload["L"] = float(self.l_field.text())
         if self.consol_grp.isChecked():
-            payload["H_layer"] = float(self.h_layer_field.text())
-            payload["Cc"] = float(self.cc_field.text())
-            payload["Cs"] = float(self.cs_field.text() or 0.0)
-            payload["e0"] = float(self.e0_field.text())
-            payload["sigma_v0"] = float(self.sv0_field.text())
-            if self.spc_field.text().strip():
-                payload["sigma_pc"] = float(self.spc_field.text())
-            if self.cv_field.text().strip():
-                payload["cv"] = float(self.cv_field.text())
+            payload.update(self._numbers("H_layer", "Cc", "e0", "sigma_v0", required=True))
+            payload.update(self._numbers("Cs", "sigma_pc", "cv"))
         return payload
 
     def _run_request(self, payload: dict) -> dict:
@@ -334,15 +334,25 @@ class FoundationPage(QWidget):
             result["plot_png"] = api.export_foundation_plot_png(result, dpi=130)
         return result
 
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = None
+        self.export_bar.set_enabled_state(False)
+        self.results_table.clearContents()
+        for label in (self.uls_label, self.sls_label, self.settlement_label, self.t95_label, self.warning_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current result.")
+
     def run_analysis(self) -> None:
+        self.invalidate_result()
+        self._clear_result()
+        self.result_badge.set_pass_state(None)
         try:
             payload = self._build_payload()
             errors = api.validate_foundation_params(payload)
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Foundation Input", str(exc))
+            self._reject_input("Foundation", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -350,10 +360,7 @@ class FoundationPage(QWidget):
         self.plot_canvas.show_message("Running EC7 bearing & settlement analysis…")
         self._push_status("Running", "Bearing and settlement checks in progress.", None)
 
-        worker = AnalysisWorker(self._run_request, payload)
-        worker.signals.finished.connect(self._on_result)
-        worker.signals.failed.connect(self._on_failure)
-        self.thread_pool.start(worker)
+        self._start_worker(payload)
 
     def _on_result(self, result: dict) -> None:
         self.run_button.setEnabled(True)
@@ -363,23 +370,22 @@ class FoundationPage(QWidget):
 
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
-        self.result_badge.set_pass_state(result.get("passes"))
+        status = self._show_status(result)
         self.uls_label.setText("PASS" if result.get("uls_passes") else "FAIL")
         sls_value = result.get("sls_passes")
-        self.sls_label.setText("-" if sls_value is None else ("PASS" if sls_value else "FAIL"))
+        self.sls_label.setText("NOT ASSESSED" if sls_value is None else ("PASS" if sls_value else "FAIL"))
 
         s_i = result.get("s_immediate_mm")
         s_c = result.get("s_consolidation_mm")
         s_t = result.get("s_total_mm")
         s_lim = result.get("s_lim_mm")
         self.settlement_label.setText(
-            f"{s_i if s_i is not None else '-'} / {s_c if s_c is not None else 0} / "
+            f"{s_i if s_i is not None else '-'} / {s_c if s_c is not None else '-'} / "
             f"{s_t if s_t is not None else '-'} mm (lim {s_lim} mm)"
         )
         t95 = result.get("t_95_years")
         self.t95_label.setText(f"{t95} yr" if t95 is not None else "—")
-        warns = result.get("warnings") or []
-        self.warning_label.setText(" | ".join(warns) if warns else "None")
+        self.warning_label.setText(self._bullets(result.get("warnings")))
 
         if self.last_plot_png:
             self.plot_canvas.show_png_bytes(self.last_plot_png)
@@ -393,6 +399,9 @@ class FoundationPage(QWidget):
                 str(comb.get("Vd", "-")),
                 str(comb.get("Rd", "-")),
                 str(comb.get("utilisation", "-")),
+                str(comb.get("Hd", "-")),
+                str(comb.get("R_slide", "-")),
+                str(comb.get("sliding_utilisation", "-")),
                 "PASS" if comb.get("passes") else "FAIL",
             ]
             for col, value in enumerate(values):
@@ -400,14 +409,16 @@ class FoundationPage(QWidget):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            "PASS" if result.get("passes") else "FAIL",
+            status,
             f"ULS={'PASS' if result.get('uls_passes') else 'FAIL'}, s_tot={s_t} mm",
             result.get("passes"),
         )
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
+        self.result_badge.setText("NO RESULT")
         self.plot_canvas.show_message("Foundation analysis failed.")
         self._push_status("Error", message, False)
         QMessageBox.critical(self, "Foundation Analysis Error", message)
@@ -451,4 +462,5 @@ class FoundationPage(QWidget):
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
+            "client": self._project_meta.get("client", ""),
         }

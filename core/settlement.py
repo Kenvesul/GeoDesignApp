@@ -14,15 +14,15 @@ Typical limits (EC7 Table A.2, and CIRIA C580):
 
 Immediate settlement formula (Das 2019 §11.5 / Steinbrenner 1934):
 
-    s_i = q_net · B' · (1 − ν²) / E_s · I_s · rigid_factor
+    s_i = 4 · q_net · B' · (1 − ν²) / E_s · I_s · rigid_factor
 
     where B' = B/2 (half-width for centre-point computation using the
-    Steinbrenner double-rectangle superposition, Das Eq 11.21).
+    Steinbrenner four-quadrant superposition, Das Eq 11.21).
 
     I_s = F₁ + (1−2ν)/(1−ν) · F₂   (Steinbrenner 1934 / Das Eqs 11.22–11.23)
 
-    F₁ = (1/π) · { m₁·ln[(1+√(m₁²+1))·√(m₁²+n₁²) / (m₁·√(m₁²+n₁²+1))]
-                  + ln[(m₁+√(m₁²+1))·√(1+n₁²) / √(m₁²+n₁²+1)] }
+    F₁ = (1/π) · { m₁·ln[(1+√(m₁²+1))·√(m₁²+n₁²) / (m₁·(1+√(m₁²+n₁²+1)))]
+                  + ln[(m₁+√(m₁²+1))·√(1+n₁²) / (m₁+√(m₁²+n₁²+1))] }
 
     F₂ = (n₁/2π) · arctan( m₁ / (n₁·√(m₁²+n₁²+1)) )
 
@@ -83,6 +83,10 @@ from dataclasses import dataclass
 
 S_LIM_ISOLATED : float = 0.025   # 25 mm -- EC7 default SLS limit, isolated foundation
 S_LIM_RAFT     : float = 0.050   # 50 mm -- EC7 default SLS limit, raft foundation
+
+# An infinitely long strip on deep elastic ground has no finite settlement, so a
+# strip is assessed as a rectangle of this L/B ratio.
+STRIP_SETTLEMENT_ASPECT : float = 10.0
 
 
 # ============================================================
@@ -186,15 +190,15 @@ def Is_steinbrenner(
     This implements the formula from Das (2019) Eqs 11.22–11.23, using the
     B' = B/2 (half-width) convention.  The factor is used in:
 
-        s_i = q_net · B' · (1 − ν²) / E_s · I_s · rigid_factor
+        s_i = 4 · q_net · B' · (1 − ν²) / E_s · I_s · rigid_factor
 
     where B' = B/2 and m₁ = L/B, n₁ = 2·H/B.
 
     Formula (Steinbrenner 1934 / Das 2019 Eqs 11.22–11.23):
 
         F₁ = (1/π) · {
-              m₁ · ln[(1+√(m₁²+1)) · √(m₁²+n₁²) / (m₁ · √(m₁²+n₁²+1))]
-            + ln[(m₁+√(m₁²+1)) · √(1+n₁²) / √(m₁²+n₁²+1)]
+              m₁ · ln[(1+√(m₁²+1)) · √(m₁²+n₁²) / (m₁ · (1+√(m₁²+n₁²+1)))]
+            + ln[(m₁+√(m₁²+1)) · √(1+n₁²) / (m₁+√(m₁²+n₁²+1))]
         }
 
         F₂ = (n₁/2π) · arctan( m₁ / (n₁·√(m₁²+n₁²+1)) )
@@ -209,15 +213,8 @@ def Is_steinbrenner(
         Steinbrenner, W. (1934). Tafeln zur Setzungsberechnung.
         Bowles, J.E. (1996). Foundation Analysis and Design, 5th ed., Table 5-4.
 
-    Typical values (centre, flexible, H→∞, ν=0.3):
-        L/B=1.0:  I_s ≈ 0.56    (square)
-        L/B=2.0:  I_s ≈ 0.76
-        L/B=5.0:  I_s ≈ 0.96
-        L/B→∞:    I_s → 1.12+   (strip, converges slowly)
-
-    Note on convention: these I_s values are used with B' = B/2, which gives
-    approximately HALF the settlement of the legacy formula that uses full B
-    with I_s = 0.82.  The Das convention is more theoretically correct.
+    For a square on a half-space I_s is about 0.5611 per quarter.
+    Centre displacement requires all four contributions with B' = B/2.
 
     :param L:        Foundation length (m). ≥ B > 0.
     :param B:        Foundation width  (m). > 0.
@@ -229,11 +226,11 @@ def Is_steinbrenner(
     """
     if B <= 0:
         raise ValueError(f"B must be > 0, got {B}")
+    if L <= 0 or not math.isfinite(L):
+        raise ValueError("L must be positive and finite.")
     if L < B:
         # Enforce L ≥ B convention (swap silently)
         L, B = B, L
-    if L <= 0:
-        raise ValueError(f"L must be > 0, got {L}")
     if not (0.0 < nu < 0.5):
         raise ValueError(f"nu must be in (0, 0.5), got {nu}")
     if H_layer is not None and H_layer <= 0:
@@ -266,10 +263,10 @@ def Is_steinbrenner(
 
         # F₁ — Eq 11.22 (Das 2019)
         term1 = m1 * math.log(
-            (1.0 + sqrt_m2p1) * sqrt_mn2 / (m1 * sqrt_mn2p1)
+            (1.0 + sqrt_m2p1) * sqrt_mn2 / (m1 * (1.0 + sqrt_mn2p1))
         )
         term2 = math.log(
-            (m1 + sqrt_m2p1) * sqrt_n2p1 / sqrt_mn2p1
+            (m1 + sqrt_m2p1) * sqrt_n2p1 / (m1 + sqrt_mn2p1)
         )
         F1 = (term1 + term2) / math.pi
 
@@ -311,7 +308,7 @@ def immediate_settlement(
         Called when ``L`` is supplied (foundation length) and ``I_s`` is None.
         Uses the Das (2019) / Steinbrenner (1934) formula with B' = B/2:
 
-            s_i = q_net · (B/2) · (1 − ν²) / E_s · I_s · rigid_factor
+            s_i = 4 · q_net · (B/2) · (1 − ν²) / E_s · I_s · rigid_factor
 
         where I_s = Is_steinbrenner(L, B, nu, H_layer).
 
@@ -369,7 +366,7 @@ def immediate_settlement(
             L_use, B = B, L_use   # enforce L ≥ B
         I_s_val = Is_steinbrenner(L_use, B, nu=nu, H_layer=H_layer)
         B_prime = B / 2.0         # Das Eq 11.21: use half-width for centre
-        s_i     = q_net * B_prime * (1.0 - nu ** 2) / E_s * I_s_val * rigid_factor
+        s_i     = 4 * q_net * B_prime * (1.0 - nu ** 2) / E_s * I_s_val * rigid_factor
         formula = "steinbrenner"
     else:
         # ── Legacy mode (full B, explicit or default I_s) ─────────────────

@@ -1,0 +1,72 @@
+{
+  "platform": "Windows",
+  "python": "3.14.3",
+  "numpy": "2.4.3",
+  "pyslope": "1.4.0",
+  "scope": "AI review only. No sign-off or automatic recalibration.",
+  "counts": {
+    "cases": 25,
+    "bench_matrix": 72,
+    "fixed_trials": 36,
+    "layered_trials": 18,
+    "loukidis": 2,
+    "structures": 84,
+    "replays": 5
+  },
+  "holds": 0,
+  "reviews": 13,
+  "findings": [
+    {
+      "level": "REVIEW",
+      "message": "grid_12_80/static_bishop: tensile effective normal force at slices [1]."
+    },
+    {
+      "level": "REVIEW",
+      "message": "li_lumb/static_bishop: tensile effective normal force at slices [1]."
+    },
+    {
+      "level": "REVIEW",
+      "message": "arai/static_bishop: tensile effective normal force at slices [1]."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low/static_bishop: tensile effective normal force at slices [1]."
+    },
+    {
+      "level": "REVIEW",
+      "message": "james_bay/static_bishop: deep arc, less than half the span overlaps inclined ground."
+    },
+    {
+      "level": "REVIEW",
+      "message": "greco: API differs from published Bishop by +2.5%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "greco: independent differs from published Bishop by +2.7%."
+    },
+    {
+      "level": "REVIEW",
+      "message": "high_left: tensile effective normal force on some Spencer slices."
+    },
+    {
+      "level": "REVIEW",
+      "message": "low_left: tensile effective normal force on some Spencer slices."
+    },
+    {
+      "level": "REVIEW",
+      "message": "bench_c1/sweep: PySlope used different endpoints. Exclude from parity."
+    },
+    {
+      "level": "REVIEW",
+      "message": "JRC A.3 immediate mm: 16.87 vs 14 (different model)."
+    },
+    {
+      "level": "REVIEW",
+      "message": "JRC A.8.2 shaft kN/m: 190.85 vs 153 (different model)."
+    },
+    {
+      "level": "REVIEW",
+      "message": "tip at 10.001 m Rb vs 10 m kN: 143.14 vs 28.63 (sensitivity)."
+    }
+  ]
+}

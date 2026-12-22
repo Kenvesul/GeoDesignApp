@@ -3,6 +3,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
+from api import guards
+
 
 class ResultBadge(QLabel):
     """High-contrast pass/fail/warning badge used across desktop pages."""
@@ -29,6 +31,17 @@ class ResultBadge(QLabel):
         self.setStyleSheet(
             f"padding: 7px 14px; border-radius: 12px; border: 1px solid {border}; "
             f"background: {bg}; color: {fg}; font-weight: 700; font-size: 12px;"
+        )
+
+    def set_status(self, status: str) -> None:
+        """PASS and FAIL as before; NOT ASSESSED in amber."""
+        if status != guards.NOT_ASSESSED:
+            self.set_pass_state(status == guards.PASS)
+            return
+        self.setText(status)
+        self.setStyleSheet(
+            "padding: 7px 14px; border-radius: 12px; border: 1px solid #fbbf24; "
+            "background: #fef3c7; color: #92400e; font-weight: 700; font-size: 12px;"
         )
 
     def set_running(self) -> None:

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -26,45 +27,51 @@ from PySide6.QtWidgets import (
 )
 
 import api
+from desktop.project_file import parse_polyline
+from api import guards
 from desktop.widgets.export_bar import ExportBar
+from desktop.widgets.layer_table import LayerTable
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
-from desktop.workers import AnalysisWorker
+from desktop.workers import AnalysisPage
 
 
 SLOPE_PRESETS = {
-    "Craig Ex. 9.1 — Dense Sand 1:2": {
+    "Dry Dense Sand (1V:2H) — Hand Check": {
         "soil_model": "homogeneous", "gamma": 19.0, "phi_k": 35.0, "c_k": 0.0,
-        "slope_points": "0,3\n6,3\n12,0\n18,0",
+        "slope_points": "0,0\n6,0\n12,3\n18,3",
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 0.0,
         "tbdy2018_enabled": False,
         "n_cx": 14, "n_cy": 14, "n_r": 8, "num_slices": 24,
     },
     "Greco Layered Clay (GeoStudio §2.13)": {
         "soil_model": "layered",
-        "slope_points": "0,10\n20,10\n40,0\n60,0",
+        "slope_points": "0,70\n60,100\n80,100\n200,40\n260,40",
         "layers": [
-            {"soil_name": "Upper Clay", "gamma": 20.0, "phi_k": 29.0, "c_k": 49.0, "depth_bottom": 4.0},
-            {"soil_name": "Weak Clay", "gamma": 19.0, "phi_k": 20.0, "c_k": 6.0, "depth_bottom": None},
+            {"soil_name": "top", "gamma": 20.38, "phi_k": 29, "c_k": 49, "depth_bottom": 60},
+            {"soil_name": "second", "gamma": 17.64, "phi_k": 30, "c_k": 0, "depth_bottom": 65},
+            {"soil_name": "third", "gamma": 20.38, "phi_k": 20, "c_k": 7.84, "depth_bottom": 75},
+            {"soil_name": "bottom", "gamma": 17.64, "phi_k": 30, "c_k": 0, "depth_bottom": None},
         ],
+        "noncircular": True,
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 0.0,
         "tbdy2018_enabled": False,
-        "n_cx": 14, "n_cy": 12, "n_r": 8, "num_slices": 24,
+        "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
     },
     "Arai-Tagyo Phreatic Slope (GeoStudio §2.12)": {
         "soil_model": "homogeneous", "gamma": 18.82, "phi_k": 15.0, "c_k": 41.65,
-        "slope_points": "0,12\n25,12\n45,0\n70,0",
-        "water_mode": "phreatic", "phreatic_points": "25,12\n35,6\n70,0",
+        "slope_points": "0,35\n18,35\n48,15\n66,15",
+        "water_mode": "phreatic", "phreatic_points": "0,32\n18,29\n36,23\n48,15\n66,15",
         "surcharge_kpa": 0.0, "tbdy2018_enabled": False,
-        "n_cx": 14, "n_cy": 12, "n_r": 8, "num_slices": 24,
+        "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
     },
-    "Cutting in Clay + 35 kPa Surcharge (§2.45)": {
+    "Cutting in Clay + 35 kPa Surcharge (illustrative)": {
         "soil_model": "homogeneous", "gamma": 20.0, "phi_k": 28.0, "c_k": 10.0,
         "slope_points": "0,10\n12,10\n28,0\n40,0",
         "water_mode": "ru", "ru": 0.0, "surcharge_kpa": 35.0,
         "tbdy2018_enabled": False,
-        "n_cx": 14, "n_cy": 12, "n_r": 8, "num_slices": 24,
+        "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
     },
     "TBDY 2018 Pseudo-Static Seismic (kh=0.10)": {
         "soil_model": "homogeneous", "gamma": 20.0, "phi_k": 32.0, "c_k": 12.0,
@@ -76,7 +83,7 @@ SLOPE_PRESETS = {
 }
 
 
-class SlopePage(QWidget):
+class SlopePage(AnalysisPage):
     """Full PySide6 slope stability module (Bishop/Spencer/Ordinary, layered, phreatic, TBDY 2018)."""
 
     def __init__(self, status_callback=None):
@@ -112,12 +119,15 @@ class SlopePage(QWidget):
         preset_row = QHBoxLayout()
         preset_row.addWidget(QLabel("Benchmark"))
         self.preset_combo = QComboBox()
-        self.preset_combo.addItem("Select verified preset…", None)
+        self.preset_combo.addItem("Select an example…", None)
         for name, data in SLOPE_PRESETS.items():
             self.preset_combo.addItem(name, data)
         self.preset_combo.currentIndexChanged.connect(self._apply_preset)
         preset_row.addWidget(self.preset_combo, 1)
         left_layout.addLayout(preset_row)
+        example_note = QLabel("Dense sand: hand-check case. Other presets are illustrative, not verified reproductions.")
+        example_note.setWordWrap(True)
+        left_layout.addWidget(example_note)
 
         # 1. Soil model group
         soil_grp = QGroupBox("Soil Model")
@@ -149,42 +159,28 @@ class SlopePage(QWidget):
         h_form.addRow("Cohesion c'k (kPa)", self.c_field)
         soil_v.addWidget(self.homog_box)
 
-        # Layered stratigraphy container
-        self.strat_box = QWidget()
-        s_v = QVBoxLayout(self.strat_box)
-        s_v.setContentsMargins(0, 0, 0, 0)
-        s_v.setSpacing(6)
-        self.strat_table = QTableWidget(0, 5)
-        self.strat_table.setHorizontalHeaderLabels(["Layer", "γ", "φ'k (°)", "c'k", "z_bot (m)"])
-        self.strat_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.strat_table.setMinimumHeight(115)
-        s_v.addWidget(self.strat_table)
-        sb_row = QHBoxLayout()
-        add_l = QPushButton("+ Add Layer")
-        add_l.clicked.connect(lambda: self._append_strat_row())
-        rem_l = QPushButton("- Remove")
-        rem_l.clicked.connect(self._remove_strat_row)
-        sb_row.addWidget(add_l)
-        sb_row.addWidget(rem_l)
-        s_v.addLayout(sb_row)
-        self._load_strat_layers(SLOPE_PRESETS["Greco Layered Clay (GeoStudio §2.13)"]["layers"])
+        self.strat_box = LayerTable(SLOPE_PRESETS["Greco Layered Clay (GeoStudio §2.13)"]["layers"])
         self.strat_box.hide()
         soil_v.addWidget(self.strat_box)
         left_layout.addWidget(soil_grp)
 
         # 2. Geometry & Surcharge group
-        geom_grp = QGroupBox("Slope Geometry & Crest Surcharge")
+        geom_grp = QGroupBox("Slope Geometry && Crest Surcharge")
         g_form = QFormLayout(geom_grp)
         g_form.setSpacing(6)
-        self.points_field = QPlainTextEdit("0,3\n6,3\n12,0\n18,0")
+        self.points_field = QPlainTextEdit("0,0\n6,0\n12,3\n18,3")
         self.points_field.setMaximumHeight(92)
         self.surcharge_field = QLineEdit("0.0")
         self.surcharge_x0_field = QLineEdit("")
         self.surcharge_x0_field.setPlaceholderText("Auto crest start")
         self.surcharge_x1_field = QLineEdit("")
         self.surcharge_x1_field.setPlaceholderText("Auto crest end")
-        g_form.addRow("Points (x, y high→low)", self.points_field)
+        g_form.addRow("Points (x, y low to high)", self.points_field)
         g_form.addRow("Crest surcharge q (kPa)", self.surcharge_field)
+        self.surcharge_type_combo = QComboBox()
+        self.surcharge_type_combo.addItem("Variable (A2 Q in Combination 2)", "variable")
+        self.surcharge_type_combo.addItem("Permanent (× 1.0)", "permanent")
+        g_form.addRow("Surcharge type", self.surcharge_type_combo)
         g_form.addRow("Surcharge x_start (m)", self.surcharge_x0_field)
         g_form.addRow("Surcharge x_end (m)", self.surcharge_x1_field)
         left_layout.addWidget(geom_grp)
@@ -198,7 +194,7 @@ class SlopePage(QWidget):
         self.water_mode_combo.addItem("Phreatic surface polyline (x, y)", "phreatic")
         self.water_mode_combo.currentIndexChanged.connect(self._toggle_water_mode)
         self.ru_field = QLineEdit("0.0")
-        self.phreatic_field = QPlainTextEdit("25,12\n35,6\n70,0")
+        self.phreatic_field = QPlainTextEdit("0,32\n18,29\n36,23\n48,15\n66,15")
         self.phreatic_field.setMaximumHeight(74)
         self.phreatic_field.hide()
         w_form.addRow("Water model", self.water_mode_combo)
@@ -206,7 +202,23 @@ class SlopePage(QWidget):
         w_form.addRow("Phreatic points", self.phreatic_field)
         left_layout.addWidget(water_grp)
 
-        # 4. TBDY 2018 Seismic Check group (checkable)
+        # 4. Tension crack and slip surface shape
+        surface_grp = QGroupBox("Tension Crack && Slip Surfaces")
+        c_form = QFormLayout(surface_grp)
+        c_form.setSpacing(6)
+        self.crack_depth_field = QLineEdit("")
+        self.crack_depth_field.setPlaceholderText("No crack")
+        self.crack_water_field = QLineEdit("")
+        self.crack_water_field.setPlaceholderText("Full of water")
+        self.noncircular_check = QCheckBox("Also check non-circular surfaces (Spencer)")
+        self.noncircular_check.setToolTip(
+            "Searches surfaces of straight pieces that can follow a weak layer, for every check on this page.")
+        c_form.addRow("Tension crack depth (m)", self.crack_depth_field)
+        c_form.addRow("Water depth in crack (m)", self.crack_water_field)
+        c_form.addRow(self.noncircular_check)
+        left_layout.addWidget(surface_grp)
+
+        # 5. TBDY 2018 Seismic Check group (checkable)
         self.seismic_grp = QGroupBox("TBDY 2018 Pseudo-Static Seismic Check")
         self.seismic_grp.setCheckable(True)
         self.seismic_grp.setChecked(False)
@@ -224,11 +236,12 @@ class SlopePage(QWidget):
         eq_form.addRow("FS", self.fs_field)
         eq_form.addRow("Ground class", self.ground_class_combo)
         eq_form.addRow("Horizontal kh", self.kh_field)
-        eq_form.addRow("Vertical kv", self.kv_field)
+        self.kv_field.setToolTip("Enter the size only. It is run upward and downward, and the lower factor is kept.")
+        eq_form.addRow("Vertical kv (±)", self.kv_field)
         left_layout.addWidget(self.seismic_grp)
 
-        # 5. Search Zone & Grid Settings
-        zone_grp = QGroupBox("Critical Circle Search Zone & Grid")
+        # 6. Search Zone & Grid Settings
+        zone_grp = QGroupBox("Critical Circle Search Zone && Grid")
         z_grid = QGridLayout(zone_grp)
         z_grid.setSpacing(6)
         self.xc_min_field = QLineEdit(""); self.xc_min_field.setPlaceholderText("Auto")
@@ -257,6 +270,10 @@ class SlopePage(QWidget):
         z_grid.addWidget(QLabel("n_r / Slices"), 4, 0)
         z_grid.addWidget(self.n_r_field, 4, 1)
         z_grid.addWidget(self.num_slices_field, 4, 2)
+        self.floor_field = QLineEdit()
+        self.floor_field.setPlaceholderText("Auto")
+        z_grid.addWidget(QLabel("Model floor elevation (m)"), 5, 0)
+        z_grid.addWidget(self.floor_field, 5, 1, 1, 2)
         left_layout.addWidget(zone_grp)
 
         # Kept hidden-compat metadata fields synced from Dashboard
@@ -295,11 +312,11 @@ class SlopePage(QWidget):
 
         summary_layout.addWidget(QLabel("Status"), 0, 0)
         summary_layout.addWidget(self.result_badge, 0, 1)
-        summary_layout.addWidget(QLabel("Characteristic FoS"), 0, 2)
+        summary_layout.addWidget(QLabel("Lowest modelled static FoS"), 0, 2)
         summary_layout.addWidget(self.fos_label, 0, 3)
         summary_layout.addWidget(QLabel("Method / Mechanism"), 1, 0)
         summary_layout.addWidget(self.method_label, 1, 1)
-        summary_layout.addWidget(QLabel("Governing EC7"), 1, 2)
+        summary_layout.addWidget(QLabel("Governing EC7 DA1"), 1, 2)
         summary_layout.addWidget(self.governing_label, 1, 3)
         summary_layout.addWidget(QLabel("Ordinary / Spencer"), 2, 0)
         summary_layout.addWidget(self.crosscheck_label, 2, 1)
@@ -317,6 +334,7 @@ class SlopePage(QWidget):
         self.output_tabs.addTab(self.heatmap_canvas, "FoS Contour Heatmap")
 
         self.slice_table = QTableWidget(0, 9)
+        self.slice_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.slice_table.setHorizontalHeaderLabels(
             ["x (m)", "b (m)", "h (m)", "Base Soil", "W_tot (kN/m)", "α (°)", "u (kPa)", "Resist", "Drive"]
         )
@@ -326,9 +344,14 @@ class SlopePage(QWidget):
         self.diag_text = QPlainTextEdit()
         self.diag_text.setReadOnly(True)
         self.output_tabs.addTab(self.diag_text, "Search Diagnostics")
+        self.check_text = QPlainTextEdit()
+        self.check_text.setReadOnly(True)
+        self.check_text.setPlainText("Run the dense-sand example to compare a hand calculation.")
+        self.output_tabs.addTab(self.check_text, "Check this result")
         right_layout.addWidget(self.output_tabs, 1)
 
         self.results_table = QTableWidget(2, 4)
+        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setHorizontalHeaderLabels(
             ["Combination", "FoS d", "Target", "Pass"]
         )
@@ -350,6 +373,18 @@ class SlopePage(QWidget):
         splitter.addWidget(right)
         splitter.setSizes([460, 880])
 
+        self._watch_inputs(left_inner)
+        self._guard_fields("slope", {
+            "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field, "ru": self.ru_field,
+            "surcharge_kpa": self.surcharge_field, "surcharge_x_start": self.surcharge_x0_field,
+            "surcharge_x_end": self.surcharge_x1_field,
+            "SDS": self.sds_field, "FS": self.fs_field, "kh": self.kh_field, "kv": self.kv_field,
+            "xc_min": self.xc_min_field, "xc_max": self.xc_max_field, "yc_min": self.yc_min_field,
+            "yc_max": self.yc_max_field, "r_min": self.r_min_field, "r_max": self.r_max_field,
+            "model_floor": self.floor_field, "n_cx": self.n_cx_field, "n_cy": self.n_cy_field,
+            "n_r": self.n_r_field, "num_slices": self.num_slices_field,
+            "crack_depth": self.crack_depth_field, "crack_water": self.crack_water_field,
+        })
         self._push_status("Idle", "No slope run yet.", None)
 
     # ── UI toggling & strata helpers ─────────────────────────────────────────
@@ -363,47 +398,6 @@ class SlopePage(QWidget):
         ph = self.water_mode_combo.currentData() == "phreatic"
         self.ru_field.setEnabled(not ph)
         self.phreatic_field.setVisible(ph)
-
-    def _append_strat_row(self, layer: dict | None = None) -> None:
-        ld = layer or {"soil_name": f"Layer {self.strat_table.rowCount() + 1}", "gamma": 19.0, "phi_k": 25.0, "c_k": 10.0, "depth_bottom": None}
-        r = self.strat_table.rowCount()
-        self.strat_table.insertRow(r)
-        self.strat_table.setItem(r, 0, QTableWidgetItem(str(ld.get("soil_name", f"Layer {r + 1}"))))
-        self.strat_table.setItem(r, 1, QTableWidgetItem(str(ld.get("gamma", 19.0))))
-        self.strat_table.setItem(r, 2, QTableWidgetItem(str(ld.get("phi_k", 25.0))))
-        self.strat_table.setItem(r, 3, QTableWidgetItem(str(ld.get("c_k", 0.0))))
-        db = ld.get("depth_bottom")
-        self.strat_table.setItem(r, 4, QTableWidgetItem("" if db in (None, "", "inf") else str(db)))
-
-    def _load_strat_layers(self, layers: list[dict]) -> None:
-        self.strat_table.setRowCount(0)
-        for ld in layers:
-            self._append_strat_row(ld)
-
-    def _remove_strat_row(self) -> None:
-        if self.strat_table.rowCount() <= 1:
-            return
-        row = self.strat_table.currentRow()
-        if row < 0:
-            row = self.strat_table.rowCount() - 1
-        self.strat_table.removeRow(row)
-
-    def _read_strat_layers(self) -> list[dict]:
-        layers = []
-        for r in range(self.strat_table.rowCount()):
-            name = self.strat_table.item(r, 0).text().strip() if self.strat_table.item(r, 0) else f"Layer {r + 1}"
-            gamma = float(self.strat_table.item(r, 1).text())
-            phi_k = float(self.strat_table.item(r, 2).text())
-            c_k = float(self.strat_table.item(r, 3).text() or 0.0)
-            db_raw = self.strat_table.item(r, 4).text().strip() if self.strat_table.item(r, 4) else ""
-            layers.append({
-                "soil_name": name,
-                "gamma": gamma,
-                "phi_k": phi_k,
-                "c_k": c_k,
-                "depth_bottom": None if not db_raw else float(db_raw),
-            })
-        return layers
 
     def _apply_preset(self) -> None:
         data = self.preset_combo.currentData()
@@ -425,11 +419,12 @@ class SlopePage(QWidget):
             "gamma": self.gamma_field.text(),
             "phi_k": self.phi_field.text(),
             "c_k": self.c_field.text(),
-            "layers": self._read_strat_layers() if self.strat_table.rowCount() else [],
+            "layers": self.strat_box.read(),
             "slope_points": self.points_field.toPlainText(),
             "surcharge_kpa": self.surcharge_field.text(),
             "surcharge_x_start": self.surcharge_x0_field.text(),
             "surcharge_x_end": self.surcharge_x1_field.text(),
+            "surcharge_type": self.surcharge_type_combo.currentData(),
             "water_mode": self.water_mode_combo.currentData(),
             "ru": self.ru_field.text(),
             "phreatic_points": self.phreatic_field.toPlainText(),
@@ -445,21 +440,26 @@ class SlopePage(QWidget):
             "yc_max": self.yc_max_field.text(),
             "r_min": self.r_min_field.text(),
             "r_max": self.r_max_field.text(),
+            "model_floor": self.floor_field.text(),
             "n_cx": self.n_cx_field.text(),
             "n_cy": self.n_cy_field.text(),
             "n_r": self.n_r_field.text(),
             "num_slices": self.num_slices_field.text(),
+            "crack_depth": self.crack_depth_field.text(),
+            "crack_water": self.crack_water_field.text(),
+            "noncircular": self.noncircular_check.isChecked(),
         }
 
     def load_state(self, state: dict) -> None:
+        self.invalidate_result()
         sm = state.get("soil_model", "homogeneous")
         idx = self.soil_model_combo.findData(sm)
         if idx >= 0:
             self.soil_model_combo.setCurrentIndex(idx)
         self._toggle_soil_model()
 
-        if state.get("layers"):
-            self._load_strat_layers(state["layers"])
+        if "layers" in state:
+            self.strat_box.load(state["layers"])
         if "slope_points" in state:
             self.points_field.setPlainText(str(state["slope_points"]))
         wm = state.get("water_mode", "ru")
@@ -470,8 +470,14 @@ class SlopePage(QWidget):
         if "phreatic_points" in state:
             self.phreatic_field.setPlainText(str(state["phreatic_points"]))
 
-        if "tbdy2018_enabled" in state:
-            self.seismic_grp.setChecked(bool(state["tbdy2018_enabled"]))
+        self.seismic_grp.setChecked(bool(state.get("tbdy2018_enabled", False)))
+        for field in (self.xc_min_field, self.xc_max_field, self.yc_min_field, self.yc_max_field,
+                      self.r_min_field, self.r_max_field, self.surcharge_x0_field, self.surcharge_x1_field,
+                      self.crack_depth_field, self.crack_water_field):
+            field.clear()
+        self.noncircular_check.setChecked(bool(state.get("noncircular", False)))
+        self.surcharge_type_combo.setCurrentIndex(int(state.get("surcharge_type") == "permanent"))
+        self.floor_field.setText("" if state.get("model_floor") is None else str(state["model_floor"]))
         if state.get("ground_class"):
             self.ground_class_combo.setCurrentText(str(state["ground_class"]))
 
@@ -485,6 +491,7 @@ class SlopePage(QWidget):
             ("r_min", self.r_min_field), ("r_max", self.r_max_field),
             ("n_cx", self.n_cx_field), ("n_cy", self.n_cy_field),
             ("n_r", self.n_r_field), ("num_slices", self.num_slices_field),
+            ("crack_depth", self.crack_depth_field), ("crack_water", self.crack_water_field),
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
@@ -503,26 +510,18 @@ class SlopePage(QWidget):
         self.phi_field.setText(str(soil.get("phi_k", "")))
         self.c_field.setText(str(soil.get("c_k", 0)))
 
-    @staticmethod
-    def _parse_polyline(text: str) -> list[list[float]]:
-        pts = []
-        for line in text.splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            x_raw, y_raw = [part.strip() for part in line.replace(";", ",").split(",")[:2]]
-            pts.append([float(x_raw), float(y_raw)])
-        return pts
+    _parse_polyline = staticmethod(parse_polyline)
 
     def _build_payload(self) -> dict:
         points = self._parse_polyline(self.points_field.toPlainText())
         payload: dict = {
+            **self._design_inputs(),
             "slope_points": points,
-            "surcharge_kpa": float(self.surcharge_field.text() or 0.0),
-            "n_cx": int(self.n_cx_field.text() or 12),
-            "n_cy": int(self.n_cy_field.text() or 12),
-            "n_r": int(self.n_r_field.text() or 8),
-            "num_slices": int(self.num_slices_field.text() or 20),
+            "surcharge_type": self.surcharge_type_combo.currentData(),
+            **self._numbers("surcharge_kpa", "surcharge_x_start", "surcharge_x_end", "n_cx", "n_cy", "n_r",
+                            "num_slices", "xc_min", "xc_max", "yc_min", "yc_max", "r_min", "r_max", "model_floor",
+                            "crack_depth", "crack_water"),
+            "noncircular": self.noncircular_check.isChecked(),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
@@ -530,43 +529,23 @@ class SlopePage(QWidget):
         }
 
         if self.soil_model_combo.currentData() == "layered":
-            payload["stratigraphy"] = self._read_strat_layers()
+            payload["stratigraphy"] = self.strat_box.read()
             payload["soil_name"] = "Layered Profile"
         else:
             payload["soil_name"] = self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Soil"
-            payload["gamma"] = float(self.gamma_field.text())
-            payload["phi_k"] = float(self.phi_field.text())
-            payload["c_k"] = float(self.c_field.text() or 0.0)
+            payload.update(self._numbers("gamma", "phi_k", "c_k"))
 
         if self.water_mode_combo.currentData() == "phreatic":
             payload["phreatic_surface_points"] = self._parse_polyline(self.phreatic_field.toPlainText())
             payload["ru"] = 0.0
         else:
-            payload["ru"] = float(self.ru_field.text() or 0.0)
-
-        if self.surcharge_x0_field.text().strip():
-            payload["surcharge_x_start"] = float(self.surcharge_x0_field.text())
-        if self.surcharge_x1_field.text().strip():
-            payload["surcharge_x_end"] = float(self.surcharge_x1_field.text())
+            payload.update(self._numbers("ru"))
 
         if self.seismic_grp.isChecked():
             payload["tbdy2018_enabled"] = True
-            payload["SDS"] = float(self.sds_field.text())
-            payload["FS"] = float(self.fs_field.text())
+            payload.update(self._numbers("SDS", "FS", "kh", required=True))
+            payload.update(self._numbers("kv"))
             payload["ground_class"] = self.ground_class_combo.currentData()
-            payload["kh"] = float(self.kh_field.text())
-            payload["kv"] = float(self.kv_field.text() or 0.0)
-
-        for key, field in (
-            ("xc_min", self.xc_min_field),
-            ("xc_max", self.xc_max_field),
-            ("yc_min", self.yc_min_field),
-            ("yc_max", self.yc_max_field),
-            ("r_min", self.r_min_field),
-            ("r_max", self.r_max_field),
-        ):
-            if field.text().strip():
-                payload[key] = float(field.text())
         return payload
 
     def _run_request(self, payload: dict) -> dict:
@@ -580,26 +559,25 @@ class SlopePage(QWidget):
         return result
 
     def run_analysis(self) -> None:
+        self.invalidate_result()
+        self._clear_result()
+        self.result_badge.set_pass_state(None)
         try:
             payload = self._build_payload()
             errors = api.validate_slope_params(payload)
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Slope Input", str(exc))
+            self._reject_input("Slope", exc)
             return
 
         self.run_button.setEnabled(False)
         self.result_badge.set_running()
-        self.plot_canvas.show_message("Running critical slip-circle search…")
+        self.plot_canvas.show_message("Searching for the critical slip surface…")
         self.heatmap_canvas.show_message("Computing FoS contour surface…")
         self._push_status("Running", "Slope search in progress.", None)
 
-        worker = AnalysisWorker(self._run_request, payload)
-        worker.signals.finished.connect(self._on_result)
-        worker.signals.failed.connect(self._on_failure)
-        self.thread_pool.start(worker)
+        self._start_worker(payload)
 
     def _on_result(self, result: dict) -> None:
         self.run_button.setEnabled(True)
@@ -610,24 +588,46 @@ class SlopePage(QWidget):
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
         self.last_heatmap_png = self.last_result.pop("heatmap_png", None)
-        self.result_badge.set_pass_state(result.get("passes"))
+        needs_review = (
+            result.get("passes") is not True
+            or result.get("ec7_da_passes") is False
+            or bool(result.get("boundary_warning") or result.get("warnings"))
+        )
+        status = "Review checks" if needs_review else "Calculated"
+        if guards.result_status(result) == guards.NOT_ASSESSED:
+            status = self._show_status(result)
+        else:
+            self.result_badge.set_pass_state(None)
+            self.result_badge.setText(status)
+        self.check_text.setPlainText("\n\n".join(api.slope_check_lines(result)))
 
         fos_char = result.get("fos_char", "-")
         mech = result.get("governing_mechanism", "circular")
-        self.fos_label.setText(f"{fos_char}  (circ={result.get('fos_char_circular', fos_char)})")
-        self.method_label.setText(f"{result.get('method', '-')} / {mech}")
+        methods = result.get("methods") or {}
+        surface, quake = (methods.get(key) or {} for key in ("noncircular_spencer", "seismic_noncircular_tbdy2018"))
+        shapes = f"circ={result.get('fos_char_circular', fos_char)}"
+        if surface.get("enabled"):
+            shapes += f", non-circ={surface['fos']}"
+        self.fos_label.setText(f"{fos_char}  ({shapes})")
+        self.method_label.setText({"infinite_slope": "Dry planar", "noncircular": "Spencer, non-circular"}.get(
+            mech, result.get("method", "-")))
         self.governing_label.setText(str(result.get("governing_combination", "-")))
 
         ord_v = result.get("fos_ordinary")
         sp_v = result.get("fos_spencer")
+        if sp_v is not None and not (result.get("methods") or {}).get("spencer", {}).get("converged"):
+            sp_v = "not converged"
         self.crosscheck_label.setText(
             f"Ord={ord_v if ord_v is not None else '-'}  |  Sp={sp_v if sp_v is not None else '-'}"
         )
 
         tbdy = (result.get("standards") or {}).get("TBDY2018") or {}
         if tbdy.get("enabled"):
+            lowest = min(tbdy["fos"], quake.get("fos", tbdy["fos"]))
+            met = tbdy.get("passes") and quake.get("passes", True)
             self.seismic_label.setText(
-                f"FoS={tbdy.get('fos')} ({'PASS' if tbdy.get('passes') else 'FAIL'}, min 1.10)"
+                f"FoS={lowest} (target {'met' if met else 'not met'}, min 1.10)\n"
+                "Compliance not assessed"
             )
         else:
             self.seismic_label.setText("Off")
@@ -636,7 +636,9 @@ class SlopePage(QWidget):
         warn_list = list(result.get("warnings") or [])
         if bw and bw not in warn_list:
             warn_list.insert(0, bw)
-        self.warning_label.setText(bw or (" | ".join(warn_list[:2]) if warn_list else "None"))
+        hidden = len(warn_list) - 3
+        self.warning_label.setText(self._bullets(warn_list[:3]) + (
+            f"\n+ {hidden} more under Search Diagnostics" if hidden > 0 else ""))
 
         if self.last_plot_png:
             self.plot_canvas.show_png_bytes(self.last_plot_png)
@@ -670,13 +672,15 @@ class SlopePage(QWidget):
             f"Search Zone     : xc=[{zone.get('xc_min', '-')}, {zone.get('xc_max', '-')}], "
             f"yc=[{zone.get('yc_min', '-')}, {zone.get('yc_max', '-')}], "
             f"r=[{zone.get('r_min', '-')}, {zone.get('r_max', '-')}]",
+            f"Model floor     : {zone.get('model_floor', 'Auto')} m",
             f"Circles Tested  : {diag.get('tested', result.get('n_circles_tested', '-'))}  |  "
             f"Valid: {diag.get('valid', '-')}",
             f"Rejections      : invalid_geom={diag.get('rejected_invalid_geometry', 0)}, "
             f"few_slices={diag.get('rejected_too_few_slices', 0)}, "
             f"tiny_mass={diag.get('rejected_tiny_mass', 0)}, "
             f"low_driving={diag.get('rejected_low_driving', 0)}, "
-            f"nonconv={diag.get('rejected_nonconvergent', 0)}",
+            f"nonconv={diag.get('rejected_nonconvergent', 0)}, "
+            f"open={diag.get('rejected_open_arc', 0)}, below_floor={diag.get('rejected_below_floor', 0)}",
             f"EC7 DA2 / DA3   : DA2 FoS_d={(result.get('da2') or {}).get('fos_d', '-')}, "
             f"DA3 FoS_d={(result.get('da3') or {}).get('fos_d', '-')}",
         ]
@@ -700,16 +704,27 @@ class SlopePage(QWidget):
         summary = f"FoS={fos_char}, gov={result.get('governing_combination', '-')}"
         if bw:
             summary += " [boundary warn]"
-        self._push_status(
-            "PASS" if result.get("passes") else "FAIL",
-            summary,
-            result.get("passes"),
-        )
+        self._push_status(status, summary, None)
+
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = self.last_heatmap_png = None
+        self.export_bar.set_enabled_state(False)
+        for label in (self.fos_label, self.method_label, self.governing_label,
+                      self.crosscheck_label, self.seismic_label, self.warning_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current slope result.")
+        self.heatmap_canvas.show_message("No current slope result.")
+        self.slice_table.setRowCount(0)
+        self.results_table.clearContents()
+        self.diag_text.clear()
+        self.check_text.setPlainText("No current slope result.")
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
-        self.warning_label.setText("None")
+        self.result_badge.setText("NO RESULT")
+        self.warning_label.setText(message)
         self.plot_canvas.show_message("Slope analysis failed.")
         self._push_status("Error", message, False)
         QMessageBox.critical(self, "Slope Analysis Error", message)
@@ -766,4 +781,5 @@ class SlopePage(QWidget):
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
+            "client": self._project_meta.get("client", ""),
         }

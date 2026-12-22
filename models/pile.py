@@ -66,7 +66,7 @@ class PileSoilLayer:
                    If None, the default for the pile type is applied
                    automatically by the capacity engine.
     delta_factor : Interface friction ratio δ/φ'_k (-).
-                   Default 2/3 (rough concrete-to-soil, Craig §11).
+                   None = by pile material: 2/3 concrete, 1/2 steel.
     label        : Optional descriptive name for this layer.
 
     Reference:
@@ -80,10 +80,15 @@ class PileSoilLayer:
     c_k          : float
     soil_type    : str
     K_s          : float | None = None
-    delta_factor : float = 2.0 / 3.0
+    delta_factor : float | None = None
     label        : str   = ""
+    alpha        : float | None = None
 
     def __post_init__(self):
+        if self.alpha is not None and (self.soil_type != "clay" or not 0 <= self.alpha <= 1):
+            raise ValueError("alpha is a clay-only adhesion factor in [0, 1].")
+        if not all(map(math.isfinite, (self.thickness, self.gamma, self.c_k))):
+            raise ValueError("Pile layer inputs must be finite.")
         if self.thickness <= 0:
             raise ValueError(f"thickness must be > 0, got {self.thickness}")
         if self.gamma <= 0:
@@ -98,7 +103,7 @@ class PileSoilLayer:
             )
         if self.K_s is not None and self.K_s <= 0:
             raise ValueError(f"K_s must be > 0 if specified, got {self.K_s}")
-        if not (0.0 < self.delta_factor <= 1.0):
+        if self.delta_factor is not None and not (0.0 < self.delta_factor <= 1.0):
             raise ValueError(
                 f"delta_factor must be in (0, 1], got {self.delta_factor}"
             )

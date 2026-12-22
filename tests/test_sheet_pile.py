@@ -20,9 +20,14 @@ Reference values
 ----------------
 Craig Ex 12.1 dry (φ'=38°, γ=20 kN/m³, h=6 m, prop at top):
   Ka_k = 0.237883,  Kp_k = 4.203746   (Rankine, 4 d.p.)
-  DA1-C1 (γ_φ=1.00): d_min=1.5102 m, T=38.298 kN/m, M_max=102.445 kN·m/m
+  DA1-C1 (γ_φ=1.00): d_min=1.5102 m, T=1.35×38.298 kN/m, M_max=1.35×102.445 kN·m/m
   DA1-C2 (γ_φ=1.25): d_min=2.1363 m, T=54.780 kN/m, M_max=154.221 kN·m/m
   z_Mmax-C1=4.0124 m,  z_Mmax-C2=4.2229 m  (below prop)
+  No over-dig allowance, as in the textbook. The app adds one by default
+  (S10-J), so these cases set it to zero.
+
+  C1 carries γ_G=1.35 on active and passive pressure alike, which leaves the
+  depth unchanged and multiplies the prop force and moment by 1.35.
 
 All reference values verified by independent hand calculation.
 
@@ -68,7 +73,7 @@ def _craig_soil():
     return Soil("Dense Sand", 20.0, 38.0, 0.0)
 
 def _craig_result():
-    return analyse_sheet_pile_da1(_craig_pile(), _craig_soil())
+    return analyse_sheet_pile_da1(_craig_pile(), _craig_soil(), overdig=0.0)
 
 
 # ============================================================
@@ -192,10 +197,10 @@ def test_craig_c2_d_min():
 
 
 def test_craig_c1_prop_force():
-    """DA1-C1 prop force T = 38.298 kN/m."""
-    print("\n══  S10-B-4  Craig Ex 12.1 — C1 T = 38.298 kN/m  ══")
+    """DA1-C1 prop force T = 1.35 × 38.298 = 51.702 kN/m."""
+    print("\n══  S10-B-4  Craig Ex 12.1 — C1 T = 51.702 kN/m  ══")
     res = _craig_result()
-    _check("DA1-C1 T (prop force)", res.comb1.T_k, 38.298, tol_pct=0.05)
+    _check("DA1-C1 T (prop force)", res.comb1.T_k, 1.35 * 38.298, tol_pct=0.05)
     print("  ✅  PASS")
 
 
@@ -208,10 +213,10 @@ def test_craig_c2_prop_force():
 
 
 def test_craig_c1_m_max():
-    """DA1-C1 M_max = 102.445 kN·m/m."""
-    print("\n══  S10-B-6  Craig Ex 12.1 — C1 M_max = 102.445 kN·m/m  ══")
+    """DA1-C1 M_max = 1.35 × 102.445 = 138.301 kN·m/m."""
+    print("\n══  S10-B-6  Craig Ex 12.1 — C1 M_max = 138.301 kN·m/m  ══")
     res = _craig_result()
-    _check("DA1-C1 M_max", res.comb1.M_max, 102.445, tol_pct=0.20)
+    _check("DA1-C1 M_max", res.comb1.M_max, 1.35 * 102.445, tol_pct=0.20)
     print("  ✅  PASS")
 
 
@@ -522,7 +527,7 @@ def test_diagram_has_enough_points():
 def test_api_craig_d_design():
     """API returns correct d_design for Craig Ex 12.1."""
     print("\n══  S10-G-1  API Craig Ex 12.1 d_design  ══")
-    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0})
+    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0, "overdig": 0})
     assert r["ok"], r.get("errors")
     _check("API d_design", r["d_design"], 2.1363, tol_pct=0.05)
     print("  ✅  PASS")
@@ -531,7 +536,7 @@ def test_api_craig_d_design():
 def test_api_craig_t_design():
     """API returns correct T_design for Craig Ex 12.1."""
     print("\n══  S10-G-2  API Craig Ex 12.1 T_design  ══")
-    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0})
+    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0, "overdig": 0})
     _check("API T_design", r["T_design"], 54.780, tol_pct=0.05)
     print("  ✅  PASS")
 
@@ -539,7 +544,7 @@ def test_api_craig_t_design():
 def test_api_craig_m_max():
     """API returns correct M_max_design for Craig Ex 12.1."""
     print("\n══  S10-G-3  API Craig Ex 12.1 M_max_design  ══")
-    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0})
+    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0, "overdig": 0})
     _check("API M_max_design", r["M_max_design"], 154.221, tol_pct=0.20)
     print("  ✅  PASS")
 
@@ -586,7 +591,7 @@ def test_api_comb_keys():
 def test_api_wall_sub_dict():
     """wall sub-dict contains geometry fields."""
     print("\n══  S10-G-7  API wall sub-dict keys  ══")
-    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0})
+    r = run_sheet_pile_analysis({"h_retained": 6.0, "phi_k": 38.0, "gamma": 20.0, "overdig": 0})
     for k in ["label", "h_retained", "z_prop", "d_design", "total_length"]:
         assert k in r["wall"], f"wall missing key: {k}"
     _check("wall.total_length", r["wall"]["total_length"], 6.0 + 2.1363, tol_pct=0.05)

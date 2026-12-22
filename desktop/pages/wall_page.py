@@ -25,17 +25,18 @@ from PySide6.QtWidgets import (
 
 import api
 from desktop.widgets.export_bar import ExportBar
+from desktop.widgets.layer_table import LayerTable
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
 from desktop.widgets.soil_picker import SoilPicker
-from desktop.workers import AnalysisWorker
+from desktop.workers import AnalysisPage
 
 
 WALL_PRESETS = {
     "Cantilever RC Wall — 4 m Granular Fill": {
         "wall_type": "cantilever", "gamma": 18.0, "phi_k": 30.0, "c_k": 0.0,
         "H_wall": 4.0, "B_base": 3.0, "B_toe": 0.8,
-        "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5,
+        "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5, "cover_front": 0.5,
         "surcharge_kpa": 10.0, "delta_wall": 0.0, "beta_backfill": 0.0,
         "shear_key_depth": 0.0, "shear_key_width": 0.0,
         "distinct_found": False,
@@ -43,24 +44,36 @@ WALL_PRESETS = {
     "Cantilever + Shear Key (5 m, Dense Sand Found.)": {
         "wall_type": "cantilever", "gamma": 18.5, "phi_k": 32.0, "c_k": 0.0,
         "H_wall": 5.0, "B_base": 3.6, "B_toe": 0.9,
-        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.6,
-        "surcharge_kpa": 15.0, "delta_wall": 10.0, "beta_backfill": 0.0,
+        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.6, "cover_front": 0.6,
+        "surcharge_kpa": 15.0, "delta_wall": 0.0, "beta_backfill": 0.0,
         "shear_key_depth": 0.6, "shear_key_width": 0.4,
         "distinct_found": True, "gamma_found": 20.0, "phi_k_found": 36.0, "c_k_found": 0.0,
     },
     "Counterfort Wall — 6 m High": {
         "wall_type": "counterfort", "gamma": 19.0, "phi_k": 33.0, "c_k": 0.0,
         "H_wall": 6.0, "B_base": 4.5, "B_toe": 1.1,
-        "t_stem_base": 0.45, "t_stem_top": 0.35, "t_base": 0.65,
+        "t_stem_base": 0.45, "t_stem_top": 0.35, "t_base": 0.65, "cover_front": 0.65,
         "surcharge_kpa": 10.0, "delta_wall": 0.0, "beta_backfill": 0.0,
         "shear_key_depth": 0.0, "shear_key_width": 0.0,
         "counterfort_spacing": 3.0, "counterfort_thickness": 0.35,
         "distinct_found": False,
     },
+    "Layered Backfill — 5 m, Fill over Sand": {
+        "wall_type": "cantilever", "soil_model": "layered",
+        "layers": [
+            {"soil_name": "Fill", "gamma": 17.0, "phi_k": 28.0, "c_k": 0.0, "depth_bottom": 2.0},
+            {"soil_name": "Sand", "gamma": 19.0, "phi_k": 34.0, "c_k": 0.0, "depth_bottom": None},
+        ],
+        "H_wall": 5.0, "B_base": 4.5, "B_toe": 0.9,
+        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.5, "cover_front": 0.5,
+        "surcharge_kpa": 10.0, "delta_wall": 0.0, "beta_backfill": 0.0,
+        "shear_key_depth": 0.0, "shear_key_width": 0.0,
+        "distinct_found": True, "gamma_found": 20.0, "phi_k_found": 35.0, "c_k_found": 0.0,
+    },
 }
 
 
-class WallPage(QWidget):
+class WallPage(AnalysisPage):
     """Full PySide6 desktop page for EC7 §9 retaining wall (GEO + EQU + stem M/V)."""
 
     def __init__(self, status_callback=None):
@@ -102,7 +115,18 @@ class WallPage(QWidget):
 
         # Backfill soil group
         bf_grp = QGroupBox("Retained Backfill Soil")
-        bf_form = QFormLayout(bf_grp)
+        bf_box = QVBoxLayout(bf_grp)
+        profile_row = QHBoxLayout()
+        profile_row.addWidget(QLabel("Profile type"))
+        self.soil_model_combo = QComboBox()
+        self.soil_model_combo.addItem("One soil", "homogeneous")
+        self.soil_model_combo.addItem("Level layers", "layered")
+        self.soil_model_combo.currentIndexChanged.connect(self._toggle_soil_model)
+        profile_row.addWidget(self.soil_model_combo, 1)
+        bf_box.addLayout(profile_row)
+        self.one_soil_box = QWidget()
+        bf_form = QFormLayout(self.one_soil_box)
+        bf_form.setContentsMargins(0, 0, 0, 0)
         bf_form.setSpacing(6)
         self.soil_picker = SoilPicker()
         self.soil_picker.currentIndexChanged.connect(self._apply_selected_soil)
@@ -113,6 +137,12 @@ class WallPage(QWidget):
         bf_form.addRow("Unit weight γ (kN/m³)", self.gamma_field)
         bf_form.addRow("Friction angle φ'k (°)", self.phi_field)
         bf_form.addRow("Cohesion c'k (kPa)", self.c_field)
+        bf_box.addWidget(self.one_soil_box)
+        self.layers_box = LayerTable(WALL_PRESETS["Layered Backfill — 5 m, Fill over Sand"]["layers"])
+        self.layers_box.table.setToolTip("Depths run from the top of the wall. Leave the last one blank.\n"
+                                         "Level ground only. The soil under the base is entered below.")
+        self.layers_box.hide()
+        bf_box.addWidget(self.layers_box)
         left_layout.addWidget(bf_grp)
 
         # Optional separate foundation soil
@@ -130,7 +160,7 @@ class WallPage(QWidget):
         left_layout.addWidget(self.found_soil_grp)
 
         # Wall geometry group
-        geom_grp = QGroupBox("Wall Geometry & Earth Pressure")
+        geom_grp = QGroupBox("Wall Geometry && Earth Pressure")
         g_form = QFormLayout(geom_grp)
         g_form.setSpacing(6)
         self.wall_type_combo = QComboBox()
@@ -145,6 +175,12 @@ class WallPage(QWidget):
         self.t_base_field = QLineEdit("0.5")
         self.q_field = QLineEdit("0.0")
         self.delta_field = QLineEdit("0.0")
+        self.delta_field.setToolTip("Counts in full only for a wall without a heel. With a heel the pressure acts on\n"
+                                    "a plane through the soil, where friction is limited to the backfill slope.")
+        self.cover_field = QLineEdit("")
+        self.cover_field.setPlaceholderText("Blank = none")
+        self.cover_field.setToolTip("Depth of soil in front, from the ground surface to the underside of the base.\n"
+                                    "Count only ground that will always be there.")
         self.beta_field = QLineEdit("0.0")
         self.key_depth_field = QLineEdit("0.0")
         self.key_width_field = QLineEdit("0.0")
@@ -158,6 +194,7 @@ class WallPage(QWidget):
         g_form.addRow("Stem base thickness (m)", self.stem_base_field)
         g_form.addRow("Stem top thickness (m)", self.stem_top_field)
         g_form.addRow("Base slab thickness (m)", self.t_base_field)
+        g_form.addRow("Soil cover in front (m)", self.cover_field)
         g_form.addRow("Surcharge q (kPa)", self.q_field)
         g_form.addRow("Wall friction δ (°)", self.delta_field)
         g_form.addRow("Backfill slope β (°)", self.beta_field)
@@ -199,6 +236,8 @@ class WallPage(QWidget):
         self.equ_label = QLabel("-")
         self.base_press_label = QLabel("-")
         self.stem_label = QLabel("-")
+        self.warning_label = QLabel("None")
+        self.warning_label.setWordWrap(True)
 
         summary_layout.addWidget(QLabel("Overall Status"), 0, 0)
         summary_layout.addWidget(self.result_badge, 0, 1)
@@ -212,12 +251,15 @@ class WallPage(QWidget):
         summary_layout.addWidget(self.base_press_label, 2, 1)
         summary_layout.addWidget(QLabel("Stem Design M / V"), 2, 2)
         summary_layout.addWidget(self.stem_label, 2, 3)
+        summary_layout.addWidget(QLabel("Notes / Warnings"), 3, 0)
+        summary_layout.addWidget(self.warning_label, 3, 1, 1, 3)
         right_layout.addLayout(summary_layout)
 
         self.plot_canvas = PlotCanvas()
         right_layout.addWidget(self.plot_canvas, 1)
 
         self.results_table = QTableWidget(2, 5)
+        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setHorizontalHeaderLabels(
             ["Combination", "Slide FoS", "Overturn FoS", "Bearing Util.", "Pass"]
         )
@@ -238,7 +280,26 @@ class WallPage(QWidget):
         splitter.addWidget(right)
         splitter.setSizes([450, 880])
 
+        self._watch_inputs(left_inner)
+        self._guard_fields("wall", {
+            "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field,
+            "gamma_found": self.gamma_found_field, "phi_k_found": self.phi_found_field,
+            "c_k_found": self.c_found_field,
+            "H_wall": self.h_field, "B_base": self.base_field, "B_toe": self.toe_field,
+            "t_stem_base": self.stem_base_field, "t_stem_top": self.stem_top_field, "t_base": self.t_base_field,
+            "cover_front": self.cover_field,
+            "surcharge_kpa": self.q_field, "delta_wall": self.delta_field, "beta_backfill": self.beta_field,
+            "shear_key_depth": self.key_depth_field, "shear_key_width": self.key_width_field,
+            "counterfort_spacing": self.cf_spacing_field, "counterfort_thickness": self.cf_thick_field,
+        })
         self._push_status("Idle", "No wall run yet.", None)
+
+    def _toggle_soil_model(self) -> None:
+        layered = self.soil_model_combo.currentData() == "layered"
+        self.one_soil_box.setVisible(not layered)
+        self.layers_box.setVisible(layered)
+        if layered:       # there is no single backfill soil to assume under the base
+            self.found_soil_grp.setChecked(True)
 
     def _toggle_counterfort(self) -> None:
         is_cf = self.wall_type_combo.currentData() == "counterfort"
@@ -260,6 +321,8 @@ class WallPage(QWidget):
     def export_state(self) -> dict:
         return {
             "wall_type": self.wall_type_combo.currentData(),
+            "soil_model": self.soil_model_combo.currentData(),
+            "layers": self.layers_box.read(),
             "gamma": self.gamma_field.text(), "phi_k": self.phi_field.text(), "c_k": self.c_field.text(),
             "distinct_found": self.found_soil_grp.isChecked(),
             "gamma_found": self.gamma_found_field.text(),
@@ -267,7 +330,8 @@ class WallPage(QWidget):
             "c_k_found": self.c_found_field.text(),
             "H_wall": self.h_field.text(), "B_base": self.base_field.text(), "B_toe": self.toe_field.text(),
             "t_stem_base": self.stem_base_field.text(), "t_stem_top": self.stem_top_field.text(),
-            "t_base": self.t_base_field.text(), "surcharge_kpa": self.q_field.text(),
+            "t_base": self.t_base_field.text(), "cover_front": self.cover_field.text(),
+            "surcharge_kpa": self.q_field.text(),
             "delta_wall": self.delta_field.text(), "beta_backfill": self.beta_field.text(),
             "shear_key_depth": self.key_depth_field.text(), "shear_key_width": self.key_width_field.text(),
             "counterfort_spacing": self.cf_spacing_field.text(),
@@ -275,12 +339,16 @@ class WallPage(QWidget):
         }
 
     def load_state(self, state: dict) -> None:
+        self.invalidate_result()
         wt = state.get("wall_type")
         if wt:
             idx = self.wall_type_combo.findData(wt)
             if idx >= 0:
                 self.wall_type_combo.setCurrentIndex(idx)
         self._toggle_counterfort()
+        self.soil_model_combo.setCurrentIndex(int(state.get("soil_model") == "layered"))
+        if state.get("layers"):
+            self.layers_box.load(state["layers"])
         if "distinct_found" in state:
             self.found_soil_grp.setChecked(bool(state["distinct_found"]))
         for key, field in (
@@ -289,7 +357,7 @@ class WallPage(QWidget):
             ("c_k_found", self.c_found_field),
             ("H_wall", self.h_field), ("B_base", self.base_field), ("B_toe", self.toe_field),
             ("t_stem_base", self.stem_base_field), ("t_stem_top", self.stem_top_field),
-            ("t_base", self.t_base_field), ("surcharge_kpa", self.q_field),
+            ("t_base", self.t_base_field), ("cover_front", self.cover_field), ("surcharge_kpa", self.q_field),
             ("delta_wall", self.delta_field), ("beta_backfill", self.beta_field),
             ("shear_key_depth", self.key_depth_field), ("shear_key_width", self.key_width_field),
             ("counterfort_spacing", self.cf_spacing_field), ("counterfort_thickness", self.cf_thick_field),
@@ -312,34 +380,26 @@ class WallPage(QWidget):
     def _build_payload(self) -> dict:
         wt = self.wall_type_combo.currentData()
         payload: dict = {
-            "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Backfill",
-            "gamma": float(self.gamma_field.text()),
-            "phi_k": float(self.phi_field.text()),
-            "c_k": float(self.c_field.text() or 0.0),
-            "H_wall": float(self.h_field.text()),
-            "B_base": float(self.base_field.text()),
-            "B_toe": float(self.toe_field.text()),
-            "t_stem_base": float(self.stem_base_field.text()),
-            "t_stem_top": float(self.stem_top_field.text()),
-            "t_base": float(self.t_base_field.text()),
-            "surcharge_kpa": float(self.q_field.text() or 0.0),
-            "delta_wall": float(self.delta_field.text() or 0.0),
-            "beta_backfill": float(self.beta_field.text() or 0.0),
+            **self._design_inputs(),
+            **self._numbers("H_wall", "B_base", "B_toe", "cover_front", "surcharge_kpa",
+                            "delta_wall", "beta_backfill", "shear_key_depth", "shear_key_width"),
+            **self._numbers("t_stem_base", "t_stem_top", "t_base", required=True),
             "wall_type": wt,
-            "shear_key_depth": float(self.key_depth_field.text() or 0.0),
-            "shear_key_width": float(self.key_width_field.text() or 0.0),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
         }
+        if self.soil_model_combo.currentData() == "layered":
+            payload["backfill_layers"] = self.layers_box.read()
+        else:
+            payload["soil_name"] = self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Backfill"
+            payload.update(self._numbers("gamma", "phi_k", "c_k"))
         if wt == "counterfort":
-            payload["counterfort_spacing"] = float(self.cf_spacing_field.text() or 3.0)
-            payload["counterfort_thickness"] = float(self.cf_thick_field.text() or 0.35)
+            payload.update(self._numbers("counterfort_spacing", "counterfort_thickness", required=True))
         if self.found_soil_grp.isChecked():
-            payload["gamma_found"] = float(self.gamma_found_field.text())
-            payload["phi_k_found"] = float(self.phi_found_field.text())
-            payload["c_k_found"] = float(self.c_found_field.text() or 0.0)
+            payload.update(self._numbers("gamma_found", "phi_k_found", required=True))
+            payload["c_k_found"] = self._numbers("c_k_found").get("c_k_found", 0.0)
         return payload
 
     def _run_request(self, payload: dict) -> dict:
@@ -348,15 +408,25 @@ class WallPage(QWidget):
             result["plot_png"] = api.export_wall_plot_png(result, dpi=130)
         return result
 
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = None
+        self.export_bar.set_enabled_state(False)
+        self.results_table.clearContents()
+        for label in (self.ka_label, self.kp_label, self.slide_label, self.equ_label, self.base_press_label, self.stem_label, self.warning_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current result.")
+
     def run_analysis(self) -> None:
+        self.invalidate_result()
+        self._clear_result()
+        self.result_badge.set_pass_state(None)
         try:
             payload = self._build_payload()
             errors = api.validate_wall_params(payload)
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Wall Input", str(exc))
+            self._reject_input("Wall", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -364,10 +434,7 @@ class WallPage(QWidget):
         self.plot_canvas.show_message("Running retaining wall stability checks…")
         self._push_status("Running", "Wall stability checks in progress.", None)
 
-        worker = AnalysisWorker(self._run_request, payload)
-        worker.signals.finished.connect(self._on_result)
-        worker.signals.failed.connect(self._on_failure)
-        self.thread_pool.start(worker)
+        self._start_worker(payload)
 
     def _on_result(self, result: dict) -> None:
         self.run_button.setEnabled(True)
@@ -377,9 +444,13 @@ class WallPage(QWidget):
 
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
-        self.result_badge.set_pass_state(result.get("passes"))
-        self.ka_label.setText(f"{result.get('Ka', '-')} / {result.get('Kp', '-')}")
-        self.kp_label.setText(str(result.get("Kp", "-")))
+        status = self._show_status(result)
+        layers = result.get("backfill_layers")
+        ka = " | ".join(f"{a['ka_c1']:.3f}" for a in layers) + " (by layer)" if layers else (
+            f"{result.get('Ka', '-')} / {result.get('Kp', '-')}")
+        self.ka_label.setText(ka)
+        self.kp_label.setText(str(result.get("Kp") or "-"))
+        self.warning_label.setText(self._bullets(result.get("warnings")))
         c2 = result.get("comb2", {})
         self.slide_label.setText(str(c2.get("sliding", {}).get("fos_d", "-")))
 
@@ -402,9 +473,11 @@ class WallPage(QWidget):
 
         stem = result.get("stem") or {}
         if stem:
-            self.stem_label.setText(
-                f"M_max={stem.get('M_max', '-')} kN·m/m | V_max={stem.get('V_max', '-')} kN/m"
-            )
+            design = stem.get("design") or {}
+            worst = {key: max((d[key] for d in design.values()), default="-") for key in ("M_Ed", "V_Ed")}
+            self.stem_label.setText(f"M_Ed={worst['M_Ed']} kN·m/m | V_Ed={worst['V_Ed']} kN/m")
+            self.stem_label.setToolTip("Factored design values at the stem base, larger of the two combinations.\n"
+                                       f"Unfactored: M={stem.get('M_max', '-')}, V={stem.get('V_max', '-')}")
         else:
             self.stem_label.setText("-")
 
@@ -427,14 +500,16 @@ class WallPage(QWidget):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            "PASS" if result.get("passes") else "FAIL",
-            f"Ka={result.get('Ka', '-')}, C2 slide={c2.get('sliding', {}).get('fos_d', '-')}",
+            status,
+            f"Ka={'by layer' if layers else result.get('Ka', '-')}, C2 slide={c2.get('sliding', {}).get('fos_d', '-')}",
             result.get("passes"),
         )
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
+        self.result_badge.setText("NO RESULT")
         self.plot_canvas.show_message("Wall analysis failed.")
         self._push_status("Error", message, False)
         QMessageBox.critical(self, "Wall Analysis Error", message)
@@ -478,4 +553,5 @@ class WallPage(QWidget):
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),
             "checked_by": self.checked_by_field.text(),
+            "client": self._project_meta.get("client", ""),
         }

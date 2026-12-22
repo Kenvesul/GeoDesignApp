@@ -28,7 +28,7 @@ import api
 from desktop.widgets.export_bar import ExportBar
 from desktop.widgets.plot_canvas import PlotCanvas
 from desktop.widgets.result_badge import ResultBadge
-from desktop.workers import AnalysisWorker
+from desktop.workers import AnalysisPage, cell_value
 
 
 PILE_PRESETS = {
@@ -59,7 +59,7 @@ PILE_PRESETS = {
 }
 
 
-class PilePage(QWidget):
+class PilePage(AnalysisPage):
     """Full PySide6 desktop module for EC7 §7 axial pile capacity."""
 
     def __init__(self, status_callback=None):
@@ -102,7 +102,7 @@ class PilePage(QWidget):
         left_layout.addLayout(preset_row)
 
         # Pile properties group
-        pile_grp = QGroupBox("Pile Geometry & Installation")
+        pile_grp = QGroupBox("Pile Geometry && Installation")
         pile_form = QFormLayout(pile_grp)
         pile_form.setSpacing(8)
 
@@ -116,12 +116,18 @@ class PilePage(QWidget):
         self.diameter_field = QLineEdit("0.6")
         self.length_field = QLineEdit("15.0")
         self.gamma_conc_field = QLineEdit("24.0")
+        self.water_field = QLineEdit("")
+        self.water_field.setPlaceholderText("Blank = no water above the toe")
+        self.model_factor_field = QLineEdit("")
+        self.model_factor_field.setPlaceholderText("From your National Annex")
 
         pile_form.addRow("Pile type", self.pile_type_combo)
         pile_form.addRow("Material", self.material_combo)
         pile_form.addRow("Diameter D (m)", self.diameter_field)
         pile_form.addRow("Embedment length L (m)", self.length_field)
         pile_form.addRow("Unit weight γ_c (kN/m³)", self.gamma_conc_field)
+        pile_form.addRow("Groundwater depth z_w (m)", self.water_field)
+        pile_form.addRow("Model factor on resistance", self.model_factor_field)
         left_layout.addWidget(pile_grp)
 
         # Axial loads group
@@ -139,9 +145,9 @@ class PilePage(QWidget):
         strata_layout = QVBoxLayout(strata_grp)
         strata_layout.setSpacing(6)
 
-        self.layers_table = QTableWidget(0, 7)
+        self.layers_table = QTableWidget(0, 8)
         self.layers_table.setHorizontalHeaderLabels(
-            ["Label", "Type", "h (m)", "γ", "φ'k (°)", "cu (kPa)", "K_s"]
+            ["Label", "Type", "h (m)", "γ", "φ'k (°)", "cu (kPa)", "K_s", "Clay alpha"]
         )
         self.layers_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.layers_table.setMinimumHeight(150)
@@ -207,14 +213,16 @@ class PilePage(QWidget):
         self.output_tabs.addTab(self.plot_canvas, "Pile Profile & Shaft Diagram")
 
         self.layer_results_table = QTableWidget(0, 8)
+        self.layer_results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.layer_results_table.setHorizontalHeaderLabels(
-            ["Layer", "Type", "z_top–z_bot (m)", "σ'_v,mid (kPa)", "α", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
+            ["Layer", "Type", "z_top–z_bot (m)", "σ'_v,mean (kPa)", "α", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
         )
         self.layer_results_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.output_tabs.addTab(self.layer_results_table, "Per-Layer Shaft Breakdown")
         right_layout.addWidget(self.output_tabs, 1)
 
         self.results_table = QTableWidget(2, 7)
+        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setHorizontalHeaderLabels(
             ["Combination", "γ_b / γ_s", "F_c,d (kN)", "R_b,d (kN)", "R_s,d (kN)", "R_c,d (kN)", "η / Pass"]
         )
@@ -235,6 +243,12 @@ class PilePage(QWidget):
         splitter.addWidget(right)
         splitter.setSizes([470, 860])
 
+        self._watch_inputs(left_inner)
+        self._guard_fields("pile", {
+            "diameter": self.diameter_field, "length": self.length_field,
+            "gamma_concrete": self.gamma_conc_field, "z_w": self.water_field,
+            "Gk": self.gk_field, "Qk": self.qk_field, "model_factor": self.model_factor_field,
+        })
         self._push_status("Idle", "Ready for EC7 §7 axial pile analysis.", None)
 
     # ── Strata helpers ───────────────────────────────────────────────────────
@@ -259,12 +273,15 @@ class PilePage(QWidget):
         type_combo.addItem("sand", "sand")
         idx = 0 if str(ld.get("soil_type", "sand")).lower() == "clay" else 1
         type_combo.setCurrentIndex(idx)
+        type_combo.currentIndexChanged.connect(self.invalidate_result)
         self.layers_table.setCellWidget(row, 1, type_combo)
 
         self.layers_table.setItem(row, 2, QTableWidgetItem(str(ld.get("thickness", 5.0))))
         self.layers_table.setItem(row, 3, QTableWidgetItem(str(ld.get("gamma", 19.0))))
         self.layers_table.setItem(row, 4, QTableWidgetItem(str(ld.get("phi_k", 0.0))))
         self.layers_table.setItem(row, 5, QTableWidgetItem(str(ld.get("c_k", 0.0))))
+        alpha = ld.get("alpha")
+        self.layers_table.setItem(row, 7, QTableWidgetItem("" if alpha is None else str(alpha)))
         ks = ld.get("K_s")
         self.layers_table.setItem(row, 6, QTableWidgetItem("" if ks in (None, "") else str(ks)))
 
@@ -310,13 +327,16 @@ class PilePage(QWidget):
             ld = {
                 "label": lbl_item.text().strip() if lbl_item else f"Layer {row + 1}",
                 "soil_type": soil_type,
-                "thickness": float(th_item.text()) if th_item and th_item.text().strip() else 0.0,
-                "gamma": float(g_item.text()) if g_item and g_item.text().strip() else 19.0,
-                "phi_k": float(phi_item.text()) if phi_item and phi_item.text().strip() else 0.0,
-                "c_k": float(c_item.text()) if c_item and c_item.text().strip() else 0.0,
+                "thickness": cell_value(th_item),
+                "gamma": cell_value(g_item),
+                "phi_k": cell_value(phi_item),
+                "c_k": cell_value(c_item),
             }
             if ks_item and ks_item.text().strip():
-                ld["K_s"] = float(ks_item.text())
+                ld["K_s"] = cell_value(ks_item)
+            alpha_item = self.layers_table.item(row, 7)
+            if alpha_item and alpha_item.text().strip():
+                ld["alpha"] = cell_value(alpha_item)
             layers.append(ld)
         return layers
 
@@ -338,12 +358,15 @@ class PilePage(QWidget):
             "diameter": self.diameter_field.text(),
             "length": self.length_field.text(),
             "gamma_concrete": self.gamma_conc_field.text(),
+            "z_w": self.water_field.text(),
             "Gk": self.gk_field.text(),
             "Qk": self.qk_field.text(),
+            "model_factor": self.model_factor_field.text(),
             "layers": self._read_layers(),
         }
 
     def load_state(self, state: dict) -> None:
+        self.invalidate_result()
         pt = state.get("pile_type")
         if pt:
             idx = self.pile_type_combo.findData(pt)
@@ -354,6 +377,9 @@ class PilePage(QWidget):
             idx = self.material_combo.findData(mat)
             if idx >= 0:
                 self.material_combo.setCurrentIndex(idx)
+        # Loading the table suggests a length. Explicit project values must take precedence.
+        if state.get("layers"):
+            self._load_layers(state["layers"])
         for key, field in (
             ("diameter", self.diameter_field),
             ("length", self.length_field),
@@ -363,8 +389,9 @@ class PilePage(QWidget):
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
-        if state.get("layers"):
-            self._load_layers(state["layers"])
+        for key, field in (("z_w", self.water_field), ("model_factor", self.model_factor_field)):
+            value = state.get(key)   # absent in older projects and presets
+            field.setText("" if value is None else str(value))
 
     # ── Analysis lifecycle ───────────────────────────────────────────────────
 
@@ -375,13 +402,10 @@ class PilePage(QWidget):
     def _build_payload(self) -> dict:
         layers = self._read_layers()
         return {
+            **self._design_inputs(),
             "pile_type": self.pile_type_combo.currentData(),
             "material": self.material_combo.currentData(),
-            "diameter": float(self.diameter_field.text()),
-            "length": float(self.length_field.text()),
-            "gamma_concrete": float(self.gamma_conc_field.text() or 24.0),
-            "Gk": float(self.gk_field.text()),
-            "Qk": float(self.qk_field.text() or 0.0),
+            **self._numbers("diameter", "length", "gamma_concrete", "z_w", "Gk", "Qk", "model_factor"),
             "layers": layers,
         }
 
@@ -391,15 +415,26 @@ class PilePage(QWidget):
             result["plot_png"] = api.export_pile_plot_png(result, dpi=130)
         return result
 
+    def _clear_result(self) -> None:
+        self.last_result = self.last_plot_png = None
+        self.export_bar.set_enabled_state(False)
+        self.results_table.clearContents()
+        self.layer_results_table.setRowCount(0)
+        for label in (self.rc_label, self.rb_rs_label, self.gov_label, self.warning_label):
+            label.setText("-")
+        self.plot_canvas.show_message("No current result.")
+
     def run_analysis(self) -> None:
+        self.invalidate_result()
+        self._clear_result()
+        self.result_badge.set_pass_state(None)
         try:
             payload = self._build_payload()
             errors = api.validate_pile_params(payload)
             if errors:
                 raise ValueError("\n".join(errors))
         except Exception as exc:
-            self._push_status("Input Error", str(exc), False)
-            QMessageBox.warning(self, "Invalid Pile Input", str(exc))
+            self._reject_input("Pile", exc)
             return
 
         self.run_button.setEnabled(False)
@@ -407,10 +442,7 @@ class PilePage(QWidget):
         self.plot_canvas.show_message("Running EC7 §7 pile capacity analysis…")
         self._push_status("Running", "Axial pile capacity check in progress.", None)
 
-        worker = AnalysisWorker(self._run_request, payload)
-        worker.signals.finished.connect(self._on_result)
-        worker.signals.failed.connect(self._on_failure)
-        self.thread_pool.start(worker)
+        self._start_worker(payload)
 
     def _on_result(self, result: dict) -> None:
         self.run_button.setEnabled(True)
@@ -421,15 +453,14 @@ class PilePage(QWidget):
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
         passes = result.get("passes")
-        self.result_badge.set_pass_state(passes)
+        status = self._show_status(result)
 
         self.rc_label.setText(f"{result.get('R_c_k', '-')} kN")
         self.rb_rs_label.setText(f"{result.get('R_b_k', '-')} / {result.get('R_s_k', '-')} kN")
         gov_k = "comb2" if result.get("governing") == "DA1-C2" else "comb1"
         gov_util = (result.get(gov_k) or {}).get("utilisation", "-")
         self.gov_label.setText(f"{result.get('governing', '-')}  (η = {gov_util})")
-        warnings = result.get("warnings") or []
-        self.warning_label.setText(" | ".join(warnings) if warnings else "None")
+        self.warning_label.setText(self._bullets(result.get("warnings")))
 
         if self.last_plot_png:
             self.plot_canvas.show_png_bytes(self.last_plot_png)
@@ -470,14 +501,16 @@ class PilePage(QWidget):
 
         self.export_bar.set_enabled_state(True)
         self._push_status(
-            "PASS" if passes else "FAIL",
+            status,
             f"R_c,k={result.get('R_c_k', '-')} kN, {result.get('governing', '-')}, η={gov_util}",
             passes,
         )
 
     def _on_failure(self, message: str) -> None:
+        self._clear_result()
         self.run_button.setEnabled(True)
         self.result_badge.set_pass_state(False)
+        self.result_badge.setText("NO RESULT")
         self.plot_canvas.show_message("Pile analysis failed.")
         self._push_status("Error", message, False)
         QMessageBox.critical(self, "Pile Analysis Error", message)
@@ -490,6 +523,7 @@ class PilePage(QWidget):
             "job_ref": self._project_meta.get("job_ref", ""),
             "calc_by": self._project_meta.get("calc_by", ""),
             "checked_by": self._project_meta.get("checked_by", ""),
+            "client": self._project_meta.get("client", ""),
         }
 
     def export_pdf(self) -> None:

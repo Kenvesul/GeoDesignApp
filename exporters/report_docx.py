@@ -42,6 +42,13 @@ from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
+from core.design_basis import AI_LABEL
+from exporters import verdict
+from exporters.footing_rows import footing_load_rows
+from exporters.text import printable
+from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
+from exporters.wall_rows import ka_text, wall_input_rows
+
 if TYPE_CHECKING:
     from models.soil import Soil
     from models.geometry import SlopeGeometry
@@ -109,7 +116,7 @@ def _cell_para(cell,
     para.alignment = align
     para.paragraph_format.space_before = Pt(1)
     para.paragraph_format.space_after  = Pt(1)
-    run  = para.add_run(text)
+    run  = para.add_run(printable(text))
     run.bold   = bold
     run.italic = italic
     run.font.size = Pt(size_pt)
@@ -118,6 +125,10 @@ def _cell_para(cell,
 
 
 # ── Document-level helpers ───────────────────────────────────────────────────
+
+def _paragraph(doc, text, style=None):
+    return doc.add_paragraph(printable(text), style=style)
+
 
 def _apply_normal_style(doc: Document) -> None:
     """Override Normal style: Arial 10 pt, tight spacing."""
@@ -128,12 +139,21 @@ def _apply_normal_style(doc: Document) -> None:
     style.paragraph_format.space_after  = Pt(4)
 
 
+def _save(doc, filepath) -> None:
+    """Save with the warning in the header of every page."""
+    line = doc.sections[0].header.paragraphs[0]
+    line.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = line.add_run(AI_LABEL)
+    run.bold, run.font.size, run.font.color.rgb = True, Pt(8.5), RGBColor.from_string(_C_FAIL)
+    doc.save(filepath)
+
+
 def _section_heading(doc: Document, text: str) -> None:
     """Add a styled section heading paragraph (no built-in Heading styles needed)."""
     para = doc.add_paragraph()
     para.paragraph_format.space_before = Pt(10)
     para.paragraph_format.space_after  = Pt(4)
-    run  = para.add_run(text)
+    run  = para.add_run(printable(text))
     run.bold = True
     run.font.size = Pt(11)
     run.font.color.rgb = RGBColor.from_string(_C_HEADER_BG)
@@ -156,7 +176,9 @@ def _header_table(doc: Document,
                   job_ref: str,
                   calc_by: str,
                   checked_by: str,
-                  date: str) -> None:
+                  date: str,
+                  title: str = "Slope Stability",
+                  client: str = "") -> None:
     """
     Two-column metadata block at the top of the document.
 
@@ -164,8 +186,9 @@ def _header_table(doc: Document,
         | DesignApp — Slope Stability   | Project: <name>     |
         | EC7 EN 1997-1:2004 — DA1      | Job Ref: <ref>      |
         | Date: <date>                  | Calc: <x>  Chk: <y> |
+    A fourth row names the client or site if one was entered.
     """
-    tbl = doc.add_table(rows=3, cols=2)
+    tbl = doc.add_table(rows=4 if client else 3, cols=2)
     tbl.alignment = WD_TABLE_ALIGNMENT.LEFT
     col_w = [Cm(9.5), Cm(9.5)]
 
@@ -174,7 +197,7 @@ def _header_table(doc: Document,
     _set_cell_bg(row0.cells[0], _C_HEADER_BG)
     _set_cell_bg(row0.cells[1], _C_HEADER_BG)
     _cell_para(row0.cells[0],
-               "DesignApp — Slope Stability Calculation",
+               "GeoDesignApp: " + title,
                bold=True, fg=_C_HEADER_FG, size_pt=11)
     _cell_para(row0.cells[1],
                f"Project: {project}",
@@ -195,6 +218,11 @@ def _header_table(doc: Document,
     _cell_para(row2.cells[1],
                f"Calc: {calc_by}   Chk: {checked_by}",
                align=WD_ALIGN_PARAGRAPH.RIGHT)
+
+    if client:
+        for cell in tbl.rows[3].cells:
+            _set_cell_bg(cell, _C_SUBHDR_BG)
+        _cell_para(tbl.rows[3].cells[0], f"Client / Site: {client}")
 
     # Set column widths
     for i, row in enumerate(tbl.rows):
@@ -293,7 +321,7 @@ def _da1_table(doc: Document, verification: "VerificationResult") -> None:
             f"{combo.gamma_phi:.2f}",
             f"{combo.phi_d:.1f}",
             f"{combo.c_d:.2f}",
-            f"{combo.fos_d:.3f}",
+            f"{combo.fos_d:.4f}",
             txt,
         ]
         for j, val in enumerate(row_data):
@@ -320,29 +348,30 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
 
     EC7 requirement: both DA1 combinations must pass (§2.4.7.3.4(2)P).
     """
-    overall   = verification.passes
-    gov_combo = verification.comb2 if verification.comb2.fos_d < verification.comb1.fos_d else verification.comb1
-    gov_label = "C2" if verification.comb2.fos_d < verification.comb1.fos_d else "C1"
+    status    = {"passes": verification.passes,
+                 "not_assessed": verification.passes and getattr(verification, "not_assessed", None)}
+    gov_combo = verification.governing
+    gov_label = gov_combo.label
 
     para = doc.add_paragraph()
     para.paragraph_format.space_before = Pt(4)
     para.paragraph_format.space_after  = Pt(8)
 
-    label_run = para.add_run("EC7 DA1 Verdict: ")
+    label_run = para.add_run(f"EC7 DA1 {getattr(verification, 'surfaces', 'circular')} check only: ")
     label_run.bold      = True
     label_run.font.size = Pt(11)
 
     verdict_run = para.add_run(
-        "SATISFACTORY ✓" if overall else "UNSATISFACTORY ✗"
+        verdict.sentence(status)
     )
     verdict_run.bold      = True
     verdict_run.font.size = Pt(11)
     verdict_run.font.color.rgb = RGBColor.from_string(
-        _C_PASS if overall else _C_FAIL
+        verdict.colour(status)[1:]
     )
 
     suffix_run = para.add_run(
-        f"    (Governing: {gov_label}, FoS_d = {gov_combo.fos_d:.3f})"
+        f"    (Governing: {gov_label}, FoS_d = {gov_combo.fos_d:.4f})"
     )
     suffix_run.font.size = Pt(10)
 
@@ -394,6 +423,13 @@ def _slice_table(doc: Document, slices: list["Slice"], max_rows: int = 12) -> No
 
 # ── Main public function ─────────────────────────────────────────────────────
 
+def _calculation_record(doc, basis):
+    _section_heading(doc, "Calculation basis and checks")
+    lines = (basis or {}).get("lines") or ["Calculation basis unavailable. Recalculate before review."]
+    for line in lines:
+        _paragraph(doc, line, style="Normal")
+
+
 def generate_slope_report_docx(
     filepath:       str,
     soil:           "Soil",
@@ -406,7 +442,11 @@ def generate_slope_report_docx(
     job_ref:        str   = "",
     calc_by:        str   = "",
     checked_by:     str   = "",
+    client:         str   = "",
     date:           str   = "",
+    check_lines:    list[str] | None = None,
+    plot_context: dict | None = None,
+    calculation_basis: dict | None = None,
 ) -> None:
     """
     Generate an editable Word (.docx) slope stability calculation sheet.
@@ -461,7 +501,7 @@ def generate_slope_report_docx(
     section.bottom_margin = Cm(2.0)
 
     # ── 1. Header block ──────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date, client=client)
 
     # ── 2. Input parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters")
@@ -470,7 +510,10 @@ def generate_slope_report_docx(
     # ── 3. EC7 DA1 verification ──────────────────────────────────────────────
     _section_heading(doc, "2.  EC7 DA1 Verification  (EN 1997-1:2004 §2.4.7.3)")
     _da1_table(doc, verification)
+    _paragraph(doc, f"DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only")
     _verdict_paragraph(doc, verification)
+    for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
+        _paragraph(doc, line)
 
     # ── 4. Slice summary ─────────────────────────────────────────────────────
     _section_heading(doc, "3.  Slice Summary  (Bishop 1955 — first 12 slices)")
@@ -483,7 +526,7 @@ def generate_slope_report_docx(
         import matplotlib
         matplotlib.use("Agg")
 
-        fig = plot_slope_stability(slope, search_result, title="Critical Slip Circle", ru=ru)
+        fig = plot_slope_stability(slope, search_result, title="Critical Slip Circle", ru=ru, **(plot_context or {}))
 
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
             tmp_path = tmp.name
@@ -496,12 +539,12 @@ def generate_slope_report_docx(
         os.unlink(tmp_path)
 
     except Exception as exc:  # graceful degradation — figure is optional
-        note = doc.add_paragraph(f"[Figure not available: {exc}]")
+        note = _paragraph(doc, f"[Figure not available: {exc}]")
         note.runs[0].italic = True
 
     # ── Footer note ──────────────────────────────────────────────────────────
     doc.add_paragraph()
-    footer_para = doc.add_paragraph(
+    footer_para = _paragraph(doc,
         "Generated by DesignApp · Eurocode 7 EN 1997-1:2004 · "
         "Results are characteristic unless noted.  "
         "Verify all inputs before using for design."
@@ -510,7 +553,8 @@ def generate_slope_report_docx(
     footer_para.runs[0].italic    = True
     footer_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-    doc.save(filepath)
+    _calculation_record(doc, calculation_basis)
+    _save(doc, filepath)
 
 
 # ============================================================
@@ -524,6 +568,7 @@ def generate_foundation_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 DA1 foundation analysis.
@@ -561,7 +606,7 @@ def generate_foundation_report_docx(
     date_str = datetime.date.today().strftime("%d %b %Y")
 
     # ── Header ───────────────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Foundation Bearing Capacity", client=client)
 
     # ── 1. Input Parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters  (EC7 §6)")
@@ -575,8 +620,7 @@ def generate_foundation_report_docx(
         ("Width B",             f"{f['B']:.2f}",               "m"),
         ("Length L",            str(f["L"]) if f["L"] else "∞ (strip)", "m"),
         ("Embedment Df",        f"{f['Df']:.2f}",              "m"),
-        ("Effective width B'",  f"{f['B_eff']:.3f}",           "m"),
-        ("Effective area A'",   f"{f['A_eff']:.4f}",           "m²/m"),
+        *footing_load_rows(analysis),
     ]
     tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
     tbl.style = "Table Grid"
@@ -601,7 +645,8 @@ def generate_foundation_report_docx(
 
     # ── 2. EC7 DA1 Bearing Capacity ──────────────────────────────────────────
     _section_heading(doc, "2.  EC7 DA1 Bearing Capacity — GEO ULS  (Annex D)")
-    uls_hdrs = ["Combination", "γ_G", "γ_Q", "V_d (kN/m)", "R_d (kN/m)",
+    force_unit = "kN" if f["L"] else "kN/m"
+    uls_hdrs = ["Combination", "γ_G", "γ_Q", f"V_d ({force_unit})", f"R_d ({force_unit})",
                 "Utilisation", "Result"]
     tbl2 = doc.add_table(rows=1 + 2, cols=len(uls_hdrs))
     tbl2.style = "Table Grid"
@@ -611,8 +656,9 @@ def generate_foundation_report_docx(
                    align=WD_ALIGN_PARAGRAPH.CENTER)
         _set_cell_borders(cell)
     for r_idx, c in enumerate([analysis["comb1"], analysis["comb2"]], start=1):
-        ok_str = "PASS ✓" if c["passes"] else "FAIL ✗"
-        fg_col = _C_PASS if c["passes"] else _C_FAIL
+        ok = c.get("bearing_passes", c["passes"])
+        ok_str = "PASS ✓" if ok else "FAIL ✗"
+        fg_col = _C_PASS if ok else _C_FAIL
         bg = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
         vals = [c["label"], f"{c['gG']:.2f}", f"{c['gQ']:.2f}",
                 f"{c['Vd']:.1f}", f"{c['Rd']:.1f}",
@@ -626,16 +672,39 @@ def generate_foundation_report_docx(
             _set_cell_borders(cell)
     doc.add_paragraph()
 
+    if analysis["comb1"].get("Hd"):
+        _section_heading(doc, "Sliding — GEO ULS  (EC7 §6.5.3)")
+        hdrs = ["Combination", "H_d", "R_d sliding", "Utilisation", "Result"]
+        tbl_s = doc.add_table(rows=3, cols=len(hdrs))
+        tbl_s.style = "Table Grid"
+        for txt, cell in zip(hdrs, tbl_s.rows[0].cells):
+            _set_cell_bg(cell, _C_HEADER_BG)
+            _cell_para(cell, txt, bold=True, fg=_C_HEADER_FG, align=WD_ALIGN_PARAGRAPH.CENTER)
+            _set_cell_borders(cell)
+        for row, c in zip(tbl_s.rows[1:], (analysis["comb1"], analysis["comb2"])):
+            ok = c["sliding_passes"]
+            vals = [c["label"], f"{c['Hd']:.1f}", f"{c['R_slide']:.1f}",
+                    f"{c['sliding_utilisation']:.3f}", "PASS ✓" if ok else "FAIL ✗"]
+            for i, (txt, cell) in enumerate(zip(vals, row.cells)):
+                last = i == len(vals) - 1
+                _cell_para(cell, txt, bold=last, fg=(_C_PASS if ok else _C_FAIL) if last else None,
+                           align=WD_ALIGN_PARAGRAPH.CENTER)
+                _set_cell_borders(cell)
+        _paragraph(doc,
+            "Vertical load taken as Gk only; base friction 2/3 of the design friction angle, "
+            "cohesion and passive resistance ignored (undrained: min(A' cu,d, 0.4 V)).")
+
     # ── 3. Settlement SLS ────────────────────────────────────────────────────
     if analysis.get("s_total_mm") is not None:
         _section_heading(doc, "3.  Settlement Check — SLS  (EC7 §6.6)")
-        sls_pass = analysis.get("sls_passes", False)
+        sls = verdict.settlement(analysis)
+        s_c = analysis.get("s_consolidation_mm")
         sls_rows = [
             ("Immediate settlement s_i",     f"{analysis.get('s_immediate_mm', '—')} mm"),
-            ("Consolidation settlement s_c",  f"{analysis.get('s_consolidation_mm', '—')} mm"),
+            ("Consolidation settlement s_c",  "Not calculated" if s_c is None else f"{s_c} mm"),
             ("Total settlement s_total",      f"{analysis['s_total_mm']:.1f} mm"),
             ("SLS limit s_lim",               f"{analysis['s_lim_mm']:.1f} mm"),
-            ("SLS result",                    "PASS ✓" if sls_pass else "FAIL ✗"),
+            ("SLS result",                    verdict.mark(sls)),
         ]
         if analysis.get("t_95_years") is not None:
             sls_rows.append(("Time to 95% consolidation",
@@ -645,7 +714,7 @@ def generate_foundation_report_docx(
         for r_idx, (lbl, val) in enumerate(sls_rows):
             bg   = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
             is_r = (lbl == "SLS result")
-            fg   = (_C_PASS if sls_pass else _C_FAIL) if is_r else None
+            fg   = verdict.colour(sls)[1:] if is_r else None
             for txt, cell in zip([lbl, val], tbl3.rows[r_idx].cells):
                 _set_cell_bg(cell, bg)
                 _cell_para(cell, txt, bold=is_r, fg=fg)
@@ -654,18 +723,16 @@ def generate_foundation_report_docx(
 
     # ── 4. Verdict ───────────────────────────────────────────────────────────
     _section_heading(doc, "4.  Verdict")
-    passes  = analysis.get("passes", False)
-    verdict = "SATISFACTORY — PASS ✓" if passes else "UNSATISFACTORY — FAIL ✗"
     vp  = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     # ── Footer ───────────────────────────────────────────────────────────────
     doc.add_paragraph()
-    fp = doc.add_paragraph(
+    fp = _paragraph(doc,
         "Generated by DesignApp · Eurocode 7 EN 1997-1:2004 · "
         "Verify all inputs before use for design."
     )
@@ -673,12 +740,13 @@ def generate_foundation_report_docx(
     fp.runs[0].italic    = True
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for w in analysis["warnings"]:
-            doc.add_paragraph(f"• {w}", style="Normal")
+            _paragraph(doc, f"• {w}", style="Normal")
 
-    doc.save(filepath)
+    _save(doc, filepath)
 
 
 # ============================================================
@@ -692,6 +760,7 @@ def generate_wall_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 DA1 retaining wall.
@@ -725,26 +794,11 @@ def generate_wall_report_docx(
     date_str = datetime.date.today().strftime("%d %b %Y")
 
     # ── Header ───────────────────────────────────────────────────────────────
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Retaining Wall", client=client)
 
     # ── 1. Input Parameters ──────────────────────────────────────────────────
     _section_heading(doc, "1.  Input Parameters  (EC7 §9)")
-    s  = analysis["soil"]
-    fs = analysis.get("foundation_soil", s)
-    w  = analysis["wall"]
-    inp_rows = [
-        ("Backfill name",             s["name"],                    ""),
-        ("Backfill γ / φ'k / c'k",   f"{s['gamma']:.1f} / {s['phi_k']:.1f} / {s['c_k']:.1f}", "kN/m³ / ° / kPa"),
-        ("Foundation soil φ'k",       f"{fs['phi_k']:.1f}",         "°"),
-        ("Retained height H",         f"{w['H_wall']:.2f}",         "m"),
-        ("Base width B",              f"{w['B_base']:.2f}",         "m"),
-        ("Toe projection b_toe",      f"{w['B_toe']:.2f}",          "m"),
-        ("Heel projection b_heel",    f"{w.get('b_heel', '—')}",    "m"),
-        ("Stem thickness (base/top)", f"{w['t_stem_base']:.2f} / {w['t_stem_top']:.2f}", "m"),
-        ("Base slab thickness",       f"{w['t_base']:.2f}",         "m"),
-        ("Ka (Rankine)",              f"{analysis['Ka']:.4f}",      "—"),
-        ("Kp (Rankine)",              f"{analysis['Kp']:.4f}",      "—"),
-    ]
+    inp_rows = wall_input_rows(analysis)
     tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
     tbl.style = "Table Grid"
     for txt, cell in zip(["Parameter", "Value", "Unit"], tbl.rows[0].cells):
@@ -776,7 +830,7 @@ def generate_wall_report_docx(
         fg     = _C_PASS if c["passes"] else _C_FAIL
         bg     = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
         vals   = [
-            c["label"], f"{c['ka']:.4f}", f"{c['Pa']:.1f}",
+            c["label"], ka_text(c), f"{c['Pa']:.1f}",
             f"{sl['fos_d']:.3f}", "✓" if sl["passes"] else "✗",
             f"{ov['fos_d']:.3f}", "✓" if ov["passes"] else "✗",
             f"{br['utilisation']:.3f}", "✓" if br["passes"] else "✗",
@@ -791,20 +845,24 @@ def generate_wall_report_docx(
             _set_cell_borders(cell)
     doc.add_paragraph()
 
+    design = (analysis.get("stem") or {}).get("design") or {}
+    if design:
+        _paragraph(doc, "Stem base, factored design actions: " + "  |  ".join(
+            f"{analysis[key]['label']}: M_Ed = {d['M_Ed']} kN·m/m, V_Ed = {d['V_Ed']} kN/m"
+            for key, d in design.items()))
+
     # ── 3. Verdict ───────────────────────────────────────────────────────────
     _section_heading(doc, "3.  Verdict")
-    passes  = analysis.get("passes", False)
-    verdict = "SATISFACTORY — PASS ✓" if passes else "UNSATISFACTORY — FAIL ✗"
     vp  = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     # ── Footer ───────────────────────────────────────────────────────────────
     doc.add_paragraph()
-    fp = doc.add_paragraph(
+    fp = _paragraph(doc,
         "Generated by DesignApp · Eurocode 7 EN 1997-1:2004 · "
         "Verify all inputs before use for design."
     )
@@ -812,12 +870,13 @@ def generate_wall_report_docx(
     fp.runs[0].italic    = True
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for w in analysis["warnings"]:
-            doc.add_paragraph(f"• {w}", style="Normal")
+            _paragraph(doc, f"• {w}", style="Normal")
 
-    doc.save(filepath)
+    _save(doc, filepath)
 
 
 def generate_sheet_pile_report_docx(
@@ -827,6 +886,7 @@ def generate_sheet_pile_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 DA1 sheet pile analysis.
@@ -843,7 +903,7 @@ def generate_sheet_pile_report_docx(
     section.bottom_margin = Cm(2.0)
 
     date_str = datetime.date.today().strftime("%d %b %Y")
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Sheet Pile", client=client)
 
     wall = analysis.get("wall", {})
 
@@ -851,8 +911,12 @@ def generate_sheet_pile_report_docx(
     inp_rows = [
         ("Wall label", wall.get("label", "Sheet Pile"), ""),
         ("Retained height h", f"{wall.get('h_retained', '—')}", "m"),
-        ("Support type", wall.get("support", "propped"), ""),
-        ("Prop depth z_prop", f"{wall.get('z_prop', '—')}", "m"),
+        *support_rows(analysis),
+        *water_rows(analysis),
+        ("Over-dig allowance, included in d_min", f"{wall.get('overdig', 0):.2f}", "m"),
+        ("γ_G / γ_Q / γ_φ  C1; C2", "; ".join(
+            f"{c.get('gamma_G', '—')} / {c.get('gamma_Q', '—')} / {c.get('gamma_phi', '—')}"
+            for c in (analysis.get("comb1", {}), analysis.get("comb2", {}))), "—"),
         ("Characteristic Ka / Kp", f"{analysis.get('Ka_k', '—')} / {analysis.get('Kp_k', '—')}", "—"),
     ]
     tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
@@ -870,7 +934,8 @@ def generate_sheet_pile_report_docx(
     doc.add_paragraph()
 
     _section_heading(doc, "2.  EC7 DA1 Results")
-    da1_hdrs = ["Comb", "phi_d (deg)", "Ka_d", "Kp_d", "d_min (m)", "T (kN/m)", "M_max", "Overall"]
+    cantilever = is_cantilever(analysis)
+    da1_hdrs = ["Comb", "phi_d (deg)", "Ka_d", "Kp_d", "d_min (m)", "R at O (kN/m)" if cantilever else "T_d (kN/m)", "M_max,d", "Overall"]
     tbl2 = doc.add_table(rows=3, cols=len(da1_hdrs))
     tbl2.style = "Table Grid"
     for txt, cell in zip(da1_hdrs, tbl2.rows[0].cells):
@@ -888,7 +953,7 @@ def generate_sheet_pile_report_docx(
             f"{comb.get('Ka_d', '—')}",
             f"{comb.get('Kp_d', '—')}",
             f"{comb.get('d_min', '—')}",
-            f"{comb.get('T_k', '—')}",
+            f"{comb.get('R_toe' if cantilever else 'T_k', '—')}",
             f"{comb.get('M_max', '—')}",
             "GOV" if is_gov else "",
         ]
@@ -901,20 +966,23 @@ def generate_sheet_pile_report_docx(
             _set_cell_borders(cell)
     doc.add_paragraph()
 
+    _paragraph(doc, f"Design embedment {analysis.get('d_design', '—')} m, set by "
+                      f"{analysis.get('governing_combination') or analysis.get('governing', '—')}.")
+    _paragraph(doc, f"M_max,d (kN·m/m): largest value {analysis.get('M_max_design', '—')}, "
+                      f"{analysis.get('z_Mmax_design', '—')} m below the {moment_level(analysis)}.")
     _section_heading(doc, "3.  Verdict")
-    passes = analysis.get("passes", False)
-    verdict = "SATISFACTORY - PASS" if passes else "UNSATISFACTORY - FAIL"
     vp = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for warning in analysis["warnings"]:
-            doc.add_paragraph(f"• {warning}", style="Normal")
+            _paragraph(doc, f"• {warning}", style="Normal")
 
     try:
         import matplotlib.pyplot as plt
@@ -929,7 +997,7 @@ def generate_sheet_pile_report_docx(
     except Exception:
         pass
 
-    doc.save(filepath)
+    _save(doc, filepath)
 
 
 def generate_pile_report_docx(
@@ -939,6 +1007,7 @@ def generate_pile_report_docx(
     job_ref     : str = "—",
     calc_by     : str = "DesignApp",
     checked_by  : str = "—",
+    client      : str = "",
 ) -> None:
     """
     Editable Word (.docx) calculation sheet for EC7 §7 axial pile capacity.
@@ -955,7 +1024,7 @@ def generate_pile_report_docx(
     section.bottom_margin = Cm(2.0)
 
     date_str = datetime.date.today().strftime("%d %b %Y")
-    _header_table(doc, project, job_ref, calc_by, checked_by, date_str)
+    _header_table(doc, project, job_ref, calc_by, checked_by, date_str, "Axial Pile Capacity", client=client)
 
     pile = analysis.get("pile", {})
 
@@ -965,6 +1034,8 @@ def generate_pile_report_docx(
         ("Diameter D / Length L", f"{pile.get('diameter', '—')} / {pile.get('length', '—')}", "m"),
         ("Base area A_b / Perimeter p", f"{pile.get('area_base', '—')} / {pile.get('perimeter', '—')}", "m² / m"),
         ("Self-weight / Slenderness L/D", f"{pile.get('self_weight', '—')} kN / {pile.get('slenderness', '—')}", "—"),
+        ("Groundwater depth z_w", "none entered" if analysis.get("z_w") is None else analysis["z_w"], "m"),
+        ("Model factor on resistance", "not given (1.0 used)" if analysis.get("model_factor") is None else f"{analysis['model_factor']}", "—"),
         ("Characteristic base R_b,k", f"{analysis.get('R_b_k', '—')}", "kN"),
         ("Characteristic shaft R_s,k", f"{analysis.get('R_s_k', '—')}", "kN"),
         ("Characteristic total R_c,k", f"{analysis.get('R_c_k', '—')}", "kN"),
@@ -1044,13 +1115,11 @@ def generate_pile_report_docx(
     doc.add_paragraph()
 
     _section_heading(doc, "4.  Verdict")
-    passes = bool(analysis.get("passes", False))
-    verdict = "SATISFACTORY - PASS" if passes else "UNSATISFACTORY - FAIL"
     vp = doc.add_paragraph()
-    run = vp.add_run(verdict)
+    run = vp.add_run(verdict.sentence(analysis))
     run.bold = True
     run.font.size = Pt(14)
-    run.font.color.rgb = RGBColor.from_string(_C_PASS if passes else _C_FAIL)
+    run.font.color.rgb = RGBColor.from_string(verdict.colour(analysis)[1:])
     vp.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     try:
@@ -1066,9 +1135,10 @@ def generate_pile_report_docx(
     except Exception:
         pass
 
+    _calculation_record(doc, analysis.get("calculation_basis"))
     if analysis.get("warnings"):
         _section_heading(doc, "Notes / Warnings")
         for warning in analysis["warnings"]:
-            doc.add_paragraph(f"• {warning}", style="Normal")
+            _paragraph(doc, f"• {warning}", style="Normal")
 
-    doc.save(filepath)
+    _save(doc, filepath)

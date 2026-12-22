@@ -11,6 +11,7 @@ EC7 Annex D general formula (D.2):
 
     R  = bearing resistance (kN for pad, kN/m for strip)
     A' = B'*L' = effective area (m^2 for pad, m for strip per unit run)
+    B' = the shorter effective side, L' the longer one
     q  = effective overburden at foundation level = gamma_soil * Df  (kPa)
     gamma' = effective unit weight of soil below foundation (kPa/m)
 
@@ -28,7 +29,8 @@ Shape factors (EC7 Annex D.4, rectangle B' <= L'):
     For strip (B'/L' -> 0): sq = sgamma = sc = 1.0 (no shape correction).
 
 Inclination factors (EC7 Annex D.5):
-    m = (2 + B'/L') / (1 + B'/L')   [H acts in B'-direction]
+    m = (2 + r) / (1 + r), r = effective side along H / the other side
+    H acts along the footing width B, also when B_eff is the longer effective side.
     iq     = (1 - H/(V + A'*c'*cot(phi')))^m
     igamma = (1 - H/(V + A'*c'*cot(phi')))^(m+1)
     ic     = iq - (1 - iq) / (Nc * tan(phi'))
@@ -58,7 +60,7 @@ Reference:
 Sign conventions:
     Compressive stresses positive (geotechnical convention).
     V = vertical component of design load on foundation (kN or kN/m).
-    H = horizontal component of design load, in B-direction (kN or kN/m).
+    H = horizontal component of design load, along the width B (kN or kN/m).
     Eccentricities e_B, e_L reduce effective dimensions B', L'.
 
 Units:
@@ -114,8 +116,8 @@ class BearingResult:
     phi_d      : Design friction angle applied (degrees).
     c_d        : Design cohesion applied (kPa).
     q_overburden: Effective overburden at foundation level (kPa).
-    B_eff      : Effective width B' (m).
-    L_eff      : Effective length L' (m, or None for strip).
+    B_eff      : Shorter effective side B' (m).
+    L_eff      : Longer effective side L' (m, or None for strip).
     sc, sq, sg : Shape factors applied.
     ic, iq, ig : Inclination factors applied.
     bc, bq, bg : Base inclination factors applied.
@@ -209,7 +211,7 @@ def _shape_factors(aspect: float, phi_d: float, Nq: float, Nc: float) -> tuple[f
         sc     = (sq*Nq - 1) / (Nq - 1)   [phi' > 0]
         sc     = 1 + 0.2 * (B'/L')         [phi' = 0]
 
-    :param aspect: B_eff / L_eff (0 for strip, 1 for square).
+    :param aspect: Shorter / longer effective side (0 for strip, 1 for square).
     :param phi_d:  Design friction angle (degrees).
     :param Nq:     Nq bearing factor.
     :param Nc:     Nc bearing factor.
@@ -244,18 +246,18 @@ def _inclination_factors(
     EC7 Annex D inclination factors (ic, iq, igamma).
 
     Formulae (EC7 Annex D.5):
-        m  = (2 + B'/L') / (1 + B'/L')   [H acts in B'-direction]
+        m  = (2 + r) / (1 + r)   [r = effective side along H / the other side]
         iq = (1 - H/(V + A'*c'*cot(phi')))^m
         ig = (1 - H/(V + A'*c'*cot(phi')))^(m+1)
         ic = iq - (1-iq)/(Nc*tan(phi'))   [phi' > 0]
-        ic = 1 - m*H/(A'*c'*Nc)           [phi' = 0]
+        ic = 0.5*(1 + sqrt(1 - H/(A'*cu)))   [phi' = 0, needs H <= A'*cu]
 
-    :param H:      Horizontal force (kN or kN/m), acting in B'-direction.
+    :param H:      Horizontal force (kN or kN/m), acting along the width B.
     :param V:      Vertical force (kN or kN/m).
     :param A_eff:  Effective area (m for strip, m^2 for pad).
     :param c_d:    Design cohesion (kPa).
     :param phi_d:  Design friction angle (degrees).
-    :param aspect: B_eff/L_eff (0 for strip).
+    :param aspect: B_eff/L_eff, not swapped when L_eff is shorter (0 for strip).
     :param Nc:     Nc bearing factor.
     :return:       Tuple (ic, iq, igamma).
     :raises ValueError: If H/V combination is geometrically impossible.
@@ -267,15 +269,18 @@ def _inclination_factors(
 
     phi_r = math.radians(phi_d)
 
-    # m factor: H acts in B'-direction (conservative; use larger m for H in L'-direction)
     m = (2.0 + aspect) / (1.0 + aspect)
 
     if phi_d < 1e-6:   # phi = 0
-        denom_c = A_eff * c_d * Nc
-        if denom_c < 1e-9:
+        limit = A_eff * c_d
+        if limit < 1e-9:
             raise ValueError("phi=0 with c=0: undrained inclination factor undefined.")
-        ic = 1.0 - m * H / denom_c
-        ic = max(0.0, ic)
+        if H > limit:
+            raise ValueError(
+                f"Undrained sliding: H={H:.2f} exceeds A'*cu,d = {limit:.2f}; "
+                "no bearing resistance."
+            )
+        ic = 0.5 * (1.0 + math.sqrt(1.0 - H / limit))
         return ic, 1.0, 0.0   # iq=1, igamma=0 for phi=0
 
     # Denominator for iq, ig: V + A'*c'*cot(phi')
@@ -377,6 +382,19 @@ def _ground_inclination_factors(
     return gc, gq, ggamma
 
 
+def sliding_resistance(V: float, delta_d: float, phi_d: float, c_d: float, A_eff: float) -> float:
+    """
+    Sliding resistance of a concrete base (EC7 §6.5.3), passive resistance ignored.
+
+    Drained   : V * tan(delta_d); effective cohesion is neglected.
+    Undrained : min(A' * cu_d, 0.4 * V) when phi_d = 0. The 0.4 V limit covers
+                water or air reaching the base.
+    """
+    if phi_d < 1e-6:
+        return min(A_eff * c_d, 0.4 * V)
+    return V * math.tan(math.radians(delta_d))
+
+
 # ============================================================
 #  6.  Public API: bearing_resistance_ec7
 # ============================================================
@@ -433,10 +451,12 @@ def bearing_resistance_ec7(
     Nq, Nc, Ng = bf.Nq, bf.Nc, bf.Ngamma
 
     # ── Foundation effective dimensions ──────────────────────────────────
-    B_eff  = foundation.B_eff
-    L_eff  = foundation.L_eff
+    # The formulas need B' <= L'. A large e_L can make the effective length the shorter side.
+    B_eff  = foundation.short_side
+    L_eff  = None if foundation.is_strip else max(foundation.B_eff, foundation.L_eff)
     A_eff  = foundation.A_eff
     aspect = foundation.aspect    # B'/L' (0 for strip)
+    along  = 0.0 if foundation.is_strip else foundation.B_eff / foundation.L_eff   # H acts along B
 
     # ── Overburden at foundation level ───────────────────────────────────
     q = gamma_soil * foundation.Df
@@ -445,7 +465,7 @@ def bearing_resistance_ec7(
     sc, sq, sg = _shape_factors(aspect, phi_d, Nq, Nc)
 
     V_for_incl = V if V is not None else 0.0
-    ic, iq, ig = _inclination_factors(H, V_for_incl, A_eff, c_d, phi_d, aspect, Nc)
+    ic, iq, ig = _inclination_factors(H, V_for_incl, A_eff, c_d, phi_d, along, Nc)
 
     bc, bq, bg = _base_inclination_factors(foundation.alpha, phi_d, Nc)
     gc, gq, gg = _ground_inclination_factors(beta_ground, phi_d, Nc)

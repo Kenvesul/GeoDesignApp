@@ -174,16 +174,16 @@ def test_da1_factor_constants():
         EN 1997-1:2004, Annex A:
             Table A.3: A1  γ_G=1.35, γ_Q=1.50
             Table A.4: A2  γ_G=1.00, γ_Q=1.30
-            Table A.4: M2  γ_φ=1.25
-            Table A.6: R1  γ_b=γ_s=1.00 (all pile types)
+            Table A.4: M1  γ_φ=1.00 (DA1 factors pile resistance, not strength)
+            Tables A.6-A.8: R1  γ_s=1.00; γ_b=1.00 driven, 1.25 bored, 1.10 CFA
             Table A.6: R4  driven: γ_b=1.30, γ_s=1.30
                            bored:  γ_b=1.60, γ_s=1.30
                            CFA:    γ_b=1.45, γ_s=1.30
     """
     print("\n══  P7-B-1  EC7 DA1 factor constants  ══")
     assert C1_G_UNFAV == 1.35;  assert C1_Q == 1.50;  assert C1_PHI == 1.00
-    assert C2_G_UNFAV == 1.00;  assert C2_Q == 1.30;  assert C2_PHI == 1.25
-    assert R1_BASE    == 1.00;  assert R1_SHAFT == 1.00
+    assert C2_G_UNFAV == 1.00;  assert C2_Q == 1.30;  assert C2_PHI == 1.00
+    assert R1_BASE == {'driven': 1.00, 'bored': 1.25, 'CFA': 1.10};  assert R1_SHAFT == 1.00
     # R4 driven
     assert R4_BASE['driven']  == 1.30; assert R4_SHAFT['driven'] == 1.30
     # R4 bored
@@ -191,8 +191,8 @@ def test_da1_factor_constants():
     # R4 CFA
     assert R4_BASE['CFA']     == 1.45; assert R4_SHAFT['CFA']    == 1.30
     print("  A1: γ_G=1.35 γ_Q=1.50  ✓")
-    print("  A2: γ_G=1.00 γ_Q=1.30  M2: γ_φ=1.25  ✓")
-    print("  R1: γ_b=γ_s=1.00  ✓")
+    print("  A2: γ_G=1.00 γ_Q=1.30  M1: γ_φ=1.00  ✓")
+    print("  R1: γ_s=1.00, γ_b=1.00/1.25/1.10  ✓")
     print("  R4 driven: γ_b=1.30 γ_s=1.30  ✓")
     print("  R4 bored:  γ_b=1.60 γ_s=1.30  ✓")
     print("  R4 CFA:    γ_b=1.45 γ_s=1.30  ✓")
@@ -427,8 +427,8 @@ def test_sand_pile_base_nq():
         Nq(30°)  = e^(π·tan30°) × tan²(60°) = 6.1349 × 3.0 = 18.40
         σ'_v,tip = 18 × 12 = 216 kPa
         q_b,k    = min(216 × 18.40, q_b_lim) kPa
-        q_b_lim  = 0.5 × 18.40 × tan(30°) × 1000 = 5312 kPa (no cap here)
-        R_b,k    = q_b,k × π/4 × 0.4² = 499.47 kN
+        q_b_lim  = 0.5 × 100 × 18.40 × tan(30°) = 531.2 kPa (governs)
+        R_b,k    = q_b,k × π/4 × 0.4² = 66.75 kN
 
     Reference: Meyerhof (1976); EC7 §7.6.2.3; Das §11.4.
     """
@@ -440,7 +440,7 @@ def test_sand_pile_base_nq():
     Nq        = _nq_meyerhof(30.0)
     sv_tip    = 18.0 * 12.0
     q_b_raw   = sv_tip * Nq
-    q_b_lim   = 0.5 * Nq * math.tan(math.radians(30.0)) * 1000.0
+    q_b_lim   = 0.5 * 100.0 * Nq * math.tan(math.radians(30.0))
     q_b_exp   = min(q_b_raw, q_b_lim)
     R_bk_exp  = q_b_exp * pile.area_base
 
@@ -456,8 +456,8 @@ def test_sand_pile_total_capacity():
 
     Expected:
         R_s,k =  592.76 kN
-        R_b,k =  499.47 kN
-        R_c,k = 1092.23 kN
+        R_b,k =   66.75 kN
+        R_c,k =  659.51 kN
     """
     print("\n══  P7-D-3  Sand pile total R_c,k  ══")
     pile   = Pile('driven', 0.4, 12.0)
@@ -466,23 +466,23 @@ def test_sand_pile_total_capacity():
     R_ck = R_bk + R_sk
 
     _check("R_s,k (kN)",  R_sk,   592.7625, tol_pct=0.05)
-    _check("R_b,k (kN)",  R_bk,   499.4683, tol_pct=0.05)
-    _check("R_c,k (kN)",  R_ck,  1092.2308, tol_pct=0.05)
+    _check("R_b,k (kN)",  R_bk,    66.7519, tol_pct=0.05)
+    _check("R_c,k (kN)",  R_ck,   659.5144, tol_pct=0.05)
     print("  ✅  PASS")
 
 
 def test_sand_pile_da1_pass():
-    """DA1 for sand pile: both combinations pass."""
+    """DA1 for sand pile: C1 passes, C2 passes at a load within R_c,d."""
     print("\n══  P7-D-4  Sand pile DA1 verification (PASS)  ══")
     pile   = Pile('driven', 0.4, 12.0)
     layers = [PileSoilLayer(12.0, 18.0, 30.0, 0.0, 'sand')]
     res = verify_pile_da1(pile, layers, Gk=300.0, Qk=150.0)
 
     _check("C1 F_c,d (kN)",   res.comb1.F_c_d,     630.0)
-    _check("C1 R_c,d (kN)",   res.comb1.R_c_d,    1092.23, tol_pct=0.05)
-    _check("C1 utilisation",  res.comb1.utilisation, 0.5768, tol_pct=0.2)
+    _check("C1 R_c,d (kN)",   res.comb1.R_c_d,     659.51, tol_pct=0.05)
+    _check("C1 utilisation",  res.comb1.utilisation, 0.9553, tol_pct=0.2)
     _check("C2 F_c,d (kN)",   res.comb2.F_c_d,     495.0)
-    _check("C2 R_c,d (kN)",   res.comb2.R_c_d,     840.18, tol_pct=0.05)
+    _check("C2 R_c,d (kN)",   res.comb2.R_c_d,     507.32, tol_pct=0.05)
     assert res.passes
     print(f"  Both combinations PASS  ✓")
     print("  ✅  PASS")
@@ -516,11 +516,11 @@ def test_multilayer_pile_reference():
             Nq(28)     = 14.72
             σ'_v,tip   = 136 + 19×7 = 269 kPa
             q_b_raw    = 269 × 14.72 = 3960 kPa
-            q_b_lim    = 0.5 × 14.72 × tan(28°) × 1000 = 3913 kPa
-            q_b,k      = 3913 kPa
-            R_b,k      = 3913 × π/4×0.16 = 491.77 kN
+            q_b_lim    = 0.5 × 100 × 14.72 × tan(28°) = 391.3 kPa
+            q_b,k      = 391.3 kPa
+            R_b,k      = 391.3 × π/4×0.16 = 49.18 kN
 
-        R_c,k = 335.10 + 601.78 + 491.77 = 1428.65 kN
+        R_c,k = 335.10 + 601.78 + 49.18 = 986.06 kN
     """
     print("\n══  P7-E-1  Multi-layer pile (clay over sand)  ══")
     pile   = Pile('driven', 0.4, 15.0)
@@ -534,8 +534,8 @@ def test_multilayer_pile_reference():
     _check("Clay R_s,k (kN)",   lr[0].R_s_k,  335.1032, tol_pct=0.05)
     _check("Sand σ'_v,mid (kPa)", lr[1].sigma_v_mid, 202.5)
     _check("Sand R_s,k (kN)",   lr[1].R_s_k,  601.7762, tol_pct=0.05)
-    _check("R_b,k (kN)",        R_bk,          491.7660, tol_pct=0.05)
-    _check("R_c,k (kN)",        R_ck,         1428.6455, tol_pct=0.05)
+    _check("R_b,k (kN)",        R_bk,          49.1766, tol_pct=0.05)
+    _check("R_c,k (kN)",        R_ck,         986.0561, tol_pct=0.05)
 
     # DA1 with Gk=400, Qk=150
     res = verify_pile_da1(pile, layers, Gk=400.0, Qk=150.0)

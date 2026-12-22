@@ -15,6 +15,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from api import guards
+from desktop.workers import FINISHED
+
 
 MODULE_SPECS = [
     ("Slope", "Bishop / Spencer / Ordinary • Layered • Phreatic • TBDY 2018", "EC7 §11"),
@@ -86,7 +89,7 @@ class ProjectDashboard(QWidget):
         layout.addLayout(header_row)
 
         # Shared project metadata panel
-        meta_group = QGroupBox("Project Title Block (Synced to All Modules & Reports)")
+        meta_group = QGroupBox("Project Title Block (Synced to All Modules && Reports)")
         meta_grid = QGridLayout(meta_group)
         meta_grid.setHorizontalSpacing(16)
         meta_grid.setVerticalSpacing(8)
@@ -222,12 +225,14 @@ class ProjectDashboard(QWidget):
         card["status"].setText(status_text)
         card["summary"].setText(summary_text)
         card["passes"] = passes
-        card["completed"] = status_text in ("PASS", "FAIL")
+        card["completed"] = status_text in FINISHED
 
         if passes is True:
             colour = "#16a34a"
         elif passes is False:
             colour = "#dc2626"
+        elif status_text == guards.NOT_ASSESSED:
+            colour = "#d97706"
         elif status_text == "Running":
             colour = "#2563eb"
         else:
@@ -239,8 +244,9 @@ class ProjectDashboard(QWidget):
         completed_count = sum(1 for c in self.cards.values() if c["completed"])
         pass_count = sum(1 for c in self.cards.values() if c["completed"] and c["passes"] is True)
         fail_count = sum(1 for c in self.cards.values() if c["completed"] and c["passes"] is False)
+        open_count = sum(1 for c in self.cards.values() if c["status"].text() == guards.NOT_ASSESSED)
         self.export_project_button.setEnabled(completed_count > 0)
         self.summary_banner.setText(
             f"Completed modules: {completed_count} / {len(self.cards)}  |  "
-            f"PASS: {pass_count}  |  FAIL: {fail_count}"
+            f"PASS: {pass_count}  |  FAIL: {fail_count}  |  NOT ASSESSED: {open_count}"
         )
