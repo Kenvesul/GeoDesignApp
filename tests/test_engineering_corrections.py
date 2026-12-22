@@ -1,4 +1,4 @@
-"""Regression gates for the b10b02f engineering audit counterexamples."""
+"""Regression gates for the 42c05ed engineering audit counterexamples."""
 import math
 
 import pytest
