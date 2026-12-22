@@ -11,7 +11,9 @@ Scope
   • Rankine earth pressure coefficients (Ka, Kp).
   • Optional uniform surcharge on the retained surface.
   • Optional water table on the retained side, with water at the excavation
-    level in front and submerged passive soil.
+    level in front and submerged passive soil. Solved with still water and with
+    seepage around the toe; the larger depth, prop force and moment are used.
+  • Hydraulic heave of the ground in front (EC7 §10.3, HYD).
   • Unplanned excavation allowance (EC7 §9.3.2.2).
   • EC7 DA1: combination C1 (A1+M1+R1) and C2 (A2+M2+R1).
   • Outputs: minimum embedment depth d_min, prop force T, pressure diagram,
@@ -45,6 +47,21 @@ A cantilever turns about a point O near its toe. Below O the pressures reverse.
   4. Add 20 % of d0 below O, or more if the reversed pressure over that length
      cannot supply R.
   5. The largest moment is where the shear is zero, above O.
+
+Seepage and hydraulic heave
+---------------------------
+With water at z_w behind and at the design excavation level in front, the head
+difference is Δh. Uniform ground loses it along the path down behind the wall
+and up in front. Half is taken as lost on each side of the toe, d below the
+design level:
+
+    water pressure at the toe   γ_w (d + Δh/2), linear on both sides
+    upward gradient in front    i = Δh / (2 d)
+    heave (EC7 eq. 2.9b)        γ_G;dst · i · γ_w · d  <=  γ_G;stb · γ' · d
+
+verification/flow.py solves the flow equation: the mean head in front stays below
+half if the excavation is at least MIN_WIDTH_RATIO times d wide. Upward flow
+is stronger in a narrower one, so guards.method_limits withholds a PASS there.
 
 EC7 DA1 partial factors (Table A.4 — GEO)
 -----------------------------------------
@@ -108,6 +125,10 @@ DA1_C2_GAMMA_Q:   float = EN.a2_q   # A2 variable unfavourable
 
 _DEPTH_TOL: float = 1e-10   # bisection tolerance on toe depth (m)
 
+# Least excavation width, as a multiple of the wall depth below the design level, for which
+# half the head difference at the toe is on the safe side (about exact with kh = 4 kv).
+MIN_WIDTH_RATIO: float = 4.0
+
 
 # ── Result containers ─────────────────────────────────────────────────────────
 
@@ -161,6 +182,8 @@ class SheetPileCombResult:
                    design excavation level (m).
     d_extra      : Cantilever only: length added below O (m).
     R_toe        : Cantilever only: force R at O from the soil below it (kN/m).
+    water_case   : 'still' or 'seepage', whichever needs the larger depth. T_k and M_max are
+                   the largest of the two. None without water.
     """
     label     : str
     gamma_phi : float
@@ -177,6 +200,7 @@ class SheetPileCombResult:
     d0        : float | None = None
     d_extra   : float | None = None
     R_toe     : float | None = None
+    water_case: str | None = None
 
 
 @dataclass
@@ -191,7 +215,10 @@ class SheetPileResult:
     Ka_k, Kp_k    : Characteristic Ka, Kp (γ_φ=1.00).
     comb1, comb2  : DA1 combination results.
     governing     : The governing combination (higher d_min).
-    d_design      : Governing design embedment depth (m) = max(C1, C2) d_min.
+    d_design      : Governing design embedment depth (m), the largest of d_min in C1 and C2
+                    and d_heave.
+    d_heave       : Depth needed against hydraulic heave (m), measured like d_min. None if dry.
+    heave_use     : Heave utilisation at d_design. None if dry.
     T_design      : Governing prop force (kN/m).
     M_max_design  : Governing maximum bending moment (kN·m/m).
     pressure_diagram : List of PressurePoint objects for the characteristic
@@ -213,7 +240,15 @@ class SheetPileResult:
     pressure_diagram : list[PressurePoint] = field(default_factory=list)
     passes           : bool = True
     overdig          : float = 0.0
+    d_heave          : float | None = None
+    heave_use        : float | None = None
     warnings         : list[str] = field(default_factory=list)
+
+    @property
+    def depth_case(self) -> str:
+        """What sets d_design."""
+        heave = self.d_heave is not None and self.d_heave > self.governing.d_min
+        return "HYD heave" if heave else self.governing.label
 
     @property
     def moment_case(self) -> SheetPileCombResult:
@@ -320,6 +355,7 @@ class _NetPressure:
 def _net_pressure(
     Ka: float, Kp: float, gamma: float, q: float, z_w: float | None,
     dredge: float, gamma_w: float, gamma_G: float, gamma_Q: float,
+    front_w: float | None = None,
 ) -> _NetPressure:
     """
     Assemble the factored net pressure for one combination.
@@ -327,15 +363,24 @@ def _net_pressure(
     Active soil, water and passive soil come from one source, so γ_G applies to
     all of them. The surcharge takes γ_Q. With water behind the wall, water also
     stands at the dredge level in front, where the passive soil is submerged.
-    Hydrostatic pressure is used on both sides (no seepage relief).
+
+    gamma_w is the rise of water pressure per metre of depth behind the wall and
+    front_w in front. Both are the unit weight of water if it stands still.
     """
+    front_w = gamma_w if front_w is None else front_w
     ramps = [(0.0, gamma_G * Ka * gamma)]
     if z_w is None:
         ramps.append((dredge, -gamma_G * Kp * gamma))
     else:
         ramps.append((z_w, gamma_G * (1.0 - Ka) * gamma_w))
-        ramps.append((dredge, -gamma_G * (Kp * (gamma - gamma_w) + gamma_w)))
+        ramps.append((dredge, -gamma_G * (Kp * (gamma - front_w) + front_w)))
     return _NetPressure(gamma_Q * Ka * q, tuple(ramps))
+
+
+def _seepage(z_w: float, dredge: float, toe: float, gamma_w: float) -> tuple[float, float]:
+    """Rise of water pressure per metre behind and in front of the wall, half the head lost on each side."""
+    head, d = dredge - z_w, toe - dredge
+    return gamma_w * (1 - head / (2 * (head + d))), gamma_w * (1 + head / (2 * d))
 
 
 def default_overdig(h: float, z_prop: float) -> float:
@@ -469,6 +514,7 @@ def _build_pressure_diagram(
     z_w     : float | None = None,
     gamma_w : float = GAMMA_W,
     n_embed : int   = 20,
+    front_w : float | None = None,
 ) -> list[PressurePoint]:
     """
     Characteristic pressure diagram for reporting, over the design wall length.
@@ -477,7 +523,8 @@ def _build_pressure_diagram(
     """
     dredge = h + overdig
     wet    = z_w is not None
-    load   = _net_pressure(Ka, Kp, gamma, q, z_w, dredge, gamma_w, 1.0, 1.0)
+    load   = _net_pressure(Ka, Kp, gamma, q, z_w, dredge, gamma_w, 1.0, 1.0, front_w)
+    front_w = gamma_w if front_w is None else front_w
     depths = {0.0, h, dredge, *(dredge + i * (toe - dredge) / n_embed for i in range(1, n_embed + 1))}
     if wet:
         depths.add(z_w)
@@ -485,7 +532,7 @@ def _build_pressure_diagram(
     points = []
     for z in sorted(depths):
         u_back  = gamma_w * max(0.0, z - z_w) if wet else 0.0
-        u_front = gamma_w * max(0.0, z - dredge) if wet else 0.0
+        u_front = front_w * max(0.0, z - dredge) if wet else 0.0
         points.append(PressurePoint(
             z=round(z, 4), z_datum=round(z - h, 4),
             p_a=round(Ka * (gamma * z + q - u_back), 4),
@@ -522,8 +569,9 @@ def analyse_sheet_pile_da1(
       • Rankine Ka/Kp only (no wall friction δ).
       • Homogeneous single-layer soil.
       • Cohesionless soil in the embedded zone (c_k ignored for passive).
-      • Hydrostatic water on both sides, at the excavation level in front.
-        Seepage, uplift and hydraulic heave are not checked.
+      • Water at the excavation level in front. Seepage and heave assume uniform
+        ground and an excavation at least MIN_WIDTH_RATIO times as wide as the
+        wall is deep below it. Uplift of a less permeable layer is not checked.
       • Prop at fixed depth z_prop from top of retained soil, or no prop.
       • Wall movement is not calculated.
 
@@ -587,6 +635,46 @@ def analyse_sheet_pile_da1(
 
     warnings_out: list[str] = []
 
+    head = 0.0 if z_w is None else dredge - z_w     # water level difference
+    submerged = gamma - gamma_w
+
+    def solve(label, gamma_G, gamma_Q, Ka_d, Kp_d, water):
+        """(toe, T, depth of peak moment, peak moment, d0, d_extra, R_toe), or None beyond 50 m."""
+        behind, front = water
+        load = _net_pressure(Ka_d, Kp_d, gamma, q, z_w, dredge, behind, gamma_G, gamma_Q, front)
+        if cantilever:
+            # Below O the passive side is behind the wall. The surcharge would
+            # help there, so it is left out.
+            below = _net_pressure(Kp_d, Ka_d, gamma, 0.0, z_w, dredge, behind, gamma_G, gamma_Q, front)
+            solved = _solve_cantilever(load, below, dredge)
+            if solved is None:
+                return None
+            pivot, extra, reaction, z_M, M_max = solved
+            return pivot + extra, 0.0, z_M, M_max, pivot - dredge, extra, reaction
+        toe, converged = _solve_toe(load, dredge, z_prop)
+        if not converged:
+            return None
+        T = load.force_above(toe)   # horizontal equilibrium
+        if T < 0:
+            raise ValueError(f"{label}: negative prop reaction is outside the supported model.")
+        return (toe, T, *_max_bending_moment(load, T, z_prop, toe), None, None, None)
+
+    def solve_seepage(*case):
+        """The gradients depend on the depth: find the depth that is just enough for its own flow."""
+        def attempt(d):
+            return solve(*case, _seepage(z_w, dredge, dredge + d, gamma_w))
+
+        # At lo the upward flow carries the whole weight of the soil in front.
+        lo, hi = gamma_w * head / (2 * submerged), 50.0
+        while hi - lo > _DEPTH_TOL:
+            mid = (lo + hi) / 2.0
+            found = attempt(mid)
+            if found is None or found[0] - dredge > mid:
+                lo = mid
+            else:
+                hi = mid
+        return attempt(hi)
+
     # ── Solve each DA1 combination ────────────────────────────────────────
     results = []
     for label, gamma_G, gamma_Q, gamma_phi in [
@@ -597,42 +685,37 @@ def analyse_sheet_pile_da1(
         Ka_d    = ka_rankine(phi_d)
         Kp_d    = kp_rankine(phi_d)
 
-        load = _net_pressure(Ka_d, Kp_d, gamma, q, z_w, dredge, gamma_w, gamma_G, gamma_Q)
-        d0 = d_extra = R_toe = None
-        if cantilever:
-            # Below O the passive side is behind the wall. The surcharge would
-            # help there, so it is left out.
-            below = _net_pressure(Kp_d, Ka_d, gamma, 0.0, z_w, dredge, gamma_w, gamma_G, gamma_Q)
-            solved = _solve_cantilever(load, below, dredge)
-            conv = solved is not None
-        else:
-            toe, conv = _solve_toe(load, dredge, z_prop)
-
-        if not conv:
+        case = (label, gamma_G, gamma_Q, Ka_d, Kp_d)
+        found = {"still": solve(*case, (gamma_w, gamma_w))}
+        if head:
+            found["seepage"] = solve_seepage(*case)
+        if None in found.values():
             raise ValueError(f"{label}: no converged embedment within 50 m; design withheld.")
-        if cantilever:
-            pivot, d_extra, R_toe, z_M, M_max = solved
-            toe, d0, T_k = pivot + d_extra, pivot - dredge, 0.0
-        else:
-            T_k = load.force_above(toe)   # horizontal equilibrium
-            if T_k < 0:
-                raise ValueError(f"{label}: negative prop reaction is outside the supported model.")
-            z_M, M_max = _max_bending_moment(load, T_k, z_prop, toe)
+        water_case = max(found, key=lambda name: found[name][0])
+        toe, _, _, _, d0, d_extra, R_toe = found[water_case]
+        T_k = max(row[1] for row in found.values())
+        z_M, M_max = max((row[2:4] for row in found.values()), key=lambda peak: peak[1])
 
         results.append(SheetPileCombResult(
             label=label, gamma_phi=gamma_phi,
             phi_d_deg=phi_d, Ka_d=Ka_d, Kp_d=Kp_d,
             d_min=toe - h, T_k=T_k, z_Mmax=z_M, M_max=M_max,
-            converged=conv, gamma_G=gamma_G, gamma_Q=gamma_Q,
-            d0=d0, d_extra=d_extra, R_toe=R_toe,
+            converged=True, gamma_G=gamma_G, gamma_Q=gamma_Q,
+            d0=d0, d_extra=d_extra, R_toe=R_toe, water_case=water_case if head else None,
         ))
 
     comb1, comb2 = results
     # Governing = combination requiring the larger embedment
     governing = comb2 if comb2.d_min >= comb1.d_min else comb1
 
-    # Design embedment = governing d_min (designers often add ~20–30% ULS)
+    # Hydraulic heave (HYD, EC7 eq. 2.9b) can need more depth than equilibrium does
+    d_heave = heave_use = None
     d_design = governing.d_min
+    if head:
+        needed = factors.hyd_g_dst * gamma_w * head / 2 / (factors.hyd_g_stb * submerged)
+        d_heave = overdig + needed
+        d_design = max(d_design, d_heave)
+        heave_use = needed / (d_design - overdig)
     T_design = max(comb1.T_k, comb2.T_k)
     M_max_d = max(comb1.M_max, comb2.M_max)
 
@@ -648,8 +731,9 @@ def analyse_sheet_pile_da1(
         )
     else:
         warnings_out.append(
-            "Water assumed at the excavation level in front of the wall, hydrostatic on "
-            "both sides. Seepage, uplift and hydraulic heave are not checked."
+            "Water assumed at the excavation level in front of the wall. Seepage and heave are checked for uniform "
+            "ground. A less permeable layer can raise the water pressure under the excavation (uplift); that is "
+            "not checked."
         )
     if overdig < default_overdig(h, z_prop) - 1e-9:
         warnings_out.append(
@@ -663,8 +747,11 @@ def analyse_sheet_pile_da1(
         )
     # A cantilever's pressures reverse below O, so its diagram stops there.
     diagram_end = dredge + governing.d0 if cantilever else h + d_design
+    behind, front = gamma_w, gamma_w
+    if governing.water_case == "seepage":
+        behind, front = _seepage(z_w, dredge, h + d_design, gamma_w)
     diagram = _build_pressure_diagram(
-        Ka_k, Kp_k, gamma, h, overdig, diagram_end, q=q, z_w=z_w, gamma_w=gamma_w,
+        Ka_k, Kp_k, gamma, h, overdig, diagram_end, q=q, z_w=z_w, gamma_w=behind, front_w=front,
     )
 
     # Update pile with design embedment
@@ -682,5 +769,7 @@ def analyse_sheet_pile_da1(
         pressure_diagram=diagram,
         passes=True,
         overdig=overdig,
+        d_heave=d_heave,
+        heave_use=heave_use,
         warnings=warnings_out,
     )

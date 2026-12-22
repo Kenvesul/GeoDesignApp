@@ -22,6 +22,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Analysis | Case |
 |---|---|
 | Footing | φ = 0 (clay) without consolidation data: long-term settlement is unknown. |
+| Footing | A horizontal load without its height above the base: the overturning moment is unknown. |
 | Retaining wall | φ = 0 backfill: water-filled tension cracks and long-term pressure are not covered. |
 | Retaining wall | The wall passes only because of cohesion in the backfill. |
 | Pile | Length below 5 diameters. |
@@ -29,16 +30,18 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Pile | No model factor was entered (EN 1997-1, 7.6.2.3(8)). The National Annex sets the value. |
 | Sheet pile | Cantilever higher than 6 m: movement normally governs and is not calculated. |
 | Sheet pile | φ'k below 20°: probably clay, and undrained behaviour is not covered. |
+| Sheet pile | Water without the excavation width, or an excavation narrower than 4 times the wall depth below it: upward flow is stronger than assumed. |
 | Slope | The lowest static or earthquake factor of safety is at the edge of the search. |
 | Slope | The water line is above ground level. |
 | Slope | The earthquake check has kh = 0. |
 | Slope | The layers differ in strength and the non-circular check is off. A surface along a weak layer can have a much lower factor. |
 | Slope | The non-circular search found no surface as low as the critical circle, or its lowest surface meets the edge of the ground profile. |
+| Slope | The non-circular factor changes by more than 2 % with twice as many slices, or no surface was found for one vertical earthquake direction. |
 
 ## Checks between inputs
 
-- Footing: shorter side is B; load stays inside the footing; bearing pressure is plausible; consolidation data are complete and consistent.
-- Wall: toe and stem fit on the base; backfill slope and wall friction do not exceed the design friction angle.
+- Footing: shorter side is B; load stays inside the footing, also with the moment from the horizontal load; bearing pressure is plausible; consolidation data are complete and consistent.
+- Wall: toe and stem fit on the base; counterforts are thinner than their spacing; soil in front is lower than the wall; backfill slope and wall friction do not exceed the design friction angle.
 - Pile: layer thicknesses add up to the pile length; clay has cu and sand has a friction angle.
 - Wall with layers: only the last layer has no bottom depth; the foundation soil is entered separately; ground is level.
 - Sheet pile: prop is on the wall; a cantilever has no prop; water is above the excavation level.
@@ -63,6 +66,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Permanent load Gk | kN or kN/m | 1 to 500000 or 0 | 1 to 500000 |
 | Variable load Qk | kN or kN/m | 1 to 500000 or 0 | 1 to 500000 |
 | Horizontal load Hk | kN or kN/m | 1 to 500000 or 0 | 1 to 500000 |
+| Height of Hk above the base | m | 0.05 to 100 or 0 | 0.1 to 20 |
 | Elastic modulus Es | kPa | 500 to 1000000 | 2000 to 200000 |
 | Poisson's ratio ν | - | 0.01 to 0.499 | 0.1 to 0.499 |
 | Settlement limit s_lim | m | 0.001 to 0.3 | 0.005 to 0.05 |
@@ -99,6 +103,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Shear key width | m | 0.05 to 3 or 0 | 0.1 to 1.5 |
 | Counterfort spacing | m | 0.5 to 15 or 0 | 1.5 to 6 |
 | Counterfort thickness | m | 0.1 to 2 or 0 | 0.2 to 1 |
+| Soil cover in front, ground to base underside | m | 0.05 to 15 or 0 | 0.2 to 4 |
 
 ### Retaining wall backfill layer
 
@@ -143,6 +148,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Retained height h | m | 0.5 to 30 | 1.5 to 12 |
 | Surcharge q | kPa | 0.1 to 500 or 0 | 1 to 100 |
 | Groundwater depth z_w | m | 0 to 100 | 0 to 100 |
+| Excavation width | m | 0.5 to 1000 | 2 to 200 |
 | Over-dig allowance | m | 0.01 to 3 or 0 | 0.01 to 1 |
 | Prop level | m | -30 to 0 | -30 to 0 |
 

@@ -311,12 +311,12 @@ def _actions(slices, ru, kh, kv):
     Horizontal loads are inertia and the water in a tension crack. On a circle
     the driving term is the external moment. On a polyline it is the load along
     the base. Surcharge is a vertical surface force, not an attached seismic mass.
-    Positive kv is upward. Water pressures are unchanged by the inertial load.
+    Positive kv is upward, negative downward. Water pressures are unchanged by the inertial load.
     """
     if not slices:
         raise ValueError("At least one slice is required.")
-    if not math.isfinite(kh) or kh < 0 or not 0 <= kv < 1:
-        raise ValueError("Require finite kh >= 0 and 0 <= kv < 1.")
+    if not math.isfinite(kh) or kh < 0 or not -1 < kv < 1:
+        raise ValueError("Require finite kh >= 0 and -1 < kv < 1.")
     if not 0 <= ru < 1 and any(s.u is None for s in slices):
         raise ValueError("ru must be in [0, 1).")
     rows = []

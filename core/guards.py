@@ -20,6 +20,7 @@ import re
 from typing import NamedTuple
 
 from core.design_basis import DEFAULT
+from core.sheet_pile_analysis import MIN_WIDTH_RATIO
 
 PASS, FAIL, NOT_ASSESSED = "PASS", "FAIL", "NOT ASSESSED"
 
@@ -28,7 +29,7 @@ MAX_SEARCH_WORK = 5_000_000   # circles x slices, roughly half a minute
 # Values the API assumes when an optional entry is left out and the result depends on it.
 ASSUMED = {
     "foundation": {"Es_kpa": 10_000},
-    "wall": {"t_stem_base": 0.3, "t_stem_top": 0.3, "t_base": 0.4},
+    "wall": {"t_stem_base": 0.3, "t_stem_top": 0.3, "t_base": 0.4, "cover_front": 0},
 }
 
 
@@ -77,6 +78,7 @@ LIMITS: dict[str, dict[str, Limit]] = {
         "Gk": _load("Permanent load Gk", "kN or kN/m", required=True),
         "Qk": _load("Variable load Qk", "kN or kN/m"),
         "Hk": _load("Horizontal load Hk", "kN or kN/m"),
+        "Hk_height": _length("Height of Hk above the base", 0.05, 100, 0.1, 20, zero=True),
         "Es_kpa": Limit("Elastic modulus Es", "kPa", 500, 1_000_000, 2_000, 200_000,
                         "Enter kPa (15000, not 15 MPa)."),
         "nu": Limit("Poisson's ratio ν", "", 0.01, 0.499, 0.1, 0.499, "Use 0.49 for undrained clay."),
@@ -104,6 +106,7 @@ LIMITS: dict[str, dict[str, Limit]] = {
         "t_stem_base": _length("Stem base thickness", 0.1, 3, 0.2, 1.5),
         "t_stem_top": _length("Stem top thickness", 0.1, 3, 0.2, 1),
         "t_base": _length("Base slab thickness", 0.1, 3, 0.2, 1.5),
+        "cover_front": _length("Soil cover in front, ground to base underside", 0.05, 15, 0.2, 4, zero=True),
         "surcharge_kpa": _Q,
         "delta_wall": Limit("Wall friction δ", "°", 0, 50, 0, 35, "Enter degrees."),
         "alpha_wall": Limit("Wall back face angle", "°", 45.1, 90, 70, 90, "90 is vertical."),
@@ -140,6 +143,7 @@ LIMITS: dict[str, dict[str, Limit]] = {
         "h_retained": _length("Retained height h", 0.5, 30, 1.5, 12, True),
         "q": _Q,
         "z_w": _WATER,
+        "excavation_width": _length("Excavation width", 0.5, 1_000, 2, 200),
         "overdig": _length("Over-dig allowance", 0.01, 3, 0.01, 1, zero=True),
         "z_prop": _length("Prop level", -30, 0, -30, 0),
     },
@@ -358,6 +362,8 @@ def _check_wall(params, num, layers, errors, warnings, add):
         errors.append("Foundation friction angle must be below 45°. Enter the foundation soil separately.")
     if params.get("wall_type") == "counterfort" and not (num("counterfort_spacing") and num("counterfort_thickness")):
         errors.append("A counterfort wall needs a counterfort spacing and thickness.")
+    elif params.get("wall_type") == "counterfort" and num("counterfort_thickness") >= num("counterfort_spacing"):
+        errors.append("The counterforts are as thick as their spacing. Enter the spacing centre to centre.")
     if num("shear_key_depth") > 0 and not num("shear_key_width"):
         errors.append("The shear key needs a width.")
     H, B = num("H_wall"), num("B_base")
@@ -365,8 +371,10 @@ def _check_wall(params, num, layers, errors, warnings, add):
         errors.append("Toe width plus stem thickness is more than the base width.")
     if num("t_base", 0.4) >= H:
         errors.append("The base slab is as thick as the wall is high. Enter metres, not cm.")
+    if num("cover_front") >= H + num("t_base", 0.4):
+        errors.append(f"The soil cover in front ({num('cover_front'):g} m) reaches the top of the wall.")
     factors = params.get("_basis", DEFAULT).factors
-    phi_d = math.degrees(math.atan(math.tan(math.radians(phi)) / factors.m2_phi))
+    phi_d = math.degrees(math.atan(math.tan(math.radians(phi)) / max(factors.m2_phi, factors.equ_phi)))
     if phi > 0 and num("beta_backfill") >= phi_d:
         errors.append(f"Backfill slope β = {num('beta_backfill'):g}° is not less than the design friction angle "
                       f"{phi_d:.1f}°, so the backfill itself is unstable.")
@@ -379,6 +387,9 @@ def _check_wall(params, num, layers, errors, warnings, add):
         return
     if B > 1.5 * H:
         warnings.append(f"Unusual value: base width {B:g} m is more than 1.5 times the wall height {H:g} m.")
+    if num("cover_front") > 0:
+        warnings.append(f"Bearing counts {num('cover_front'):g} m of soil in front of the wall. Use only ground that "
+                        "will always be there, less an allowance for excavation (EN 1997-1, 9.3.2.2).")
     if num("t_stem_top", 0.3) > num("t_stem_base", 0.3):
         warnings.append("Unusual value: the stem is thicker at the top than at the base.")
     warnings.append("Water pressure behind the wall is not included. The result only applies to a drained backfill.")
@@ -582,6 +593,9 @@ def method_limits(kind: str, params: dict, result: dict) -> list[str]:
         if num("phi_k") == 0 and result.get("s_consolidation_mm") is None:
             reasons.append("Long-term (consolidation) settlement of the clay was not calculated. "
                            "Enter the consolidation data.")
+        if num("Hk") > 0 and is_blank(params.get("Hk_height")):
+            reasons.append("The height at which Hk acts above the base was not given, so its overturning moment is "
+                           "left out. Enter it, or 0 if Hk acts at base level.")
     elif kind == "wall":
         if any(float(layer["phi_k"]) == 0 for layer in params.get("backfill_layers") or [params]):
             reasons.append("Undrained (φ = 0) backfill: water-filled tension cracks and long-term drained "
@@ -598,6 +612,15 @@ def method_limits(kind: str, params: dict, result: dict) -> list[str]:
     elif kind == "sheet_pile":
         if num("phi_k") < 20:
             reasons.append("Below φ'k = 20° the soil is probably clay. Undrained behaviour is not covered.")
+        if not is_blank(params.get("z_w")):
+            depth = result["d_design"] - result["wall"]["overdig"]
+            if is_blank(params.get("excavation_width")):
+                reasons.append("The excavation width was not given. Water flows up more strongly in a narrow "
+                               "excavation, so heave cannot be judged without it.")
+            elif num("excavation_width") < MIN_WIDTH_RATIO * depth:
+                reasons.append(f"The excavation is narrower than {MIN_WIDTH_RATIO:g} times the depth of the wall below it "
+                               f"({MIN_WIDTH_RATIO * depth:.1f} m). The upward flow of water is stronger than this method "
+                               "assumes. Use a flow net or a seepage program.")
         if params.get("support") == "free" and num("h_retained") > 6:
             reasons.append("Cantilever walls higher than about 6 m are normally governed by movement, "
                            "which is not calculated. Use a prop or anchor, or a deformation analysis.")
@@ -616,6 +639,12 @@ def method_limits(kind: str, params: dict, result: dict) -> list[str]:
             if any(not f or not f.get("fos") or f["fos"] > 1.02 * circle for f, circle in found):
                 reasons.append("The non-circular search found no surface as low as the critical circle, because the "
                                "soil near the crest would be in tension. Enter a tension crack and run again.")
+            if quake["enabled"] and None in (found[-1][0].get("fos_by_direction") or {}).values():
+                reasons.append("The non-circular earthquake search found no valid surface for one of the two vertical "
+                               "directions.")
+            if any(f and f.get("slices_agree") is False for f, _ in found):
+                reasons.append("The non-circular factor of safety changes by more than 2 % when the number of slices is "
+                               "doubled, so it is not reliable.")
             if any(f and f.get("boundary_warning") for f, _ in found):
                 reasons.append("The lowest non-circular surface meets the edge of the ground profile, so a lower one "
                                "may exist outside it.")

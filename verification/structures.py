@@ -8,7 +8,8 @@ from core.bearing_capacity import bearing_factors_ec7
 from core.boussinesq import stress_below_centre
 
 from . import ec7
-from .reference import rankine_cantilever, sheet
+from .flow import front_heads
+from .reference import heave_depth, rankine_cantilever, sheet, wet_cantilever, wet_sheet
 
 
 def calculate(fn, p):
@@ -49,6 +50,31 @@ def foundations():
         ng = 2*(nq-1)/3**.5
         rd = width*4*(18*nq*(1+width/8) + 9*width*ng*(1-.3*width/4))
         yield check(f"footing Rd C1 kN e={e}", out["comb1"]["Rd"], rd, .006)
+    # Off-centre along L: the shorter effective side is B', wherever the load stands.
+    pad = dict(B=2, L=3, Df=1, gamma=18, phi_k=35, c_k=0, Gk=500, Qk=0)
+    for e_b, e_l in ((0, .9), (.3, .9), (.8, 0)):
+        out = calculate(api.run_foundation_analysis, dict(pad, e_B=e_b, e_L=e_l))
+        short, long = sorted((2 - 2*e_b, 3 - 2*e_l))
+        for key, g in (("comb1", 1), ("comb2", 1.25)):
+            rd = short*long*ec7.bearing(short, long, 18, 18, design_phi(35, g))
+            yield check(f"footing Rd {key} kN e_B={e_b} e_L={e_l}", out[key]["Rd"], rd, .006)
+    square = [calculate(api.run_foundation_analysis, dict(pad, L=2, **{key: .8}))["comb2"]["Rd"] for key in ("e_B", "e_L")]
+    yield check("square footing: e_L and e_B give the same Rd", square[1], square[0], 0)
+    for height in (.5, 1.5, 3):    # moment H z added to the load
+        out = calculate(api.run_foundation_analysis, dict(pad, Hk=60, Hk_height=height))
+        for key, g, g_q in (("comb1", 1, 1.5), ("comb2", 1.25, 1.3)):
+            uses = []
+            for v in {500, 500*(1.35 if key == "comb1" else 1)}:
+                width, h = 2 - 2*g_q*60*height/v, g_q*60
+                short, long = sorted((width, 3))
+                m = (2 + width/3)/(1 + width/3)        # H acts along B
+                phi = design_phi(35, g)
+                t, r = tan(radians(phi)), 1 - h/v
+                nq = exp(pi*t)*tan(radians(45 + phi/2))**2
+                rd = short*long*(18*nq*(1 + short/long*sin(radians(phi)))*r**m
+                                 + 9*short*2*(nq - 1)*t*(1 - .3*short/long)*r**(m + 1))
+                uses.append(v/rd)
+            yield check(f"footing with Hk {height} m up: utilisation {key}", out[key]["utilisation"], max(uses), .001)
     for b, length, z in ((2, 4, 2), (2, 2, .5), (4, 8, 25)):
         yield check(f"Boussinesq kPa {b}x{length} at {z}", stress_below_centre(100, b, length, z),
                     rectangle_stress(100, b, length, z), 1e-5)
@@ -111,6 +137,25 @@ def walls():
                 1, 0, kind="guard")
 
 
+    # Ribs, cover in front, friction limited to the ground slope, and overturning with tan phi / 1.25
+    stem = dict(gamma=19, phi_k=34, H_wall=6, B_base=4, B_toe=.9, t_stem_base=.4, t_stem_top=.4, t_base=.5, surcharge_kpa=10)
+    ribbed = dict(wall_type="counterfort", counterfort_spacing=3, counterfort_thickness=.4)
+    for label, extra, beta, ribs, cover in (
+            ("plain", {}, 0, 0, 0), ("ribs", ribbed, 0, .4/3, 0), ("cover 0.8", dict(cover_front=.8), 0, 0, .8),
+            ("friction 20, level ground", dict(delta_wall=20), 0, 0, 0),
+            ("friction 20, slope 15", dict(delta_wall=20, beta_backfill=15), 15, 0, 0)):
+        out = calculate(api.run_wall_analysis, {**stem, **extra})
+        args, options = (6, 4, .9, .4, .5, 19, 34, beta, 10), dict(phi_found=34, gamma_found=19, ribs=ribs, embed=cover)
+        equ = ec7.wall_equ(*args, ribs=ribs)
+        yield check(f"wall {label}: EQU MR kNm/m", out["equ_overturn"]["MR_equ"], equ["M_restoring"], .01)
+        yield check(f"wall {label}: EQU MO kNm/m", out["equ_overturn"]["MO_equ"], equ["M_overturning"], .01)
+        for key in ("comb1", "comb2"):
+            ref = ec7.wall(*args, key, **options)
+            yield check(f"wall {label}: MR kNm/m {key}", out[key]["overturn"]["MR"], ref["M_restoring"], .01)
+            yield check(f"wall {label}: H kN/m {key}", out[key]["sliding"]["H_drive"], ref["H"], .01)
+            yield check(f"wall {label}: bearing use {key}", out[key]["bearing"]["utilisation"],
+                        ec7.worst_wall(*args, key, **options)["bearing_use"], .001)
+
     level = [(2, 17, 28, 0), (4, 19, 35, 0), (99, 20, 26, 5)]
     layered = calculate(api.run_wall_analysis, dict(
         H_wall=5, B_base=3.9, B_toe=.9, t_stem_base=.5, t_stem_top=.5, t_base=.6, surcharge_kpa=10,
@@ -160,10 +205,11 @@ def piles():
 def sheets():
     base = dict(h_retained=6, gamma=20, phi_k=38)
     for prop, depth in (("propped_top", 0), ("propped_mid", 3)):
-        for q, water in ((0, None), (12, None), (12, 2)):
+        for q, water in ((0, None), (12, None), (12, 2), (0, 0)):
             out = calculate(api.run_sheet_pile_analysis, dict(base, prop_type=prop, q=q, z_w=water))
             for key, g, g_g, g_q in (("comb1", 1, 1.35, 1.5), ("comb2", 1.25, 1, 1.3)):
-                ref = sheet(6, 20, design_phi(38, g), depth, q, water, g_g, g_q,
+                solve = sheet if water is None else wet_sheet
+                ref = solve(6, 20, design_phi(38, g), depth, q, water=water, g_g=g_g, g_q=g_q,
                             overdig=min(.5, .1*(6-depth)))
                 for metric, tol in (("d_min", .001), ("T_k", .005), ("M_max", .02)):
                     label = f"{prop} q={q} water={water} {key} {metric}"
@@ -177,13 +223,32 @@ def sheets():
         out = calculate(api.run_sheet_pile_analysis,
                         dict(h_retained=h, gamma=20, phi_k=phi, q=q, z_w=water, prop_type="cantilever"))
         for key, g, g_g, g_q in (("comb1", 1, 1.35, 1.5), ("comb2", 1.25, 1, 1.3)):
-            ref = rankine_cantilever(h, 20, design_phi(phi, g), q, water, g_g, g_q, overdig=min(.5, .1*h))
+            args = (h, 20, design_phi(phi, g), q, water, g_g, g_q, min(.5, .1*h))
+            ref = rankine_cantilever(*args)
+            if water is not None:
+                ref, largest = wet_cantilever(*args)
+                yield check(f"cantilever h={h} phi={phi} q={q} water={water} {key} M_max", out[key]["M_max"], largest, .05)
+                ref.pop("M_max")
             label = f"cantilever h={h} phi={phi} q={q} water={water} {key}"
             for metric, theirs, tol in (("d0", "d0", .001), ("R_toe", "R", .05), ("d_min", "d_min", .001),
                                         ("M_max", "M_max", .05), ("z_Mmax", "peak_from_top", .001)):
+                if water is not None and metric in ("M_max", "z_Mmax"):
+                    continue               # the largest of two water cases, checked above
                 yield check(f"{label} {metric}", out[key][metric], ref[theirs], tol)
             short = out[key]["d0"] + out[key]["d_extra"] < ref["full_depth"]
             yield check(f"{label} shorter than force and moment equilibrium need", int(short), 0, 0, kind="guard")
+    # Light, strong sand: the weight of the soil against heave needs the most depth.
+    light = dict(h_retained=6, gamma=14, phi_k=44, z_w=0, z_prop=-2.4, overdig=0)
+    out = calculate(api.run_sheet_pile_analysis, light)
+    yield check("heave: depth m", out["d_design"], heave_depth(14, 6), .001)
+    yield check("heave: utilisation at that depth", out["heave"]["utilisation"], 1, 1e-6)
+    for difference, permeability in ((.5, 1), (.5, 4), (2, 1), (2, 4)):
+        heads, mean = front_heads(difference, 4, 3, permeability)
+        yield check(f"flow net, excavation 4 d wide, dh/d={difference} kh/kv={permeability}: mean head in front above half",
+                    int(mean > .5), 0, 0, kind="guard")
+    for width, status in ((None, "NOT ASSESSED"), (10, "NOT ASSESSED"), (60, "PASS")):
+        out = calculate(api.run_sheet_pile_analysis, dict(light, gamma=20, excavation_width=width))
+        yield check(f"wet excavation {width} m wide is {status}", int(out["status"] == status), 1, 0, kind="guard")
     for case in (dict(support="fixed"), dict(prop_type="cantilever", z_prop=-2), dict(z_w=6), dict(z_w=6.5)):
         out = api.run_sheet_pile_analysis(dict(base, **case))
         yield check(f"reject {case}", int(not out["ok"] and "d_design" not in out),

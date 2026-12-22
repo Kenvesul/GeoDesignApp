@@ -20,7 +20,7 @@ def data():
 
 
 def test_every_published_value_is_reproduced_or_explained(data):
-    assert len(data) == 111 and len({r.case for r in data}) == 42
+    assert len(data) == 113 and len({r.case for r in data}) == 42
     assert [f"{r.case}, {r.quantity}: {p}" for r in data for p in r.problems] == []
 
 

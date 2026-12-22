@@ -39,10 +39,12 @@ SHEET_PILE_PRESETS = {
     "Propped at Mid-Height + Surcharge + Water": {
         "gamma": 19.0, "phi_k": 34.0, "c_k": 0.0,
         "h_retained": 5.5, "q": 15.0, "z_w": 2.0, "z_prop": "", "prop_type": "propped_mid",
+        "excavation_width": 30.0,
     },
     "Propped 1.2 m Below Crest (Custom Prop Depth)": {
         "gamma": 19.5, "phi_k": 35.0, "c_k": 0.0,
         "h_retained": 6.0, "q": 10.0, "z_w": 3.0, "z_prop": -4.8, "prop_type": "propped_top",
+        "excavation_width": 30.0,
     },
     "Cantilever — 3 m, Dense Sand + Surcharge": {
         "gamma": 19.0, "phi_k": 36.0, "c_k": 0.0,
@@ -114,6 +116,10 @@ class SheetPilePage(AnalysisPage):
         self.q_field = QLineEdit("0.0")
         self.water_field = QLineEdit("")
         self.water_field.setPlaceholderText("Blank = dry on both sides")
+        self.width_field = QLineEdit("")
+        self.width_field.setPlaceholderText("Needed if there is water")
+        self.width_field.setToolTip("Distance between the walls. In a narrow excavation the upward flow of water is\n"
+                                    "stronger and can lift the ground (hydraulic heave).")
         self.overdig_field = QLineEdit("")
         self.overdig_field.setPlaceholderText("Blank = 10% of the free height, max 0.5 m")
         self.support_combo = QComboBox()
@@ -127,6 +133,7 @@ class SheetPilePage(AnalysisPage):
         w_form.addRow("Retained height h (m)", self.h_field)
         w_form.addRow("Surface surcharge q (kPa)", self.q_field)
         w_form.addRow("Water table depth z_w (m)", self.water_field)
+        w_form.addRow("Excavation width (m)", self.width_field)
         w_form.addRow("Over-dig allowance (m)", self.overdig_field)
         w_form.addRow("Support condition", self.support_combo)
         w_form.addRow("Custom z_prop datum (m)", self.z_prop_field)
@@ -209,7 +216,7 @@ class SheetPilePage(AnalysisPage):
         self._guard_fields("sheet_pile", {
             "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field,
             "h_retained": self.h_field, "q": self.q_field, "z_w": self.water_field,
-            "overdig": self.overdig_field, "z_prop": self.z_prop_field,
+            "excavation_width": self.width_field, "overdig": self.overdig_field, "z_prop": self.z_prop_field,
         })
         self._push_status("Idle", "No sheet pile run yet.", None)
 
@@ -238,6 +245,7 @@ class SheetPilePage(AnalysisPage):
             "gamma": self.gamma_field.text(), "phi_k": self.phi_field.text(), "c_k": self.c_field.text(),
             "h_retained": self.h_field.text(), "q": self.q_field.text(),
             "z_w": self.water_field.text(), "overdig": self.overdig_field.text(), "z_prop": self.z_prop_field.text(),
+            "excavation_width": self.width_field.text(),
             "prop_type": self.support_combo.currentData(),
         }
 
@@ -255,8 +263,9 @@ class SheetPilePage(AnalysisPage):
         ):
             if key in state and state[key] is not None:
                 field.setText(str(state[key]))
-        overdig = state.get("overdig")   # absent in older projects
-        self.overdig_field.setText("" if overdig is None else str(overdig))
+        for key, field in (("overdig", self.overdig_field), ("excavation_width", self.width_field)):
+            value = state.get(key)       # absent in older projects
+            field.setText("" if value is None else str(value))
 
     def _push_status(self, status: str, summary: str, passes: bool | None) -> None:
         if self._status_callback:
@@ -274,7 +283,7 @@ class SheetPilePage(AnalysisPage):
         payload: dict = {
             **self._design_inputs(),
             "label": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Sheet Pile",
-            **self._numbers("gamma", "phi_k", "c_k", "h_retained", "q", "z_w", "overdig", "z_prop"),
+            **self._numbers("gamma", "phi_k", "c_k", "h_retained", "q", "z_w", "excavation_width", "overdig", "z_prop"),
             "prop_type": self.support_combo.currentData(),
             **({"z_prop": None} if self._is_cantilever() else {}),
             "project": self.project_field.text() or "GeoDesignApp",

@@ -58,7 +58,7 @@ from core.settlement        import (
     time_factor,
     STRIP_SETTLEMENT_ASPECT,
 )
-from core.foundation_check  import check_foundation_da1
+from core.foundation_check  import check_foundation_da1, with_moment
 from core.rankine_coulomb   import ka_rankine, kp_rankine
 from core.wall_analysis     import analyse_wall_da1
 from models.pile             import Pile, PileSoilLayer
@@ -92,8 +92,8 @@ def _seismic_limitations(kh, kv, surcharge):
         "irregular geometry, cyclic softening, displacement and soil-structure interaction.",
         "16.13.3-6: check resistance factors and stress basis independently. "
         "Seismic analysis uses entered characteristic strengths, not EC7 design strengths.",
-        "16.13.9-11: check topography ST and the seismic loads. Only one upward kv case "
-        "is run, not both vertical directions.",
+        "16.13.9-11: check topography ST and the seismic loads. "
+        + ("kv is run upward and downward and the lower factor is kept." if kv else "No vertical load is run (kv = 0)."),
     ]
     if not math.isclose(kv, 0.5 * kh, abs_tol=1e-9):
         notes.append("Supplied kv magnitude differs from 0.5 kh (16.13.11).")
@@ -485,7 +485,7 @@ def _surface_dict(found) -> dict | None:
     return dict(fos=round(found.fos, 4), surface=[[round(x, 6), round(y, 6)] for x, y in found.surface.points],
                 crack_used=found.crack is not None, theta_deg=solved.theta_deg,
                 force_residual=solved.force_residual, moment_residual=solved.moment_residual,
-                n_tested=found.n_tested, boundary_warning=found.boundary_warning)
+                n_tested=found.n_tested, boundary_warning=found.boundary_warning, slices_agree=found.stable)
 
 
 def _noncircular_method(found, method: str, limit: float) -> dict:
@@ -672,7 +672,7 @@ def run_foundation_analysis(params: dict) -> dict:
     EC7 DA1 bearing capacity + immediate settlement + (optional) consolidation.
 
     Required: gamma, phi_k, B (m), Df (m), Gk (kN or kN/m)
-    Optional: soil_name, c_k, L (m), e_B, e_L, Qk, Hk,
+    Optional: soil_name, c_k, L (m), e_B, e_L, Qk, Hk (along B), Hk_height (m above the base),
               Es_kpa (default 10000), nu (default 0.3), s_lim (m, default 0.025)
 
               Clay / consolidation inputs (all optional, all required together):
@@ -714,6 +714,8 @@ def run_foundation_analysis(params: dict) -> dict:
         Gk    = float(params["Gk"])
         Qk    = float(params.get("Qk", 0.0))
         Hk    = float(params.get("Hk", 0.0))
+        # Left out: calculated without the moment, and guards.method_limits withholds a PASS
+        height = None if params.get("Hk_height") in (None, "") else float(params["Hk_height"])
         Es    = float(params.get("Es_kpa", 10_000.0))
         nu    = float(params.get("nu", 0.3))
         s_lim = float(params.get("s_lim", 0.025))
@@ -722,10 +724,10 @@ def run_foundation_analysis(params: dict) -> dict:
         # q_net includes Qk — previously only Gk was used, under-predicting settlement.
         if not all(math.isfinite(x) for x in (fdn.B, fdn.Df, fdn.A_eff, Gk, Qk, Hk, Es, s_lim)):
             raise ValueError("Foundation dimensions, loads and stiffness must be finite.")
-        A_ref = fdn.A_eff
-        q_net_sls = (Gk + Qk) / A_ref
-        L_settle = fdn.L_eff or STRIP_SETTLEMENT_ASPECT * fdn.B_eff
-        imm = immediate_settlement(q_net=q_net_sls, B=fdn.B_eff, L=L_settle, E_s=Es, nu=nu)
+        sls = with_moment(fdn, Gk + Qk, Hk, height or 0.0, "Serviceability")
+        q_net_sls = (Gk + Qk) / sls.A_eff
+        L_settle = sls.L_eff or STRIP_SETTLEMENT_ASPECT * sls.B_eff
+        imm = immediate_settlement(q_net=q_net_sls, B=sls.B_eff, L=L_settle, E_s=Es, nu=nu)
 
         # ── Settlement path selection ──────────────────────────────────────
         # Path A (Sprint 5): multi-layer clay_layers list
@@ -766,8 +768,8 @@ def run_foundation_analysis(params: dict) -> dict:
 
             # Boussinesq stress at layer mid-point (Sprint 5 upgrade; replaces 2:1)
             from core.boussinesq import stress_below_centre
-            B_eff  = fdn.B_eff or fdn.B
-            L_eff  = fdn.L_eff or (B_eff * 50)   # strip → large L
+            B_eff  = sls.B_eff
+            L_eff  = sls.L_eff or (B_eff * 50)   # strip → large L
             z_mid  = H_lay / 2.0
             delta_sigma = stress_below_centre(q_net_sls, B_eff, L_eff, z_mid)
 
@@ -781,7 +783,7 @@ def run_foundation_analysis(params: dict) -> dict:
                 t_95 = time_to_consolidation(U=.95, H_dr=H_dr, cv=cv).t
 
         res = check_foundation_da1(
-            fdn, soil, Gk=Gk, Qk=Qk, Hk=Hk,
+            fdn, soil, Gk=Gk, Qk=Qk, Hk=Hk, Hk_height=height or 0.0,
             consolidation=consol, s_immediate_res=imm,
             clay_layers=clay_layers, s_lim=s_lim, factors=params["_basis"].factors,
         )
@@ -796,6 +798,8 @@ def run_foundation_analysis(params: dict) -> dict:
                         gG=c.gG, gQ=c.gQ,
                         Vd=round(c.Vd, 2), Rd=round(c.Rd, 2),
                         utilisation=round(c.utilisation, 3),
+                        e_B=round(abs(c.footing.e_B), 3), B_eff=round(c.footing.B_eff, 3),
+                        L_eff=None if fdn.is_strip else round(c.footing.L_eff, 3),
                         Hd=round(c.Hd, 2), R_slide=round(c.R_slide, 2),
                         sliding_utilisation=round(c.sliding_utilisation, 3),
                         bearing_passes=c.bearing_passes, sliding_passes=c.sliding_passes,
@@ -840,9 +844,10 @@ def run_foundation_analysis(params: dict) -> dict:
             version       = _VERSION,
             analysis_type = "foundation",
             errors        = [],
-            foundation    = dict(B=fdn.B, Df=fdn.Df, L=fdn.L,
-                                 B_eff=round(fdn.B_eff, 3),
-                                 A_eff=round(fdn.A_eff, 4)),
+            foundation    = dict(B=fdn.B, Df=fdn.Df, L=fdn.L, e_B=fdn.e_B, e_L=fdn.e_L,
+                                 B_eff=round(sls.B_eff, 3),
+                                 L_eff=None if fdn.is_strip else round(sls.L_eff, 3),
+                                 A_eff=round(sls.A_eff, 4)),
             soil          = dict(name=soil.name, gamma=soil.gamma,
                                  phi_k=soil.phi_k, c_k=soil.c_k),
             comb1         = _c(res.comb1),
@@ -858,7 +863,7 @@ def run_foundation_analysis(params: dict) -> dict:
             t_95_years        = round(t_95, 2) if t_95 is not None else None,
             t_target_U        = U_tgt,
             t_target_years    = round(t_95 * target_scale, 2) if t_95 is not None else None,
-            actions=dict(Gk=Gk, Qk=Qk, Hk=Hk),
+            actions=dict(Gk=Gk, Qk=Qk, Hk=Hk, Hk_height=height),
             elastic=dict(q_net=imm.q_net, B=imm.B, L=imm.L, Es=Es, nu=nu,
                          I_s=imm.I_s, rigid_factor=imm.rigid_factor),
             immediate_method  = imm.formula,
@@ -885,7 +890,8 @@ def run_wall_analysis(params: dict) -> dict:
 
     Required: gamma, phi_k, H_wall (m), B_base (m), B_toe (m)
     Optional: soil_name, c_k, t_stem_base, t_stem_top, t_base,
-              surcharge_kpa, gamma_found, phi_k_found, c_k_found
+              surcharge_kpa, gamma_found, phi_k_found, c_k_found,
+              cover_front (soil in front, ground surface to base underside, m; 0 if left out)
 
     Layered backfill: backfill_layers = [{soil_name, gamma, phi_k, c_k, depth_bottom}]
     from the top of the wall down, instead of gamma, phi_k and c_k. The last layer
@@ -946,6 +952,7 @@ def run_wall_analysis(params: dict) -> dict:
             shear_key_width      = float(params.get("shear_key_width", 0.0)),
             counterfort_spacing  = float(params.get("counterfort_spacing", 0.0)),
             counterfort_thickness= float(params.get("counterfort_thickness", 0.0)),
+            cover_front          = float(params.get("cover_front", 0.0) or 0.0),
         )
         q         = float(params.get("surcharge_kpa", 0.0))
         if not math.isfinite(q) or q < 0:
@@ -985,7 +992,7 @@ def run_wall_analysis(params: dict) -> dict:
             return dict(label=c.label,
                         ka=None if layered else round(c.ka, 4), Pa=round(c.Pa, 2), phi_d=c.phi_d, c_d=c.c_d,
                         ka_horizontal=None if layered else round(
-                            c.ka * math.cos(math.radians(wall.delta_wall)), 6),
+                            c.ka * math.cos(math.radians(wall.plane_friction)), 6),
                         sliding=_sl(c.sliding),
                         overturn=_ov(c.overturn),
                         base_press=_bp(c.base_press),
@@ -1031,14 +1038,16 @@ def run_wall_analysis(params: dict) -> dict:
                                  t_base=wall.t_base,
                                  wall_type=wall.wall_type,
                                  shear_key_depth=wall.shear_key_depth,
-                                 counterfort_spacing=wall.counterfort_spacing),
+                                 counterfort_spacing=wall.counterfort_spacing,
+                                 counterfort_thickness=wall.counterfort_thickness,
+                                 cover_front=wall.cover_front),
             Ka            = None if layered else round(res.comb1.ka, 4),
             Kp            = None if layered else round(kp_rankine(backfill.phi_k), 4),
             comb1         = _c(res.comb1),
             comb2         = _c(res.comb2),
             equ_overturn  = equ_dict,
-            surcharge_kpa = q, delta_wall=wall.delta_wall,
-            active_model = "Coulomb" if wall.delta_wall or wall.beta_backfill else "Rankine",
+            surcharge_kpa = q, delta_wall=wall.delta_wall, plane_friction=wall.plane_friction,
+            active_model = "Coulomb" if wall.plane_friction or wall.beta_backfill else "Rankine",
             stem          = dict(
                 ka      = None if layered else round(res.stem.ka,    4),
                 phi_d   = None if layered else round(res.stem.phi_d, 3),
@@ -1477,6 +1486,9 @@ def run_sheet_pile_analysis(params: dict) -> dict:
         z_w          float  Depth to water table from top of retained soil (m).
                             None / omitted = dry analysis. When given, water
                             also stands at excavation level in front.
+        excavation_width  float  Width of the excavation (m). Not used in the
+                            calculation, but with water a PASS needs it: see
+                            guards.method_limits.
         overdig      float  Unplanned excavation allowance (m). Omitted =
                             10 % of the height below the prop (of the whole
                             height for a cantilever), max 0.5 m.
@@ -1495,7 +1507,9 @@ def run_sheet_pile_analysis(params: dict) -> dict:
         Ka_k, Kp_k      float
         comb1, comb2    dict  — per-combination results
         governing       str   — 'DA1-C1' or 'DA1-C2'
+        governing_combination  str — the same, or 'HYD heave' if that sets the depth
         d_design        float
+        heave           dict {d_min, utilisation}, or None without water
         T_design        float  prop force (kN/m); 0 for a cantilever
         M_max_design    float  max bending moment (kN·m/m)
         z_Mmax_design   float  depth of M_max below the prop, or below the
@@ -1556,6 +1570,7 @@ def run_sheet_pile_analysis(params: dict) -> dict:
                 "d0":        None if c.d0 is None else round(c.d0, 4),
                 "d_extra":   None if c.d_extra is None else round(c.d_extra, 4),
                 "R_toe":     None if c.R_toe is None else round(c.R_toe, 4),
+                "water_case": c.water_case,
             }
 
         diagram = [
@@ -1593,7 +1608,11 @@ def run_sheet_pile_analysis(params: dict) -> dict:
             "comb1":          _comb_dict(res.comb1),
             "comb2":          _comb_dict(res.comb2),
             "governing":      res.governing.label,
-            "governing_combination": res.governing.label,
+            "governing_combination": res.depth_case,
+            "heave": None if res.d_heave is None else {
+                "d_min": round(res.d_heave, 4), "utilisation": round(res.heave_use, 4)},
+            "excavation_width": None if params.get("excavation_width") in (None, "")
+                                else float(params["excavation_width"]),
             "d_design":       round(res.d_design, 4),
             "T_design":       round(res.T_design, 4),
             "M_max_design":   round(res.M_max_design, 4),
@@ -1769,12 +1788,20 @@ def run_slope_analysis(params: dict) -> dict:
         sr = grid_search(slope, **search)
         seismic_sr = seismic_surface = None
         if tbdy2018["enabled"]:
-            seismic_sr = grid_search(slope, **search, kh=kh, kv=kv)
+            # Both vertical directions, positive upward (TBDY 2018, 16.13.9). Each check keeps its own lower factor.
+            directions = {"upward": kv, "downward": -kv} if kv else {"none": 0.0}
+            seismic_runs = {name: grid_search(slope, **search, kh=kh, kv=value) for name, value in directions.items()}
+            seismic_direction = min(seismic_runs, key=lambda name: seismic_runs[name].fos_min)
+            seismic_sr = seismic_runs[seismic_direction]
+            seismic_edge = next((run.boundary_warning for run in seismic_runs.values() if run.boundary_warning), None)
             if noncircular:
                 from core.noncircular import search_noncircular
-                seismic_surface = search_noncircular(
-                    slope, **ground, ru=ru, kh=kh, kv=kv, crack=crack, circle=seismic_sr.critical_circle,
+                surface_runs = {name: search_noncircular(
+                    slope, **ground, ru=ru, kh=kh, kv=value, crack=crack, circle=seismic_runs[name].critical_circle,
                     model_floor=seismic_sr.search_zone["model_floor"], num_slices=max(40, ns))
+                    for name, value in directions.items()}
+                surface_direction = min(surface_runs, key=lambda name: surface_runs[name].fos if surface_runs[name] else math.inf)
+                seismic_surface = surface_runs[surface_direction]
         factors = params["_basis"].factors
         factor = factors.a2_q if surcharge["surcharge_type"] == "variable" else 1.0
         ver = verify_slope_da1(slope, **search, surcharge_factor=factor, factors=factors,
@@ -1844,6 +1871,14 @@ def run_slope_analysis(params: dict) -> dict:
         static_noncircular = _noncircular_method(static_surface, "Spencer (1967), non-circular", STATIC_BISHOP_MIN_FOS)
         seismic_noncircular = _noncircular_method(
             seismic_surface, "Spencer (1967) pseudo-static, non-circular", EARTHQUAKE_BISHOP_MIN_FOS)
+        if seismic_surface:
+            seismic_noncircular.update(vertical_direction=surface_direction, fos_by_direction={
+                name: round(found.fos, 4) if found else None for name, found in surface_runs.items()})
+            # A doubt about either direction is a doubt about the lower value
+            runs = [found for found in surface_runs.values() if found]
+            seismic_noncircular.update(
+                boundary_warning=next((found.boundary_warning for found in runs if found.boundary_warning), None),
+                slices_agree=all(found.stable for found in runs))
         overall_passes = overall_passes and all(m.get("passes", True) for m in (static_noncircular, seismic_noncircular))
 
         static_circle = dict(cx=circ.cx, cy=circ.cy, r=circ.r, span=list(circ.span), crack_x=sr.crack_x)
@@ -1866,9 +1901,12 @@ def run_slope_analysis(params: dict) -> dict:
         if seismic_sr is not None:
             sc = seismic_sr.critical_circle
             seismic_circle = dict(cx=sc.cx, cy=sc.cy, r=sc.r, span=list(sc.span), crack_x=seismic_sr.crack_x)
+            by_direction = {name: round(run.fos_min, 4) for name, run in seismic_runs.items()}
             seismic_method = dict(
                 enabled=True,
                 method="Bishop Simplified pseudo-static, TBDY 2018 check",
+                vertical_direction=seismic_direction,
+                fos_by_direction=by_direction,
                 fos=round(seismic_sr.fos_min, 4),
                 passes=seismic_passes,
                 min_fos_required=EARTHQUAKE_BISHOP_MIN_FOS,
@@ -1894,9 +1932,13 @@ def run_slope_analysis(params: dict) -> dict:
                 note=TBDY2018_NOTE,
                 source=TBDY2018_SOURCE,
                 compliance_status="NOT ASSESSED",
-                vertical_pair_checked=False,
+                vertical_pair_checked=kv > 0,
+                vertical_direction=seismic_direction,
+                fos_by_direction=by_direction,
                 scope_limitations=_seismic_limitations(kh, kv, surcharge),
-                inertia_model="Downslope kh at soil centroid; upward kv. Surcharge is vertical only.",
+                inertia_model="Downslope kh at soil centroid" + (
+                    "; kv upward {upward:.4f}, downward {downward:.4f}, lower kept".format(**by_direction) if kv else
+                    "; no vertical load") + ". Surcharge is vertical only.",
             )
 
         checks = [("static_bishop", fos_char_circular, STATIC_BISHOP_MIN_FOS)]
@@ -1993,7 +2035,7 @@ def run_slope_analysis(params: dict) -> dict:
             method=sr.best_fos_result.method,
             n_circles_tested=sr.n_circles_tested,
             boundary_warning=sr.boundary_warning,
-            seismic_boundary_warning=seismic_sr.boundary_warning if seismic_sr else None,
+            seismic_boundary_warning=seismic_edge if seismic_sr else None,
             search_zone=dict(sr.search_zone),
             search_diagnostics=dict(sr.search_diagnostics),
             search_surface=dict(

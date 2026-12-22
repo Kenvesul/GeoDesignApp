@@ -124,6 +124,7 @@ def test_earthquake_is_independent_of_annex_and_not_an_approval():
     half = run("slope", profile(), kv=.075, surcharge_type="permanent", SDS=1.1)
     assert half["surcharge_factor_c2"] == 1.0
     assert half["standards"]["TBDY2018"]["kh"] == .15
+    assert half["standards"]["TBDY2018"]["vertical_pair_checked"]
     assert not any("0.5 kh" in s for s in half["warnings"])
     assert not run("slope", profile(), tbdy2018_enabled=False, kh=0)["standards"]["TBDY2018"]["enabled"]
 
@@ -135,7 +136,7 @@ def test_settlement_and_pressure_model_are_traceable():
     assert r["s_consolidation_mm"] == pytest.approx(sum(c["s_c_mm"] for c in layers), abs=.005)
     lines = " ".join(r["calculation_basis"]["lines"])
     assert "Layer 2: H=3 m" in lines and "cv=1 m2/year" in lines and "target U=0.95" in lines
-    assert "Coulomb active pressure" in " ".join(run("wall", delta_wall=5)["calculation_basis"]["lines"])
+    assert "Coulomb active pressure" in " ".join(run("wall", delta_wall=5, beta_backfill=5)["calculation_basis"]["lines"])
     assert "Rankine active pressure" in " ".join(run("wall")["calculation_basis"]["lines"])
 
 

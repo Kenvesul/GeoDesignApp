@@ -44,7 +44,8 @@ from docx.oxml import OxmlElement
 
 from core.design_basis import AI_LABEL
 from exporters import verdict
-from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows
+from exporters.footing_rows import footing_load_rows
+from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
 from exporters.wall_rows import ka_text, wall_input_rows
 
 if TYPE_CHECKING:
@@ -605,8 +606,7 @@ def generate_foundation_report_docx(
         ("Width B",             f"{f['B']:.2f}",               "m"),
         ("Length L",            str(f["L"]) if f["L"] else "∞ (strip)", "m"),
         ("Embedment Df",        f"{f['Df']:.2f}",              "m"),
-        ("Effective width B'",  f"{f['B_eff']:.3f}",           "m"),
-        ("Effective area A'",   f"{f['A_eff']:.4f}",           "m²/m"),
+        *footing_load_rows(analysis),
     ]
     tbl = doc.add_table(rows=1 + len(inp_rows), cols=3)
     tbl.style = "Table Grid"
@@ -896,8 +896,7 @@ def generate_sheet_pile_report_docx(
         ("Wall label", wall.get("label", "Sheet Pile"), ""),
         ("Retained height h", f"{wall.get('h_retained', '—')}", "m"),
         *support_rows(analysis),
-        ("Water depth behind wall", "dry both sides" if wall.get("z_w") is None
-         else f"{wall['z_w']} (front at excavation level)", "m"),
+        *water_rows(analysis),
         ("Over-dig allowance, included in d_min", f"{wall.get('overdig', 0):.2f}", "m"),
         ("γ_G / γ_Q / γ_φ  C1; C2", "; ".join(
             f"{c.get('gamma_G', '—')} / {c.get('gamma_Q', '—')} / {c.get('gamma_phi', '—')}"
@@ -951,6 +950,8 @@ def generate_sheet_pile_report_docx(
             _set_cell_borders(cell)
     doc.add_paragraph()
 
+    doc.add_paragraph(f"Design embedment {analysis.get('d_design', '—')} m, set by "
+                      f"{analysis.get('governing_combination') or analysis.get('governing', '—')}.")
     doc.add_paragraph(f"M_max,d (kN·m/m): largest value {analysis.get('M_max_design', '—')}, "
                       f"{analysis.get('z_Mmax_design', '—')} m below the {moment_level(analysis)}.")
     _section_heading(doc, "3.  Verdict")

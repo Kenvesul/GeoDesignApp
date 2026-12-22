@@ -234,17 +234,21 @@ SHEETS = [
 
 @pytest.mark.parametrize("params,prop,overdig", SHEETS)
 def test_sheet_pile_balances_when_integrated_from_scratch(params, prop, overdig):
-    """At the reported depth and prop force, net force and moment about the prop vanish."""
+    """At the reported depth the moment about the prop vanishes. T and M are the largest of still water and seepage."""
     out, n = api.run_sheet_pile_analysis(params), 20000
     assert out["wall"]["overdig"] == pytest.approx(overdig)
     h, g, q, z_w = params["h_retained"], params["gamma"], params.get("q", 0), params.get("z_w")
     dig = h + overdig
     for key, g_g, g_q, g_phi in COMBINATIONS:
         ka = rankine(design(params["phi_k"], g_phi))
+        flowing = out[key]["water_case"] == "seepage"
+        assert flowing == (z_w is not None)
+        d = out[key]["d_min"] - overdig
+        lost = GW * (dig - z_w) / 2 if flowing else 0      # half the head on each side of the toe
 
         def net(z):
-            back = 0 if z_w is None else GW * max(0, z - z_w)
-            front = 0 if z_w is None else GW * max(0, z - dig)
+            back = 0 if z_w is None else max(0, z - z_w) * (GW - lost / (dig + d - z_w))
+            front = 0 if z_w is None else max(0, z - dig) * (GW + lost / d)
             passive = (g * (z - dig) - front) / ka + front if z > dig else 0
             return g_g * (ka * (g * z - back) + back - passive) + g_q * ka * q
 
@@ -252,12 +256,13 @@ def test_sheet_pile_balances_when_integrated_from_scratch(params, prop, overdig)
         dz = toe / n
         points = [(i + .5) * dz for i in range(n)]
         loads = [net(z) * dz for z in points]
-        assert sum(loads) == pytest.approx(out[key]["T_k"], rel=.002)
+        force = sum(loads)
+        assert force == pytest.approx(out[key]["T_k"], rel=.002) if z_w is None else force <= out[key]["T_k"] * 1.002
         scale = sum(abs(p) * z for p, z in zip(loads, points))
         assert abs(sum(p * (z - prop) for p, z in zip(loads, points))) < 1e-4 * scale
         shear = moment = peak = 0
         for z, load in zip(points, loads):
-            shear += load - (out[key]["T_k"] if z - dz / 2 <= prop < z + dz / 2 else 0)
+            shear += load - (force if z - dz / 2 <= prop < z + dz / 2 else 0)
             moment += shear * dz
             peak = max(peak, abs(moment))
         assert out[key]["M_max"] == pytest.approx(peak, rel=.005)
@@ -276,4 +281,4 @@ def test_sheet_pile_overdig_override_and_warnings():
 def test_sheet_pile_water_assumption_is_stated():
     dry, wet = (api.run_sheet_pile_analysis(SHEETS[i][0])["warnings"] for i in (0, 1))
     assert any("both sides assumed dry" in w for w in dry)
-    assert any("hydraulic heave are not checked" in w for w in wet)
+    assert any("less permeable layer" in w and "not checked" in w for w in wet)

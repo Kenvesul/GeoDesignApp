@@ -236,7 +236,8 @@ class SlopePage(AnalysisPage):
         eq_form.addRow("FS", self.fs_field)
         eq_form.addRow("Ground class", self.ground_class_combo)
         eq_form.addRow("Horizontal kh", self.kh_field)
-        eq_form.addRow("Vertical kv", self.kv_field)
+        self.kv_field.setToolTip("Enter the size only. It is run upward and downward, and the lower factor is kept.")
+        eq_form.addRow("Vertical kv (±)", self.kv_field)
         left_layout.addWidget(self.seismic_grp)
 
         # 6. Search Zone & Grid Settings

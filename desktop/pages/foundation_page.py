@@ -35,19 +35,19 @@ FOUNDATION_PRESETS = {
     "EC7 Strip Footing — Medium Sand (2 m)": {
         "gamma": 18.0, "phi_k": 30.0, "c_k": 0.0,
         "B": 2.0, "L": "", "Df": 1.0, "e_B": 0.0, "e_L": 0.0,
-        "Gk": 200.0, "Qk": 80.0, "Hk": 0.0,
+        "Gk": 200.0, "Qk": 80.0, "Hk": 0.0, "Hk_height": "",
         "Es_kpa": 15000.0, "nu": 0.3, "s_lim": 0.025, "consol_enabled": False,
     },
     "Rectangular Pad 2×3 m + Eccentric Load": {
         "gamma": 19.0, "phi_k": 33.0, "c_k": 0.0,
         "B": 2.0, "L": 3.0, "Df": 1.2, "e_B": 0.15, "e_L": 0.10,
-        "Gk": 650.0, "Qk": 220.0, "Hk": 45.0,
+        "Gk": 650.0, "Qk": 220.0, "Hk": 45.0, "Hk_height": 1.2,
         "Es_kpa": 22000.0, "nu": 0.3, "s_lim": 0.025, "consol_enabled": False,
     },
     "Pad on Clay — Bearing + Terzaghi Consolidation": {
         "gamma": 19.0, "phi_k": 24.0, "c_k": 15.0,
         "B": 2.5, "L": 2.5, "Df": 1.2, "e_B": 0.0, "e_L": 0.0,
-        "Gk": 400.0, "Qk": 120.0, "Hk": 0.0,
+        "Gk": 400.0, "Qk": 120.0, "Hk": 0.0, "Hk_height": "",
         "Es_kpa": 12000.0, "nu": 0.35, "s_lim": 0.050,
         "consol_enabled": True, "H_layer": 4.0, "Cc": 0.25, "Cs": 0.05,
         "e0": 0.85, "sigma_v0": 60.0, "sigma_pc": 90.0, "cv": 2.5,
@@ -123,6 +123,10 @@ class FoundationPage(AnalysisPage):
         self.gk_field = QLineEdit("200.0")
         self.qk_field = QLineEdit("80.0")
         self.hk_field = QLineEdit("0.0")
+        self.hk_height_field = QLineEdit("")
+        self.hk_height_field.setPlaceholderText("Needed if Hk is not 0")
+        self.hk_height_field.setToolTip("Hk acts along the width B. Its moment, Hk times this height, is added\n"
+                                        "to the eccentricity e_B, which is for the vertical loads only.")
         g_form.addRow("Width B (m)", self.b_field)
         g_form.addRow("Length L (m)", self.l_field)
         g_form.addRow("Embedment Df (m)", self.df_field)
@@ -130,7 +134,8 @@ class FoundationPage(AnalysisPage):
         g_form.addRow("Eccentricity e_L (m)", self.el_field)
         g_form.addRow("Permanent Gk (kN or kN/m)", self.gk_field)
         g_form.addRow("Variable Qk (kN or kN/m)", self.qk_field)
-        g_form.addRow("Horizontal Hk (kN or kN/m)", self.hk_field)
+        g_form.addRow("Horizontal Hk along B (kN or kN/m)", self.hk_field)
+        g_form.addRow("Height of Hk above base (m)", self.hk_height_field)
         left_layout.addWidget(geom_grp)
 
         # Elastic settlement group
@@ -243,6 +248,7 @@ class FoundationPage(AnalysisPage):
             "gamma": self.gamma_field, "phi_k": self.phi_field, "c_k": self.c_field,
             "B": self.b_field, "L": self.l_field, "Df": self.df_field, "e_B": self.eb_field, "e_L": self.el_field,
             "Gk": self.gk_field, "Qk": self.qk_field, "Hk": self.hk_field,
+            "Hk_height": self.hk_height_field,
             "Es_kpa": self.es_field, "nu": self.nu_field, "s_lim": self.s_lim_field,
             "H_layer": self.h_layer_field, "Cc": self.cc_field, "Cs": self.cs_field, "e0": self.e0_field,
             "sigma_v0": self.sv0_field, "sigma_pc": self.spc_field, "cv": self.cv_field,
@@ -267,6 +273,7 @@ class FoundationPage(AnalysisPage):
             "B": self.b_field.text(), "L": self.l_field.text(), "Df": self.df_field.text(),
             "e_B": self.eb_field.text(), "e_L": self.el_field.text(),
             "Gk": self.gk_field.text(), "Qk": self.qk_field.text(), "Hk": self.hk_field.text(),
+            "Hk_height": self.hk_height_field.text(),
             "Es_kpa": self.es_field.text(), "nu": self.nu_field.text(), "s_lim": self.s_lim_field.text(),
             "consol_enabled": self.consol_grp.isChecked(),
             "H_layer": self.h_layer_field.text(), "Cc": self.cc_field.text(),
@@ -283,6 +290,7 @@ class FoundationPage(AnalysisPage):
             ("B", self.b_field), ("L", self.l_field), ("Df", self.df_field),
             ("e_B", self.eb_field), ("e_L", self.el_field),
             ("Gk", self.gk_field), ("Qk", self.qk_field), ("Hk", self.hk_field),
+            ("Hk_height", self.hk_height_field),
             ("Es_kpa", self.es_field), ("nu", self.nu_field), ("s_lim", self.s_lim_field),
             ("H_layer", self.h_layer_field), ("Cc", self.cc_field), ("Cs", self.cs_field),
             ("e0", self.e0_field), ("sigma_v0", self.sv0_field),
@@ -308,7 +316,7 @@ class FoundationPage(AnalysisPage):
             **self._design_inputs(),
             "soil_name": self.soil_picker.currentText() if self.soil_picker.currentIndex() > 0 else "Soil",
             **self._numbers("gamma", "phi_k", "c_k", "B", "L", "Df", "e_B", "e_L",
-                            "Gk", "Qk", "Hk", "Es_kpa", "nu", "s_lim"),
+                            "Gk", "Qk", "Hk", "Hk_height", "Es_kpa", "nu", "s_lim"),
             "project": self.project_field.text() or "GeoDesignApp",
             "job_ref": self.job_ref_field.text(),
             "calc_by": self.calc_by_field.text(),

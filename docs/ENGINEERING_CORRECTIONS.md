@@ -267,11 +267,40 @@ to the soil weight. For drained soil that equals dividing cohesion by 1.35. In
 18 trial slopes (13 published) the result stayed 3% to 23% above Combination 2,
 so Combination 2 governed. Kept as a question for the reviewing engineer.
 
-**Still open.** EQU overturning keeps characteristic soil strength; whether 1.25
-should apply needs the standard. Water behind retaining walls, seepage and
-hydraulic heave are not modelled. For the later [TBDY 2018 slope clause comparison and limits on
+**Still open.** Water behind retaining walls is not modelled. EQU overturning,
+seepage and heave were changed later, see the next section. For the later [TBDY 2018 slope clause comparison and limits on
 national factors](CALCULATION_BASIS.md), see Phase 4. All open decisions are in
 [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).
+
+## Corrections after the December audit
+
+Seven findings made results look safer than they are. Recalculate footings with
+e_L or Hk, walls with a heel and friction or counterforts, sheet piles with water,
+and slopes with kv or deep clay.
+
+| # | Before | Now | Effect in a trial case |
+|---|---|---|---|
+| 1 | Footing: the side along B was always taken as the effective width | The shorter effective side is used for shape factors and the width term. Hk still acts along B | 2 x 2 m, e_L = 0.8 m, C2: 711 kN PASS is now 316 kN FAIL, the same as for e_B = 0.8 m |
+| 2 | Footing: Hk had no overturning moment and no message | Height of Hk above the base is an input. Hd x height is added to e_B in every load case. Blank withholds a PASS | 2 x 3 m, Hk = 60 kN at 3 m: use rises from 0.18 to 0.43. Orr Example 2 can now be run on the screen |
+| 3 | Counterforts and soil filled the same space, and ribs had full height over the whole heel | Triangular ribs that replace soil | Resisting moment was 8 to 16% too high |
+| 4 | Wall friction reduced the pressure on the vertical plane above the heel | With a heel, friction is at most the ground slope. Without a heel, the entered value | Of 24 trial walls that passed with 20 degrees, 15 did not pass without it |
+| 5 | The slab thickness always counted as soil cover in front | Cover in front is an input. Blank counts none | Orr Example 5 bearing: within 0.4% of the source when its 0.75 m is entered |
+| 6 | EQU overturning used the characteristic soil strength | tan(phi') divided by 1.25 (Table A.2) | In 473 trial walls this row failed 51 times more. The overall result did not change |
+| 7 | Sheet pile with water: still water only, heave not checked | Solved for still water and for seepage, the larger depth, force and moment count. Heave check with Table A.17 | 6 m wall, propped, light sand: 6.9 m is now 8.8 m. The old depth reached 103% in the heave check |
+| 8 | Earthquake check of slopes: upward kv only | Upward and downward, the lower factor counts, also for non-circular surfaces | Clay slope, kh 0.15, kv 0.075: 0.778 upward, 0.709 downward |
+| 9 | Non-circular check in deep clay drifted with the number of slices | Tension between slices is limited to 2c'²/(γF²), which cohesion can carry. The result is recalculated with twice the slices; a change above 2% withholds a PASS | 10 m slope, 40 m of clay below the toe, 40/60/80/120 slices: 0.99/0.80/0.81/0.94. Now 1.09 for all |
+
+**Sheet pile water.** Half of the head difference is lost on each side of the toe.
+A separate flow calculation (`verification/flow.py`) gives a mean head of 0.29 to
+0.38 of the difference in front of the wall if the excavation is 4 times as wide as
+the wall is deep below it, and up to about 0.5 with horizontal permeability 4 times
+the vertical. In a
+narrower excavation the upward flow is stronger and a PASS is withheld. In 324
+propped trial walls the depth grew by 4 to 34%. Uniform ground is assumed. Uplift
+of a less permeable layer is not checked.
+
+**Older projects** open as before. A saved National Annex gets the EN values for the
+three new factors, and a message names them.
 
 ## Release gate
 

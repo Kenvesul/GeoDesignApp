@@ -346,10 +346,18 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            self.load_project_state(project_file.read(Path(path)))
+            data = project_file.read(Path(path))
+            self.load_project_state(data)
             self._project_path = Path(path)
             self.setWindowTitle(f"GeoDesignApp — {self._project_path.name}")
             self.statusBar().showMessage(f"Loaded project from {self._project_path}")
+            added = project_file.missing_factors(data)
+            if added:
+                QMessageBox.warning(
+                    self, "Check National Annex",
+                    "This project was saved before these design factors existed: "
+                    + ", ".join(f"{key} = {value:g}" for key, value in added.items())
+                    + ".\nThe EN values were filled in. Check them under Analysis > National Annex.")
         except Exception as exc:
             self._project_error("Open", exc)
 
@@ -388,7 +396,7 @@ class MainWindow(QMainWindow):
                 "Wall": {
                     "gamma": 18.0, "phi_k": 30.0, "c_k": 0.0,
                     "H_wall": 4.0, "B_base": 3.0, "B_toe": 0.8,
-                    "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5,
+                    "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5, "cover_front": 0.5,
                     "surcharge_kpa": 10.0, "wall_type": "cantilever",
                 },
                 "Pile": {
@@ -469,7 +477,7 @@ class MainWindow(QMainWindow):
             f"M2 tan(phi)/c/cu: {values['m2_phi']}/{values['m2_c']}/{values['m2_cu']}.\n"
             "Review all applied factors under Analysis > National Annex.\n\n"
             "Slope targets: static 1.30; DA1 circular 1.00; seismic screening 1.10.\n"
-            "TBDY 2018 compliance is not assessed. Only the supplied kh and upward kv case is run."
+            "TBDY 2018 compliance is not assessed. The supplied kh is run with kv upward and downward."
         )
         message.exec()
 

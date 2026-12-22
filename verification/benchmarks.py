@@ -42,7 +42,7 @@ from models.wall_geometry import RetainingWall
 
 from . import ec7
 from .reference import (
-    arc_corners, cantilever, circle_methods, lowest_ordinary, rankine_cantilever, root, sheet, surface_spencer, sweep,
+    arc_corners, cantilever, circle_methods, lowest_ordinary, root, sheet, surface_spencer, sweep, wet_cantilever,
 )
 from .slopes import case_inputs, reflect
 
@@ -101,7 +101,7 @@ class Row(NamedTuple):
 # Published examples the app cannot run. Not counted as evidence.
 NOT_COVERED = (
     ("Orr Example 4, piles from load tests", f"{ORR}#page=21", "No correlation factors for load tests."),
-    ("Orr Example 7, anchored quay wall", f"{ORR}#page=33", "No tidal lag or seepage around the toe."),
+    ("Orr Example 7, anchored quay wall", f"{ORR}#page=33", "No water in front above the excavation level, and no tidal lag."),
     ("JRC A.3.5, consolidation of a layered clay", f"{JRC}#page=126",
      "Stress and compressibility are read from graphs, so the case cannot be repeated from numbers."),
     ("ACADS 1(c) and 1(d)", f"{SLIDE1}#page=16", "Sloping soil layers."),
@@ -165,6 +165,15 @@ def footings():
                   f"{_name(key)} width needed, {'light' if light else 'heavy'} load, m",
                   width, reference, app, reference)
 
+    # The same pad on the screen, at the width the source needs. Its design value of resistance equals the load there.
+    for key, width in (("comb1", 3.46), ("comb2", 3.98)):
+        out = foundation(B=width, L=width, Df=.8, gamma=20, phi_k=32, Gk=3000 + 24*.8*width**2, Qk=1400, Hk=400,
+                         Hk_height=4.8)[key]
+        loads = [(actions(width, key, light)[0], spare(width, key, light, False)) for light in (True, False)]
+        use = max(v/(v + margin) for v, margin in loads)
+        yield Row("Footing", "Orr Example 2, pad with inclined load", f"{ORR}#page=15", "screen",
+                  f"{_name(key)} bearing utilisation at {width} m", 1.0, use, out["utilisation"], use)
+
     for key, resistance in (("comb1", 15320.80), ("comb2", 5676.52)):
         phi = ec7.design_phi(38, ec7.COMBINATIONS[key]["phi"])
         reference = 1.5*21.4*ec7.bearing(1.5, 21.4, 0, 8.69, phi)
@@ -190,14 +199,16 @@ def footings():
 
 def walls():
     args, soils = (6, 3.9, .95, .7, .8, 19, 32.5, 20, 5), dict(phi_found=32.5, gamma_found=19)
+    soils["embed"] = .8
     source = dict(soils, concrete=25, base_friction=30)
     backfill = Soil("JRC", 19, 32.5, 0)
     engine = analyse_wall_da1(
         RetainingWall(h_wall=6, b_base=3.9, b_toe=.95, t_stem_base=.7, t_stem_top=.7, t_base=.8,
-                      delta_wall=20, beta_backfill=20, gamma_concrete=25, delta_base=30),
+                      delta_wall=20, beta_backfill=20, gamma_concrete=25, delta_base=30, cover_front=.8),
         backfill, backfill, surcharge=UniformSurcharge(q=5))
     screen = _ok(api.run_wall_analysis, gamma=19, phi_k=32.5, H_wall=6, B_base=3.9, B_toe=.95,
-                 t_stem_base=.7, t_stem_top=.7, t_base=.8, beta_backfill=20, surcharge_kpa=5, delta_wall=20)
+                 t_stem_base=.7, t_stem_top=.7, t_base=.8, beta_backfill=20, surcharge_kpa=5, delta_wall=20,
+                 cover_front=.8)
     row = partial(Row, "Retaining wall", "JRC A.4, T-shaped wall", f"{JRC}#page=130")
     for key, thrust, sliding, bearing in (("comb1", 274.6, 413.9, 1.25), ("comb2", 274.7, 321.6, 2.30)):
         light, heavy = (ec7.wall(*args, key, heavy=h, **source) for h in (False, True))
@@ -231,12 +242,12 @@ def walls():
     for key, b, ka, friction, thrust, sliding, shear, moment in (
             ("comb1", 3.85, .26, 30, 271.70, 393.56, 178.7, 417.5),
             ("comb2", 5.03, .35, 24.79, 306.51, 411.40, 184.5, 436.3)):
-        args, soils = (6.35, b, 0, .4, .4, 20, 38, 20, 15), dict(phi_found=34, gamma_found=19)
-        theirs = ec7.wall(*args, key, base_friction=friction, concrete=25, embed=.75, ka_h=ka, **soils)
+        args, soils = (6.35, b, 0, .4, .4, 20, 38, 20, 15), dict(phi_found=34, gamma_found=19, embed=.75)
+        theirs = ec7.wall(*args, key, base_friction=friction, concrete=25, ka_h=ka, **soils)
         plain = ec7.wall(*args, key, **soils)
         out = _ok(api.run_wall_analysis, gamma=20, phi_k=38, H_wall=6.35, B_base=b, B_toe=0, t_stem_base=.4,
                   t_stem_top=.4, t_base=.4, beta_backfill=20, delta_wall=20, surcharge_kpa=15,
-                  gamma_found=19, phi_k_found=34, c_k_found=0)
+                  gamma_found=19, phi_k_found=34, c_k_found=0, cover_front=.75)
         ours, stem = out[key], out["stem"]["design"][key]
         yield row(f"{_name(key)} horizontal thrust, kN/m", thrust, theirs["H"], ours["sliding"]["H_drive"], plain["H"])
         yield row(f"{_name(key)} sliding resistance, kN/m", sliding, theirs["R_sliding"],
@@ -244,8 +255,7 @@ def walls():
                   "The app uses 2/3 of the design friction angle under the base (source: 30°, factored in C2).")
         yield row(f"{_name(key)} bearing utilisation", 1.0, theirs["bearing_use"], ours["bearing"]["utilisation"],
                   ec7.worst_wall(*args, key, **soils)["bearing_use"], "high",
-                  "The app counts only the slab thickness as soil cover in front (source: 0.75 m) and "
-                  "also checks the surcharge standing on the heel.")
+                  "The app also checks the surcharge standing on the heel.")
         yield row(f"{_name(key)} stem design shear, kN/m", shear, theirs["stem_V"], stem["V_Ed"], plain["stem_V"])
         yield row(f"{_name(key)} stem design moment, kNm/m", moment, theirs["stem_M"], stem["M_Ed"], plain["stem_M"])
 
@@ -261,7 +271,7 @@ def walls():
         yield row("active thrust, kN/m", thrust, force, out["comb1"]["Pa"], force)
         if arm:       # Exercise 2 prints "about 2.0 m", but its own numbers give 2.08 m
             yield row("height of the thrust, m", arm, moment/force,
-                      out["equ_overturn"]["MO_perm_char"]/out["comb1"]["Pa"], moment/force)
+                      out["comb1"]["overturn"]["MO"]/1.35/out["comb1"]["Pa"], moment/force)
 
 
 # ── Sheet piles ────────────────────────────────────────────────────────────────
@@ -298,16 +308,16 @@ def sheet_piles():
 def _cantilevers():
     """Walls without a prop."""
     screen = _ok(api.run_sheet_pile_analysis, h_retained=3, phi_k=37, gamma=20, q=10, z_w=1.5, prop_type="cantilever")
-    cause = ("The screen has no wall friction (Rankine) and hydrostatic water. The source uses friction of 2/3 φ' and "
-             "lets the water pressure fall along the seepage path.")
+    cause = ("The screen has no wall friction (Rankine). The source uses friction of 2/3 φ'. The app also designs for "
+             "still water if that is worse, and loses half the head on each side of the toe.")
     for key, page, ka, kp, depth, moment in (("comb1", 31, .21, 8.6, 3.40, 128), ("comb2", 31, .27, 5.5, 4.73, 163)):
         f = ec7.COMBINATIONS[key]
         reading = ec7.orr_cantilever(ka, kp, f["g"], f["q"])
-        check = rankine_cantilever(3, 20, ec7.design_phi(37, f["phi"]), 10, 1.5, f["g"], f["q"], overdig=.3)
+        check, largest = wet_cantilever(3, 20, ec7.design_phi(37, f["phi"]), 10, 1.5, f["g"], f["q"], .3)
         row = partial(Row, "Sheet pile", "Orr Example 6, cantilever wall", f"{ORR}#page={page}", "screen")
         yield row(f"{_name(key)} depth below the planned level, m", depth, reading[0], screen[key]["d_min"],
                   check["d_min"], "high", cause)
-        yield row(f"{_name(key)} bending moment, kNm/m", moment, reading[1], screen[key]["M_max"], check["M_max"],
+        yield row(f"{_name(key)} bending moment, kNm/m", moment, reading[1], screen[key]["M_max"], largest,
                   "high", cause)
 
     # Water at one level on both sides, so only the unit weight changes at 2 m.

@@ -277,8 +277,9 @@ def surfaces():
         found = [("C1", out["comb1"]["noncircular"], options(), {}),
                  ("C2", out["comb2"]["noncircular"], options(1.25, 1.3), {})]
         if params.get("kh"):
-            found.append(("earthquake", out["methods"]["seismic_noncircular_tbdy2018"], options(),
-                          dict(kh=params["kh"], kv=params["kv"])))
+            quake = out["methods"]["seismic_noncircular_tbdy2018"]
+            sign = -1 if quake["vertical_direction"] == "downward" else 1
+            found.append(("earthquake", quake, options(), dict(kh=params["kh"], kv=sign*params["kv"])))
         for name, row, given, forces in found:
             check = surface_spencer(points, row["surface"], None, crack=crack["water"] if row["crack_used"] else 0,
                                     **given, **forces)

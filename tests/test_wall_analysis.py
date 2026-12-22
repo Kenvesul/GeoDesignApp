@@ -294,11 +294,11 @@ def test_bearing_pressure_self_consistent():
 # ---------------------------------------------------------------------------
 
 def test_wall_friction_reduces_driving():
-    """delta_wall > 0 selects Coulomb Ka < Rankine Ka -> less thrust -> higher FoS."""
-    w_smooth = RetainingWall(h_wall=5.0, b_base=4.5, b_toe=0.8,
+    """Without a heel the soil slides on the wall: delta_wall > 0 gives Coulomb Ka < Rankine Ka."""
+    w_smooth = RetainingWall(h_wall=2.5, b_base=4.5, b_toe=4.0,
                              t_stem_base=0.5, t_stem_top=0.4, t_base=0.6,
                              delta_wall=0.0)
-    w_rough  = RetainingWall(h_wall=5.0, b_base=4.5, b_toe=0.8,
+    w_rough  = RetainingWall(h_wall=2.5, b_base=4.5, b_toe=4.0,
                              t_stem_base=0.5, t_stem_top=0.4, t_base=0.6,
                              delta_wall=20.0)
 

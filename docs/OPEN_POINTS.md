@@ -1,7 +1,7 @@
 # Open points
 
 Notes on points that were not clear while this branch was built. Each has the choice made for now, so that testing can
-start. Nothing here is decided. Engineering questions 1 to 14 are in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md) and are
+start. Nothing here is decided. Engineering questions 1 to 18 are in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md) and are
 not repeated.
 
 ## For the project owner
@@ -23,12 +23,17 @@ not repeated.
 | B1 | Plots exported alone as PNG do not carry the AI warning. PDF and Word reports do, on every page. | Left as is, to keep the plots readable. |
 | B2 | Should the non-circular check be on by default? It makes a run 1 to 4 s long. | Off. A slope with different layers gets no PASS without it. |
 | B3 | A tension crack depth could be suggested from the soil values. | The user enters it. A depth above theory gives a warning. |
-| B4 | Layered backfill with sloping ground or wall friction. | Refused. No published example with all inputs was found. |
+| B4 | Layered backfill with sloping ground. | Refused. No published example with all inputs was found. Wall friction counts only without a heel. |
 | B5 | Movement of cantilever sheet piles. | Not calculated. Walls higher than 6 m are NOT ASSESSED. |
-| B6 | Non-circular factor in deep uniform clay is 7 to 23% below the circle. | Reported, with a note that it is on the safe side. |
+| B6 | Non-circular factor in deep uniform clay is 7 to 19% below the circle. | Reported, with a note that it is on the safe side. |
 | B7 | Older guides (`docs/README.md`, `docs/COPY_CHECKLIST.md`, `.ai/CONTEXT.md`) describe earlier versions. | Kept, not updated. |
 | B8 | The slope page shows "Review checks" when a check fails. Reports show FAIL. Should the page also say FAIL? | Left as is. |
 | B9 | The slope plot is titled "Critical Slip Circle" and lists Bishop first, also when a non-circular surface governs. | Left as is. The box and legend show both factors. |
+| B10 | Real counterforts may not be triangles. | Triangles are assumed, and a note says so. |
+| B11 | A stem that tapers is weighed about a point slightly too close to the toe if its back is vertical. | Left as is. It lowers the resisting moment a little. |
+| B12 | The wall plot draws the soil in front at the top of the slab, not at the cover entered. | Left as is. The reports state the cover. |
+| B13 | Hk acts along B only. A horizontal load along L needs its own input. | Not covered. Enter the footing turned round. |
+| B14 | Water in front of a sheet pile is always at the design excavation level. | Higher water, tides and pumping levels are not covered. |
 
 ## Feedback received
 

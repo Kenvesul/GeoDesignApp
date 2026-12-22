@@ -21,7 +21,8 @@ Soil Strength and Slope Stability, §6.
 
 Surfaces must be convex, no steeper than MAX_BACK_ANGLE at the back and
 MAX_TOE_ANGLE at the toe, and must keep base and interslice forces in
-compression apart from a small part of the total. Without these limits the
+compression apart from a small part of the total, which cohesion must be able
+to carry between slices. Without these limits the
 equations have solutions with no physical meaning and very low factors.
 """
 from __future__ import annotations
@@ -49,6 +50,11 @@ MAX_TOE_ANGLE = 45.0       # degrees above horizontal at the toe
 # Share of the base normal force, and of the interslice force, that may be tensile. The published
 # cases in verification/benchmarks.py give the same factor for any value from 0.15 to 0.5.
 MAX_TENSION = 0.20
+# Interslice tension must also not exceed what cohesion can carry on a vertical face, 2 c²/(γ F²). This keeps
+# the result from drifting with the number of slices in deep clay. The share below only allows for rounding.
+ROUNDING = 0.002
+# Largest change of the factor with twice as many slices that still counts as a stable result
+STABLE = 0.02
 _PIECES = 6                # straight pieces in the first stage; doubled in the second
 _STRIPS = 24               # least number of strips per surface while searching
 _KEPT = 8                  # seeds improved
@@ -66,6 +72,11 @@ class NoncircularResult:
     n_valid: int
     boundary_warning: str | None = None
     warnings: list[str] = field(default_factory=list)
+    slice_change: float = 0.0        # relative change of the factor with twice as many slices, inf if unsolved
+
+    @property
+    def stable(self) -> bool:
+        return self.slice_change <= STABLE
 
 
 class _Ground:
@@ -82,6 +93,8 @@ class _Ground:
         self.gamma = np.array([s.gamma for s in soils], float)
         self.tan = np.array([math.tan(math.radians(s.phi_k)) for s in soils])
         self.c = np.array([s.c_k for s in soils], float)
+        # Largest tension on a vertical face down to each layer, for F = 1. It does not depend on phi.
+        self.pull = 2*np.maximum.accumulate(self.c**2/self.gamma)
         thickness = np.diff(self.top)
         self.weight_to = np.concatenate(([0.0], np.cumsum(self.gamma[:-1]*thickness)))
         self.moment_to = np.concatenate(([0.0], np.cumsum(self.gamma[:-1]*np.diff(self.top**2)/2)))
@@ -109,14 +122,14 @@ class _Ground:
                 self.moment_to[i] + self.gamma[i]*(depth**2 - self.top[i]**2)/2)
 
 
-def _factors(g: _Ground, x, y, water):
+def _factors(g: _Ground, x, y, water, strips=_STRIPS):
     """
     Spencer factor for each surface. x and y are (surfaces, corners), water the
     depth of water in the crack at each first corner. inf marks a surface that
     breaks a limit or has no solution.
     """
     surfaces, corners = x.shape
-    per_piece = max(2, _STRIPS//(corners - 1))
+    per_piece = max(2, strips//(corners - 1))
     at = np.arange(per_piece)/per_piece
     dx, dy = np.diff(x), np.diff(y)
     fos = np.full(surfaces, np.inf)
@@ -213,6 +226,8 @@ def _factors(g: _Ground, x, y, water):
             tension = -np.minimum(effective, 0).sum(axis=1) > MAX_TENSION*np.maximum(effective, 0).sum(axis=1)
             between = np.cumsum(h_ + normal*s_ - shear*c_, axis=1)
             tension |= -between.min(axis=1) > MAX_TENSION*between.max(axis=1)
+            carried = g.pull[layer[i]]/ff**2 + ROUNDING*between.max(axis=1, keepdims=True)
+            tension |= (-between > carried).any(axis=1)
             solved[i[done & ~tension]] = True
             ok &= ~(done & tension)
         active[i[~ok]] = False
@@ -382,6 +397,12 @@ def search_noncircular(
     load = _resolve_surcharge_interval(slope, surcharge_kpa, surcharge_x_start, surcharge_x_end)
     g = _Ground(slope, soil, stratigraphy, ru, phreatic_surface, (surcharge_kpa, load), kh, kv, model_floor)
 
+    def solve(surface, option, count):
+        slices = create_slices(slope, surface, soil=soil, num_slices=count, stratigraphy=stratigraphy,
+                               phreatic_surface=phreatic_surface, surcharge_kpa=surcharge_kpa,
+                               surcharge_x_start=surcharge_x_start, surcharge_x_end=surcharge_x_end, crack=option)
+        return spencer_method(slices, ru=g.ru, kh=kh, kv=kv)
+
     circles = [*([circle] if circle else []), *_entry_trials(slope)]
     best, tested, valid = None, 0, 0
     # Both searches are complete, so entering a crack cannot hide a lower factor without one
@@ -392,11 +413,7 @@ def search_noncircular(
             points = list(zip(x, y)) if g.sign > 0 else list(zip(-x[::-1], y[::-1]))
             try:
                 surface = SlipPolyline(points)
-                slices = create_slices(slope, surface, soil=soil, num_slices=num_slices, stratigraphy=stratigraphy,
-                                       phreatic_surface=phreatic_surface, surcharge_kpa=surcharge_kpa,
-                                       surcharge_x_start=surcharge_x_start, surcharge_x_end=surcharge_x_end,
-                                       crack=option)
-                result = spencer_method(slices, ru=g.ru, kh=kh, kv=kv)
+                result = solve(surface, option, num_slices)
             except (ValueError, ArithmeticError):
                 continue
             if result.converged and result.fos > 0 and (best is None or result.fos < best[1].fos):
@@ -412,7 +429,13 @@ def search_noncircular(
     if min(y for _, y in surface.points) <= model_floor + 1e-6:
         notes.append(f"The critical surface runs along the model floor (elevation {model_floor:.2f} m). "
                      "Enter the level of firm ground there if it is known.")
-    return NoncircularResult(surface, result.fos, result, option, tested, valid, edge, notes)
+    try:
+        change = abs(solve(surface, option, 2*num_slices).fos/result.fos - 1)
+    except (ValueError, ArithmeticError):
+        change = math.inf
+    if change > STABLE:
+        notes.append("The factor of safety changes with the number of slices, so it is not reliable.")
+    return NoncircularResult(surface, result.fos, result, option, tested, valid, edge, notes, change)
 
 
 def _lowest(g, slope, circles, crack):

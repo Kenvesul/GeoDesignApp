@@ -401,8 +401,8 @@ def grid_search(
         raise ValueError(f"ru must be in [0, 1), got {ru}")
     if not math.isfinite(kh) or kh < 0.0:
         raise ValueError(f"kh must be >= 0, got {kh}")
-    if not 0 <= kv < 1:
-        raise ValueError(f"kv must be in [0, 1), got {kv}")
+    if not -1 < kv < 1:          # negative: downward
+        raise ValueError(f"kv must be between -1 and 1, got {kv}")
     if num_slices < 5:
         raise ValueError(f"num_slices must be >= 5 for a reliable search, got {num_slices}")
 

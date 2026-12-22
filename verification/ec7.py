@@ -75,12 +75,13 @@ def layered_active(layers, depth, factors=(1.0, 1.0, 1.0), q=0.0, n=8000):
 
 
 def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_found, layers=None,
-         concrete=24.0, embed=None, base_friction=None, ka_h=None, heavy=False, heel_load=False):
+         concrete=24.0, embed=0.0, base_friction=None, ka_h=None, heavy=False, heel_load=False, ribs=0.0):
     """One cantilever wall check per metre run, uniform stem, thrust parallel to the backfill.
 
     ka_h:          horizontal active coefficient, or None for the Rankine sloping value
     base_friction: fixed angle (degrees), or None for 2/3 of the design foundation angle
-    embed:         soil depth in front above the base underside, or None for the slab thickness
+    embed:         soil depth in front above the base underside
+    ribs:          thickness / spacing of triangular ribs on the heel, full height at the stem
     heavy:         weights take the unfavourable factor; heel_load puts q above the heel
     layers:        level Rankine layers [(bottom, gamma, phi, c)] instead of gamma and phi (beta = 0)
     """
@@ -106,7 +107,8 @@ def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_f
         overturning = f["g"]*whole[1] + f["q"]*whole[3]
         stem_v, stem_m = f["g"]*above[0] + f["q"]*above[2], f["g"]*above[1] + f["q"]*above[3]
     weights = [(concrete*stem*h, toe + stem/2), (concrete*b*base, b/2),
-               (gamma*heel*h, b - heel/2), (gamma*heel*rise/2, b - heel/3)]
+               (gamma*heel*h, b - heel/2), (gamma*heel*rise/2, b - heel/3),
+               ((concrete - gamma)*ribs*heel*h/2, toe + stem + heel/3)]
     g = f["g"] if heavy else 1.0
     dead = g*sum(w for w, _ in weights)
     surcharge = f["q"]*q*heel if heel_load else 0.0
@@ -117,8 +119,7 @@ def wall(h, b, toe, stem, base, gamma, phi, beta, q, comb, *, phi_found, gamma_f
     width = b - 2*e
     horizontal = soil_h + load_h
     angle = 2/3*found_d if base_friction is None else base_friction
-    resistance = width*bearing(width, None, gamma_found*(base if embed is None else embed),
-                               gamma_found, found_d, v=n, h=horizontal)
+    resistance = width*bearing(width, None, gamma_found*embed, gamma_found, found_d, v=n, h=horizontal)
     return dict(ka_h=ka_h, H=horizontal, N=n, M_overturning=overturning, M_restoring=restoring,
                 e=e, B_eff=width, R=resistance, bearing_use=n/resistance,
                 R_sliding=n*tan(radians(angle)), sliding_use=horizontal/(n*tan(radians(angle))),
@@ -129,6 +130,25 @@ def worst_wall(*args, **kwargs):
     """Largest bearing utilisation over light/heavy weights with and without load on the heel."""
     return max((wall(*args, heavy=a, heel_load=c, **kwargs) for a in (False, True)
                 for c in (False, True)), key=lambda r: r["bearing_use"])
+
+
+def wall_equ(h, b, toe, stem, base, gamma, phi, beta, q, *, layers=None, concrete=24.0, ribs=0.0):
+    """Overturning about the toe with Table A.2: 1.1 and 0.9 on permanent, 1.5 on variable loads, tan phi/1.25."""
+    heel = b - toe - stem
+    rise = heel*tan(radians(beta))
+    plane = h + base + rise
+    ka_h = rankine_sloping(design_phi(phi, 1.25), beta)*cos(radians(beta)) if layers is None else 0.0
+    soil, soil_m, load_m = ka_h*(gamma or 0)*plane**2/2, ka_h*(gamma or 0)*plane**3/6, ka_h*q*plane**2/2
+    if layers:
+        soil, soil_m, _, load_m, _ = layered_active([(z, g, p, 0) for z, g, p, _ in layers], plane, (1.25, 1.25, 1.4), q)
+        gamma = layered_active(layers, h)[4]/h
+    vertical = soil*tan(radians(beta))
+    restoring = (concrete*(stem*h*(toe + stem/2) + b*base*b/2) + gamma*heel*h*(b - heel/2)
+                 + gamma*heel*rise/2*(b - heel/3) + (concrete - gamma)*ribs*heel*h/2*(toe + stem + heel/3) + vertical*b)
+    overturning = 1.1*soil_m + 1.5*load_m
+    weight = concrete*(stem*h + b*base) + gamma*heel*(h + rise/2) + (concrete - gamma)*ribs*heel*h/2 + vertical
+    return dict(M_restoring=.9*restoring, M_overturning=overturning, fos=.9*restoring/overturning,
+                e=abs(b/2 - (.9*restoring - overturning)/(.9*weight)))
 
 
 def pile_sand(d, length, gamma, water, phi, *, nq, k, base_reduction=1.0, base_limit=None,

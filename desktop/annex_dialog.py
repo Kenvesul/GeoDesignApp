@@ -50,6 +50,8 @@ class AnnexDialog(QDialog):
             ("a1_g", "A1 permanent G"), ("a1_q", "A1 variable Q"), ("a2_q", "A2 variable Q"),
             ("m2_phi", "M2 tan(phi)"), ("m2_c", "M2 cohesion c"), ("m2_cu", "M2 undrained cu"),
             ("equ_g_unfav", "EQU adverse G"), ("equ_g_fav", "EQU favourable G"), ("equ_q", "EQU variable Q"),
+            ("equ_phi", "EQU tan(phi)"),
+            ("hyd_g_dst", "HYD adverse G"), ("hyd_g_stb", "HYD favourable G"),
         ], current)
         for group in ("r1", "r4"):
             self._factor_tab("Piles " + group.upper(), [

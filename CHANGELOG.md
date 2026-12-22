@@ -6,6 +6,18 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Corrected after the December audit (results change; recalculate existing projects)
+- **Footing:** the shorter effective side is used when the load is off centre along L. New input for the height of Hk;
+  its moment is added. Without the height a PASS becomes NOT ASSESSED.
+- **Retaining wall:** counterforts replace soil instead of adding to it. Friction above a heel is limited to the ground
+  slope. Soil in front counts only if its depth is entered. EQU overturning divides tan φ' by 1.25.
+- **Sheet pile with water:** solved for still water and seepage, and checked for hydraulic heave. New input for the
+  excavation width. Without it, or in a narrow excavation, a PASS becomes NOT ASSESSED.
+- **Slope, earthquake:** kv is run upward and downward and the lower factor counts.
+- **Slope, non-circular:** results in deep clay no longer change with the number of slices.
+- National Annex: three new factors (EQU tan φ', HYD adverse and favourable). Older projects get the EN values and a message.
+- Comparison with published examples: 113 values, 82 within 2% of the source (before: 78 of 111).
+
 ### Licences
 - Notices for every part of the Windows package, with the LGPL and GPL texts and links to the Qt source code. The About
   window names Qt and its licence.

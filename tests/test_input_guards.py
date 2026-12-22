@@ -22,7 +22,7 @@ CLAY = dict(thickness=6, gamma=18, soil_type="clay", phi_k=0, c_k=50)
 SAND = dict(thickness=9, gamma=20, soil_type="sand", phi_k=35, c_k=0)
 PILE = dict(pile_type="driven", material="concrete", diameter=.6, length=15, Gk=800, Qk=300,
             layers=[CLAY, SAND], z_w=2, model_factor=1.0)
-SHEET = dict(h_retained=6, phi_k=32, gamma=19, q=10, z_w=2)
+SHEET = dict(h_retained=6, phi_k=32, gamma=19, q=10, z_w=2, excavation_width=60)
 SLOPE = dict(slope_points=[[0, 0], [10, 0], [30, 10], [45, 10]], gamma=19, phi_k=25, c_k=8, ru=0)
 QUAKE = dict(tbdy2018_enabled=True, SDS=.9, FS=1.2, ground_class="ZC", kh=.15, kv=0)
 

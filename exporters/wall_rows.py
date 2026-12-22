@@ -28,6 +28,13 @@ def wall_input_rows(analysis: dict) -> list[tuple[str, str, str]]:
         ("Heel projection b_heel", f"{w.get('b_heel', '—')}", "m"),
         ("Stem thickness (base/top)", f"{w['t_stem_base']:.2f} / {w['t_stem_top']:.2f}", "m"),
         ("Base slab thickness", f"{w['t_base']:.2f}", "m"),
+        *([("Counterfort thickness / spacing", f"{w['counterfort_thickness']:g} / {w['counterfort_spacing']:g}", "m")]
+          if w["wall_type"] == "counterfort" else []),
+        ("Soil cover in front, ground to base underside", f"{w['cover_front']:.2f}", "m"),
+        ("Backfill slope β", f"{w['beta_backfill']:g}", "°"),
+        ("Wall friction δ, entered / used on the pressure plane",
+         f"{analysis['delta_wall']:g} / {analysis['plane_friction']:g}", "°"),
+        ("Surcharge q", f"{analysis['surcharge_kpa']:g}", "kPa"),
         *pressure,
     ]
 

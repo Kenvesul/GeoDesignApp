@@ -17,6 +17,7 @@ Sign conventions:
     e_B, e_L = load eccentricities from foundation centreline (m).
         Positive eccentricity shifts resultant toward the +B or +L edge.
     B_eff = B - 2*abs(e_B),  L_eff = L - 2*abs(e_L)  (EC7 Annex D, effective dimensions).
+    B_eff and L_eff stay on their own axes, so L_eff is the shorter side if e_L is large.
     Df = depth of embedment below the lowest adjacent ground level (m).
     alpha = base inclination from horizontal (degrees, positive tilts downward
             toward +B direction).
@@ -54,7 +55,8 @@ class Foundation:
     B_eff      : Effective width  = B - 2*abs(e_B)  (EC7 Annex D §D.3).
     L_eff      : Effective length = L - 2*abs(e_L)  (None for strip).
     A_eff      : Effective area per unit run (strip) or total area (pad/raft).
-    aspect     : B_eff / L_eff.  0 for strip (used in shape factor formulae as B/L=0).
+    short_side : The smaller of B_eff and L_eff, which is B' in EC7 Annex D.
+    aspect     : Shorter over longer effective side, 0 to 1.  0 for strip.
     is_strip   : True when L is None.
     """
     B              : float
@@ -118,16 +120,16 @@ class Foundation:
         return self.B_eff * self.L_eff
 
     @property
-    def aspect(self) -> float:
-        """
-        Effective aspect ratio B_eff / L_eff.
+    def short_side(self) -> float:
+        """The shorter effective side (m), whichever axis it lies on. EC7 Annex D calls it B'."""
+        return self.B_eff if self.L is None else min(self.B_eff, self.L_eff)
 
-        Returns 0.0 for a strip (used in shape factor formula as B/L -> 0).
-        Returns 1.0 for a square (B == L).
-        """
-        if self.L is None or self.L_eff == 0:
+    @property
+    def aspect(self) -> float:
+        """Shorter over longer effective side for the shape factors: 0 for a strip, 1 for a square."""
+        if self.L is None:
             return 0.0
-        return self.B_eff / self.L_eff
+        return self.short_side / max(self.B_eff, self.L_eff)
 
     @property
     def is_strip(self) -> bool:

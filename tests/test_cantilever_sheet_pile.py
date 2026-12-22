@@ -7,7 +7,7 @@ import api
 from core import guards
 from core.sheet_pile_analysis import _net_pressure, _solve_cantilever
 from verification import ec7
-from verification.reference import rankine_cantilever
+from verification.reference import rankine_cantilever, wet_cantilever
 
 WALL = dict(h_retained=3, gamma=19, phi_k=36, q=10, prop_type="cantilever")
 
@@ -38,10 +38,13 @@ def test_dry_wall_without_surcharge_matches_the_closed_form():
 def test_depth_covers_the_solution_with_both_equilibrium_conditions(phi, q, water):
     out = run(phi_k=phi, q=q, z_w=water)
     for key, factor, g, gq in (("comb1", 1, 1.35, 1.5), ("comb2", 1.25, 1, 1.3)):
-        ref = rankine_cantilever(3, 19, ec7.design_phi(phi, factor), q, water, g, gq, overdig=.3)
-        c = out[key]
-        assert (c["d_min"], c["M_max"]) == pytest.approx((ref["d_min"], ref["M_max"]), rel=1e-4)
-        assert ref["full_depth"] < c["d0"] + c["d_extra"] < 1.13*ref["full_depth"]
+        args, c = (3, 19, ec7.design_phi(phi, factor), q, water, g, gq, .3), out[key]
+        ref = rankine_cantilever(*args)
+        largest = ref["M_max"]
+        if water is not None:
+            ref, largest = wet_cantilever(*args)
+        assert (c["d_min"], c["M_max"]) == pytest.approx((ref["d_min"], largest), rel=1e-4)
+        assert ref["full_depth"] < c["d0"] + c["d_extra"] < 1.14*ref["full_depth"]
 
 
 def test_added_length_grows_when_twenty_percent_cannot_supply_the_force():

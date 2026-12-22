@@ -32,12 +32,15 @@ _CHOICES = {
 _FLAGS = {"tbdy2018_enabled", "noncircular", "distinct_found", "consol_enabled"}
 # Only fields introduced after the original v1 format may be absent.
 _LEGACY = {
-    "Wall": {"soil_model": "homogeneous", "layers": []},
+    "Foundation": {"Hk_height": ""},
+    "Wall": {"soil_model": "homogeneous", "layers": [], "cover_front": ""},
     "Slope": {"surcharge_type": "variable", "model_floor": "", "surcharge_x_start": "", "surcharge_x_end": "",
               "crack_depth": "", "crack_water": "", "noncircular": False},
     "Pile": {"model_factor": "", "z_w": ""},
-    "Sheet Pile": {"overdig": "", "z_prop": ""},
+    "Sheet Pile": {"overdig": "", "z_prop": "", "excavation_width": ""},
 }
+# Design factors added after annexes could be saved
+_NEW_FACTORS = ("equ_phi", "hyd_g_dst", "hyd_g_stb")
 _LAYER_KEYS = {
     "Slope": {"soil_name", "gamma", "phi_k", "c_k", "depth_bottom"},
     "Wall": {"soil_name", "gamma", "phi_k", "c_k", "depth_bottom"},
@@ -112,6 +115,16 @@ def _layers(name, layers, required):
             _value(name.lower() + "_layer", key, value)
 
 
+def missing_factors(data: dict) -> dict:
+    """EN values for the design factors that an older project's national annex does not have."""
+    profile = data.get("national_annex") if isinstance(data, dict) else None
+    factors = profile.get("factors") if isinstance(profile, dict) else None
+    if not isinstance(factors, dict):
+        return {}
+    default = api.get_design_basis()["factors"]
+    return {key: default[key] for key in _NEW_FACTORS if key not in factors}
+
+
 def validate(data: dict, template: dict) -> dict:
     """Use the original startup form's keys, never another project's values."""
     _keys(data, "Project", {"schema", "metadata", "modules"}, {"national_annex"})
@@ -123,6 +136,9 @@ def validate(data: dict, template: dict) -> dict:
         _text(value, key)
     profile = data.get("national_annex")
     if profile is not None:
+        added = missing_factors(data)
+        if added:
+            profile = {**profile, "factors": {**profile["factors"], **added}}
         profile = api.get_design_basis(profile)
     _keys(data["modules"], "Project modules", _MODULES)
     modules = {}

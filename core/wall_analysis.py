@@ -28,7 +28,9 @@ EQU vs GEO — action partial factor sets (EC7 EN 1997-1:2004)
     surcharge on or off the heel and of light or heavy self-weight.
 
     Earth pressure acts on a vertical plane through the rear of the heel, from
-    the ground surface to the underside of the base (JRC EC7 example A.4).
+    the ground surface to the underside of the base (JRC EC7 example A.4). That
+    plane runs through soil, so wall friction counts only up to the slope of the
+    ground (RetainingWall.plane_friction).
 
     Reference: Bond & Harris – Decoding Eurocode 7, §14.3.
 
@@ -37,8 +39,9 @@ Material partial factors — DA1 combinations (EC7 Tables A.3 / A.4)
     ┌─────────┬───────┬───────┐
     │ Comb    │ γ_phi │  γ_c  │
     ├─────────┼───────┼───────┤
-    │ C1 M1   │  1.00 │  1.00 │  (also used for EQU — M1 applies)
+    │ C1 M1   │  1.00 │  1.00 │
     │ C2 M2   │  1.25 │  1.25 │
+    │ EQU     │  1.25 │   --  │  Table A.2; cohesion gets no credit
     └─────────┴───────┴───────┘
 
 Resistance factors R1 (EC7 Table A.13 — both DA1 combinations)
@@ -204,8 +207,8 @@ class EquOverturningResult:
     than GEO DA1-C1 (γ_G,fav = 1.00).  A wall passing the GEO overturning
     check may still fail the EQU check.
 
-    Material factors for EQU: M1 (unfactored strength) applies.
-    Ka is computed using the characteristic friction angle.
+    Material factors for EQU: Table A.2 divides tan phi' by 1.25, so Ka uses the
+    reduced friction angle. Cohesion gets no credit.
 
     Reference:
         EC7 EN 1997-1:2004, Table A.2; §2.4.7.2.
@@ -214,8 +217,8 @@ class EquOverturningResult:
     Attributes
     ----------
     MR_perm_char : Characteristic permanent restoring moment (kN·m/m).
-    MO_perm_char : Characteristic permanent overturning moment (kN·m/m).
-    MO_var_char  : Characteristic variable overturning moment (kN·m/m).
+    MO_perm_char : Permanent overturning moment, action factor 1 (kN·m/m).
+    MO_var_char  : Variable overturning moment, action factor 1 (kN·m/m).
     MR_equ       : EQU-factored restoring: 0.90 × MR_perm_char (kN·m/m).
     MO_equ       : EQU-factored overturning: 1.10×MO_perm + 1.50×MO_var (kN·m/m).
     N_equ        : EQU-factored permanent vertical force: 0.90 × N_perm_char (kN/m).
@@ -272,7 +275,7 @@ class WallBearingCheck:
              + 0.5·γ'·B'·Nγ·sγ·iγ·bγ·gγ
 
     The effective width B' = B_base − 2·e accounts for eccentricity.
-    Embedment Df = t_base (conservative minimum; actual may be larger).
+    Embedment Df = soil cover in front of the wall (an input, 0 if not given).
     Horizontal load H = H_drive is passed to inclination factor calculations.
 
     Reference:
@@ -281,7 +284,7 @@ class WallBearingCheck:
     Attributes
     ----------
     B_eff        : Effective base width B' = B - 2e (m).
-    Df           : Embedment depth used (= t_base, m).
+    Df           : Soil cover in front of the wall (m).
     N_total      : Factored vertical load on base (kN/m).
     H_drive      : Factored horizontal driving force (kN/m).
     q_applied    : Applied base pressure = N_total / B_eff (kPa).
@@ -540,8 +543,8 @@ def _select_ka(wall: RetainingWall, phi_d: float) -> float:
     """Resultant coefficient on the vertical pressure plane."""
     if wall.alpha_wall != 90:
         raise ValueError("Battered back faces are not assessed; alpha_wall must be 90.")
-    if wall.delta_wall or wall.beta_backfill:
-        return ka_coulomb(phi_d, wall.delta_wall, wall.beta_backfill, wall.alpha_wall)
+    if wall.plane_friction or wall.beta_backfill:
+        return ka_coulomb(phi_d, wall.plane_friction, wall.beta_backfill, wall.alpha_wall)
     return ka_rankine(phi_d)
 
 
@@ -596,7 +599,7 @@ def _above(pieces: list[tuple[float, float, float, float]], z: float) -> tuple[f
 
 
 def _heel_fill(wall: RetainingWall, backfill: Soil | Stratigraphy) -> tuple[float, float, float]:
-    """Pressure-plane height to the base underside, soil weight, moment about toe."""
+    """Pressure-plane height to the base underside, soil weight above the heel, its moment about the toe."""
     if wall.beta_backfill and not isinstance(backfill, Soil):
         raise ValueError("Layered backfill is calculated for level ground only (beta_backfill = 0).")
     width = wall.b_heel
@@ -608,6 +611,12 @@ def _heel_fill(wall: RetainingWall, backfill: Soil | Stratigraphy) -> tuple[floa
     block = width * sum(soil.gamma * (bottom - top) for soil, top, bottom in layers)
     wedge = layers[0][0].gamma * width * rise / 2
     moment = block * wall.x_heel_soil_centroid + wedge * (wall.b_base - width/3)
+    # Counterforts replace soil. At depth z each is width*z/h_wall wide, measured from the stem.
+    face, h = wall.b_toe + wall.t_stem_base, wall.h_wall
+    for soil, top, bottom in layers if wall.rib_share else ():
+        weight = wall.rib_share * soil.gamma * width * (bottom**2 - top**2) / (2*h)
+        block -= weight
+        moment -= weight * face + wall.rib_share * soil.gamma * width**2 * (bottom**3 - top**3) / (6*h*h)
     return height + wall.t_base, block + wedge, moment
 
 
@@ -671,7 +680,7 @@ def _assemble_forces(
     Pa_char, M_char = _above(pressure, height)
     q = surcharge.q if surcharge is not None else 0.
     Pa_q_char, M_q_char = _above([(p.top, p.bottom, p.ka*q, p.ka*q) for p in layers], height)
-    delta = math.radians(wall.delta_wall)
+    delta = math.radians(wall.plane_friction)
     horizontal, vertical = math.cos(delta), math.sin(delta)
 
     # The components of each inclined thrust carry the same action factor.
@@ -682,7 +691,7 @@ def _assemble_forces(
 
     dead = wall.w_stem + wall.w_base + heel_weight + wall.w_counterforts
     dead_moment = (wall.w_stem * wall.x_stem_centroid + wall.w_base * wall.x_base_centroid
-                   + heel_moment + wall.w_counterforts * wall.x_heel_soil_centroid)
+                   + heel_moment + wall.w_counterforts * wall.x_counterfort_centroid)
     V_q = q * wall.b_heel if heel_load else 0.
     N_perm_char = dead + vertical * Pa_char
     MR_perm_char = dead_moment + vertical * Pa_char * wall.b_base
@@ -851,8 +860,7 @@ def _check_bearing_capacity(
         phi_d_found = arctan(tan(phi_k_found) / g_phi)  [EC7 §2.4.6.2]
         c_d_found   = c_k_found / g_c
 
-    Embedment Df = t_base (conservative; actual embedment may be deeper
-    depending on site levels — engineer to confirm).
+    Embedment Df = soil cover in front of the wall, above the base underside.
 
     Reference:
         EC7 Annex D (analytical method), §D.2.
@@ -875,7 +883,7 @@ def _check_bearing_capacity(
 
     # Effective base as strip foundation; clamp e_B to safe range
     B_base  = wall.b_base
-    Df      = wall.t_base                         # conservative embedment
+    Df      = wall.cover_front
 
     fdn = Foundation(B=B_base, Df=Df, L=None, e_B=base_press.e)   # strip (L=None)
 
@@ -924,13 +932,11 @@ def _check_equ_overturning(
         γ_Q       = 1.50  for variable destabilising (surcharge lateral)
         Variable restoring = 0.00 (conservative: surcharge on heel excluded)
 
-    Material factors: M1 applies → characteristic phi_k used for Ka.
-    This differs from the GEO DA1 combinations where phi_d may be reduced
-    (C2 uses M2, g_phi=1.25).
+    Material factors: Table A.2 divides tan phi' by 1.25 (factors.equ_phi).
 
     Formula (Bond & Harris §14.3, EC7 Table A.2):
-        Ka_char   = Ka(phi_k)       [characteristic, unfactored]
-        Pa_char   = ½ · Ka · γ · h²   [characteristic active thrust]
+        Ka        = Ka(phi_d),  tan phi_d = tan phi_k / 1.25
+        Pa_char   = ½ · Ka · γ · h²   [action factor 1]
         Pa_q_char = Ka · q · h        [surcharge lateral thrust]
 
         MR_perm_char = Σ (permanent stabilising forces × lever arms)
@@ -954,21 +960,21 @@ def _check_equ_overturning(
     :param surcharge: Applied surface surcharge, or None.
     :return:          EquOverturningResult.
     """
-    # ── Characteristic Ka (M1: unfactored phi_k) ──────────────────────────
-    # For Coulomb: use phi_k directly (not phi_d).  For Rankine: same.
     height, heel_weight, heel_moment = _heel_fill(wall, backfill)
-    layers = [BackfillPressure(soil, top, bottom, soil.phi_k, 0.0, _select_ka(wall, soil.phi_k))
-              for soil, top, bottom in _backfill_layers(backfill, height)]
+    layers = []
+    for soil, top, bottom in _backfill_layers(backfill, height):
+        phi_d = _design_phi(soil.phi_k, factors.equ_phi)
+        layers.append(BackfillPressure(soil, top, bottom, phi_d, 0.0, _select_ka(wall, phi_d)))
     q = surcharge.q if surcharge is not None else 0.
     Pa_char, M_char = _above(_soil_pressure(layers), height)
     _, M_q_char = _above([(p.top, p.bottom, p.ka*q, p.ka*q) for p in layers], height)
-    delta = math.radians(wall.delta_wall)
+    delta = math.radians(wall.plane_friction)
     V_active_char = Pa_char * math.sin(delta)
     N_perm_char = (wall.w_stem + wall.w_base + heel_weight
                    + wall.w_counterforts + V_active_char)
     MR_perm_char = (
         wall.w_stem * wall.x_stem_centroid + wall.w_base * wall.x_base_centroid
-        + heel_moment + wall.w_counterforts * wall.x_heel_soil_centroid
+        + heel_moment + wall.w_counterforts * wall.x_counterfort_centroid
         + V_active_char * wall.b_base
     )
     # No credit for stabilising variable loads in the EQU check.
@@ -1001,7 +1007,7 @@ def _check_equ_overturning(
 
 def _stem_pressure(wall, backfill, surcharge, layers, gamma_G=1.0, gamma_Q=1.0) -> list:
     """Horizontal pressure on the stem from soil and surcharge, without cohesion credit."""
-    horizontal = math.cos(math.radians(wall.delta_wall))
+    horizontal = math.cos(math.radians(wall.plane_friction))
     # The stem starts at the backfill level at the wall, not at the higher level above the heel.
     spans = [BackfillPressure(soil, top, bottom, 0.0, 0.0, p.ka * horizontal)
              for (soil, top, bottom), p in zip(_backfill_layers(backfill, wall.h_wall), layers)]
@@ -1049,7 +1055,7 @@ def _compute_stem_structural(
     V_max, M_max = _above(pressure, h)
 
     return StemStructuralResult(
-        ka      = None if comb.ka is None else comb.ka * math.cos(math.radians(wall.delta_wall)),
+        ka      = None if comb.ka is None else comb.ka * math.cos(math.radians(wall.plane_friction)),
         phi_d   = comb.phi_d,
         q_sur   = surcharge.q if surcharge is not None else 0.0,
         M_max   = M_max,
@@ -1144,9 +1150,8 @@ def analyse_wall_da1(
         EQU          — Overturning (Table A.2; §2.4.7.2)
         REF  C1 & C2 — Overturning with GEO factors (reference only)
 
-    Counterfort walls: additional concrete weight (w_counterforts) is
-    automatically included in the vertical force assembly when
-    wall.wall_type == 'counterfort'.
+    Counterfort walls: the ribs are triangles and the soil they replace is
+    deducted from the soil above the heel.
 
     Shear key: geometry accepted; passive resistance on the key is a future
     upgrade (Sprint 7). A warning is issued advising that the shear-key
@@ -1174,10 +1179,16 @@ def analyse_wall_da1(
     """
     warnings: list[str] = []
 
-    if wall.beta_backfill or wall.delta_wall:
+    if wall.plane_friction < wall.delta_wall:
         warnings.append(
-            "Vertical pressure plane at rear of heel down to base underside; thrust inclined "
-            "by delta_wall. Verify virtual-plane angle and height for this project."
+            f"Wall friction δ = {wall.delta_wall:g}° is counted as {wall.plane_friction:g}°. The earth pressure acts on "
+            "a vertical plane through the soil at the rear of the heel, where friction is limited to the slope of "
+            "the backfill."
+        )
+    if wall.beta_backfill or wall.plane_friction:
+        warnings.append(
+            f"Earth pressure acts on a vertical plane at the rear of the heel, down to the base underside, inclined at "
+            f"{wall.plane_friction:g}°. Check this angle and height for the project."
         )
     if wall.b_heel <= 0:
         warnings.append(
@@ -1196,9 +1207,8 @@ def analyse_wall_da1(
 
     if wall.wall_type == 'counterfort':
         warnings.append(
-            f"Counterfort wall: {wall.w_counterforts:.1f} kN/m counterfort concrete "
-            f"weight included in vertical force assembly "
-            f"(spacing={wall.counterfort_spacing} m, t={wall.counterfort_thickness} m)."
+            f"Counterforts are taken as triangles, {wall.b_heel:g} m wide at the base and zero at the top: "
+            f"{wall.w_counterforts:.1f} kN/m of concrete, with the soil they replace deducted."
         )
 
     # ── GEO DA1 Combination 1  (A1 + M1 + R1) ────────────────────────────

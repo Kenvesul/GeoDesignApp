@@ -22,6 +22,9 @@ class Factors:
     equ_g_unfav: float = 1.10
     equ_g_fav: float = 0.90
     equ_q: float = 1.50
+    equ_phi: float = 1.25
+    hyd_g_dst: float = 1.35
+    hyd_g_stb: float = 0.90
     r1_base_driven: float = 1.00
     r1_base_bored: float = 1.25
     r1_base_cfa: float = 1.10
@@ -47,7 +50,7 @@ EN = Factors()
 class DesignBasis:
     name: str = "EN recommended values"
     edition: str = "First generation"
-    source: str = "EN 1997-1 Annex A, Tables A.2 to A.8"
+    source: str = "EN 1997-1 Annex A, Tables A.2 to A.8 and A.17"
     factors: Factors = EN
     jurisdiction: str = "EN"
 
@@ -87,7 +90,7 @@ def parse_annex(profile) -> DesignBasis:
         raise ValueError("National Annex factors are missing or unsupported. Supply the complete DA1 set.")
     checked = {}
     for key, value in values.items():
-        lo, hi = (0.5, 1.0) if key == "equ_g_fav" else (1.0, 3.0)
+        lo, hi = (0.5, 1.0) if key in ("equ_g_fav", "hyd_g_stb") else (1.0, 3.0)
         if type(value) not in (float, int) or not lo <= value <= hi or not math.isfinite(value):
             raise ValueError(f"National Annex {key} must be a number between {lo} and {hi}.")
         checked[key] = float(value)

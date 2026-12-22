@@ -36,7 +36,7 @@ WALL_PRESETS = {
     "Cantilever RC Wall — 4 m Granular Fill": {
         "wall_type": "cantilever", "gamma": 18.0, "phi_k": 30.0, "c_k": 0.0,
         "H_wall": 4.0, "B_base": 3.0, "B_toe": 0.8,
-        "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5,
+        "t_stem_base": 0.4, "t_stem_top": 0.3, "t_base": 0.5, "cover_front": 0.5,
         "surcharge_kpa": 10.0, "delta_wall": 0.0, "beta_backfill": 0.0,
         "shear_key_depth": 0.0, "shear_key_width": 0.0,
         "distinct_found": False,
@@ -44,15 +44,15 @@ WALL_PRESETS = {
     "Cantilever + Shear Key (5 m, Dense Sand Found.)": {
         "wall_type": "cantilever", "gamma": 18.5, "phi_k": 32.0, "c_k": 0.0,
         "H_wall": 5.0, "B_base": 3.6, "B_toe": 0.9,
-        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.6,
-        "surcharge_kpa": 15.0, "delta_wall": 10.0, "beta_backfill": 0.0,
+        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.6, "cover_front": 0.6,
+        "surcharge_kpa": 15.0, "delta_wall": 0.0, "beta_backfill": 0.0,
         "shear_key_depth": 0.6, "shear_key_width": 0.4,
         "distinct_found": True, "gamma_found": 20.0, "phi_k_found": 36.0, "c_k_found": 0.0,
     },
     "Counterfort Wall — 6 m High": {
         "wall_type": "counterfort", "gamma": 19.0, "phi_k": 33.0, "c_k": 0.0,
         "H_wall": 6.0, "B_base": 4.5, "B_toe": 1.1,
-        "t_stem_base": 0.45, "t_stem_top": 0.35, "t_base": 0.65,
+        "t_stem_base": 0.45, "t_stem_top": 0.35, "t_base": 0.65, "cover_front": 0.65,
         "surcharge_kpa": 10.0, "delta_wall": 0.0, "beta_backfill": 0.0,
         "shear_key_depth": 0.0, "shear_key_width": 0.0,
         "counterfort_spacing": 3.0, "counterfort_thickness": 0.35,
@@ -65,7 +65,7 @@ WALL_PRESETS = {
             {"soil_name": "Sand", "gamma": 19.0, "phi_k": 34.0, "c_k": 0.0, "depth_bottom": None},
         ],
         "H_wall": 5.0, "B_base": 4.5, "B_toe": 0.9,
-        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.5,
+        "t_stem_base": 0.5, "t_stem_top": 0.3, "t_base": 0.5, "cover_front": 0.5,
         "surcharge_kpa": 10.0, "delta_wall": 0.0, "beta_backfill": 0.0,
         "shear_key_depth": 0.0, "shear_key_width": 0.0,
         "distinct_found": True, "gamma_found": 20.0, "phi_k_found": 35.0, "c_k_found": 0.0,
@@ -175,6 +175,12 @@ class WallPage(AnalysisPage):
         self.t_base_field = QLineEdit("0.5")
         self.q_field = QLineEdit("0.0")
         self.delta_field = QLineEdit("0.0")
+        self.delta_field.setToolTip("Counts in full only for a wall without a heel. With a heel the pressure acts on\n"
+                                    "a plane through the soil, where friction is limited to the backfill slope.")
+        self.cover_field = QLineEdit("")
+        self.cover_field.setPlaceholderText("Blank = none")
+        self.cover_field.setToolTip("Depth of soil in front, from the ground surface to the underside of the base.\n"
+                                    "Count only ground that will always be there.")
         self.beta_field = QLineEdit("0.0")
         self.key_depth_field = QLineEdit("0.0")
         self.key_width_field = QLineEdit("0.0")
@@ -188,6 +194,7 @@ class WallPage(AnalysisPage):
         g_form.addRow("Stem base thickness (m)", self.stem_base_field)
         g_form.addRow("Stem top thickness (m)", self.stem_top_field)
         g_form.addRow("Base slab thickness (m)", self.t_base_field)
+        g_form.addRow("Soil cover in front (m)", self.cover_field)
         g_form.addRow("Surcharge q (kPa)", self.q_field)
         g_form.addRow("Wall friction δ (°)", self.delta_field)
         g_form.addRow("Backfill slope β (°)", self.beta_field)
@@ -279,6 +286,7 @@ class WallPage(AnalysisPage):
             "c_k_found": self.c_found_field,
             "H_wall": self.h_field, "B_base": self.base_field, "B_toe": self.toe_field,
             "t_stem_base": self.stem_base_field, "t_stem_top": self.stem_top_field, "t_base": self.t_base_field,
+            "cover_front": self.cover_field,
             "surcharge_kpa": self.q_field, "delta_wall": self.delta_field, "beta_backfill": self.beta_field,
             "shear_key_depth": self.key_depth_field, "shear_key_width": self.key_width_field,
             "counterfort_spacing": self.cf_spacing_field, "counterfort_thickness": self.cf_thick_field,
@@ -321,7 +329,8 @@ class WallPage(AnalysisPage):
             "c_k_found": self.c_found_field.text(),
             "H_wall": self.h_field.text(), "B_base": self.base_field.text(), "B_toe": self.toe_field.text(),
             "t_stem_base": self.stem_base_field.text(), "t_stem_top": self.stem_top_field.text(),
-            "t_base": self.t_base_field.text(), "surcharge_kpa": self.q_field.text(),
+            "t_base": self.t_base_field.text(), "cover_front": self.cover_field.text(),
+            "surcharge_kpa": self.q_field.text(),
             "delta_wall": self.delta_field.text(), "beta_backfill": self.beta_field.text(),
             "shear_key_depth": self.key_depth_field.text(), "shear_key_width": self.key_width_field.text(),
             "counterfort_spacing": self.cf_spacing_field.text(),
@@ -347,7 +356,7 @@ class WallPage(AnalysisPage):
             ("c_k_found", self.c_found_field),
             ("H_wall", self.h_field), ("B_base", self.base_field), ("B_toe", self.toe_field),
             ("t_stem_base", self.stem_base_field), ("t_stem_top", self.stem_top_field),
-            ("t_base", self.t_base_field), ("surcharge_kpa", self.q_field),
+            ("t_base", self.t_base_field), ("cover_front", self.cover_field), ("surcharge_kpa", self.q_field),
             ("delta_wall", self.delta_field), ("beta_backfill", self.beta_field),
             ("shear_key_depth", self.key_depth_field), ("shear_key_width", self.key_width_field),
             ("counterfort_spacing", self.cf_spacing_field), ("counterfort_thickness", self.cf_thick_field),
@@ -371,7 +380,7 @@ class WallPage(AnalysisPage):
         wt = self.wall_type_combo.currentData()
         payload: dict = {
             **self._design_inputs(),
-            **self._numbers("H_wall", "B_base", "B_toe", "surcharge_kpa",
+            **self._numbers("H_wall", "B_base", "B_toe", "cover_front", "surcharge_kpa",
                             "delta_wall", "beta_backfill", "shear_key_depth", "shear_key_width"),
             **self._numbers("t_stem_base", "t_stem_top", "t_base", required=True),
             "wall_type": wt,

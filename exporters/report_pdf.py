@@ -52,7 +52,8 @@ from core.factors_of_safety import VerificationResult
 from core.search            import SearchResult
 from core.slicer            import Slice
 from exporters              import verdict
-from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows
+from exporters.footing_rows import footing_load_rows
+from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
 from exporters.wall_rows    import ka_text, wall_input_rows
 from exporters.plot_slope   import plot_slope_stability
 
@@ -519,8 +520,7 @@ def generate_foundation_report(
         _row("Width B",            f"{f['B']:.2f}",       "m"),
         _row("Length L",           f"{f['L']}" if f["L"] else "∞ (strip)", "m"),
         _row("Embedment Df",       f"{f['Df']:.2f}",      "m"),
-        _row("Effective width B'", f"{f['B_eff']:.3f}",   "m"),
-        _row("Effective area A'",  f"{f['A_eff']:.4f}",   "m²/m"),
+        *(_row(*row) for row in footing_load_rows(analysis)),
     ]
     inp_t = Table(inp_data, colWidths=[INNER_W*0.50, INNER_W*0.30, INNER_W*0.20])
     inp_t.setStyle(TableStyle([
@@ -1303,15 +1303,14 @@ def _generate_sheet_pile_section(
         _row("Retained height h",        f"{w.get('h_retained','—'):.2f}" if isinstance(w.get('h_retained'), float) else str(w.get('h_retained','—')), "m"),
         _row("Design embedment d_design", f"{a.get('d_design','—'):.4f}" if isinstance(a.get('d_design'), float) else str(a.get('d_design','—')), "m"),
         _row("  including over-dig allowance", f"{w.get('overdig', 0):.2f}", "m"),
-        _row("Water depth behind wall",
-             "dry both sides" if w.get("z_w") is None else f"{w['z_w']} (front at excavation level)", "m"),
+        *(_row(*r) for r in water_rows(a)),
         _row("γ_G / γ_Q / γ_φ  C1; C2", "; ".join(
             f"{c.get('gamma_G', '—')} / {c.get('gamma_Q', '—')} / {c.get('gamma_phi', '—')}"
             for c in (a.get("comb1", {}), a.get("comb2", {})))),
         *(_row(*r) for r in support_rows(a)),
         _row("Max bending moment M_max",  f"{a.get('M_max_design','—'):.3f}" if isinstance(a.get('M_max_design'), float) else str(a.get('M_max_design','—')), "kN·m/m"),
         _row(f"Depth of M_max below {moment_level(a)}", f"{a.get('z_Mmax_design','—'):.4f}" if isinstance(a.get('z_Mmax_design'), float) else str(a.get('z_Mmax_design','—')), "m"),
-        _row("Governing combination",     a.get("governing","—")),
+        _row("Depth set by",              a.get("governing_combination") or a.get("governing","—")),
         _row("Ka_k / Kp_k",              f"{a.get('Ka_k','—'):.4f} / {a.get('Kp_k','—'):.4f}" if isinstance(a.get('Ka_k'), float) else "—"),
     ]
     tbl = Table(rows, colWidths=[INNER_W*0.50, INNER_W*0.30, INNER_W*0.20])

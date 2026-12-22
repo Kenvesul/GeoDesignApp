@@ -347,30 +347,75 @@ def sweep(points, soil, bottom, *, ru=0, water=None, layers=None, n=80, division
     return dict(**best, trials=count, slices=n, divisions=divisions)
 
 
-def sheet(height, gamma, phi, prop, q=0, water=None, g_g=1, g_q=1, overdig=0):
+def heave_depth(gamma, difference, g_dst=1.35, g_stb=.9):
+    """Depth below the design level at which the weight of the soil balances half the head difference."""
+    return root(lambda d: g_stb*(gamma - 9.81)*d - g_dst*9.81*difference/2, 0, 1000)
+
+
+def wet_sheet(*args, water, **kwargs):
+    """The larger of still water and seepage, for the depth, prop force and moment."""
+    both = [sheet(*args, water=water, flow=flow, **kwargs) for flow in (False, True)]
+    return {key: max(case[key] for case in both) for key in ("d_min", "T_k", "M_max")}
+
+
+def sheet(height, gamma, phi, prop, q=0, water=None, g_g=1, g_q=1, overdig=0, flow=False):
     """Free-earth support. Depth positive down from top.
 
     g_g factors soil and water on both sides, g_q the surcharge. Water behind
     the wall brings water to the design excavation level in front. d_min is
     measured from the planned level, above the over-dig.
+
+    flow: half of the head difference is lost behind the wall and half in front,
+    each evenly over the depth. The toe is then the root of an equation in which
+    the water pressures move with it.
     """
-    planned, height = height, height+overdig
-    q = q*g_q/g_g  # solve per unit g_g, scale the results
+    if flow:
+        head = height + overdig - water
+
+        def spare(toe):
+            case = _sheet_ramps(height + overdig, gamma, phi, q*g_q/g_g, water, toe, head)
+            force, moment, _ = _integrals(*case)
+            return moment(toe) - force(toe)*(toe - prop)
+
+        floating = 9.81*head/2/(gamma - 9.81)
+        toe = root(spare, height + overdig + floating, height*20)
+        ramps, q0 = _sheet_ramps(height + overdig, gamma, phi, q*g_q/g_g, water, toe, head)
+        return _sheet_result(ramps, q0, toe, prop, height, height + overdig, g_g)
+    dig = height + overdig
+    ramps, q0 = _sheet_ramps(dig, gamma, phi, q*g_q/g_g, water)  # solve per unit g_g, scale the results
+    force, moment, _ = _integrals(ramps, q0)
+    toe = root(lambda z: moment(z) - force(z)*(z-prop), dig, dig*20)
+    return _sheet_result(ramps, q0, toe, prop, height, dig, g_g)
+
+
+def _sheet_ramps(dig, gamma, phi, q, water, toe=None, head=0):
+    """Linear pressure ramps (onset depth, gradient) and the uniform pressure from the surcharge."""
     ka = (1-sin(radians(phi)))/(1+sin(radians(phi)))
-    # Linear pressure ramps (onset depth, gradient), plus uniform surcharge.
-    ramps = [(0, ka*gamma), (height, -gamma/ka)]
+    ramps = [(0, ka*gamma), (dig, -gamma/ka)]
     if water is not None:
-        ramps += [(water, (1-ka)*9.81), (height, (1/ka-1)*9.81)]
+        behind = 9.81 if toe is None else (9.81*(toe - water) - 9.81*head/2)/(toe - water)
+        front = 9.81 if toe is None else (9.81*(toe - dig) + 9.81*head/2)/(toe - dig)
+        ramps += [(water, (1-ka)*behind), (dig, (1/ka-1)*front)]
+    return ramps, ka*q
+
+
+def _integrals(ramps, q0):
     def force(z):
-        return ka*q*z + sum(m*max(z-a, 0)**2/2 for a, m in ramps)
+        return q0*z + sum(m*max(z-a, 0)**2/2 for a, m in ramps)
+
     def moment(z):
-        return ka*q*z*z/2 + sum(m*max(z-a, 0)**3/6 for a, m in ramps)
-    toe = root(lambda z: moment(z) - force(z)*(z-prop), height, height*20)
+        return q0*z*z/2 + sum(m*max(z-a, 0)**3/6 for a, m in ramps)
+
+    def pressure(z):
+        return q0 + sum(m*max(z-a, 0) for a, m in ramps)
+    return force, moment, pressure
+
+
+def _sheet_result(ramps, q0, toe, prop, planned, height, g_g):
+    force, moment, pressure = _integrals(ramps, q0)
     reaction = force(toe)
     # Each interval has monotone shear after splitting at net pressure zeros.
     cuts = sorted({0, prop, height, toe, *[a for a, _ in ramps]})
-    def pressure(z):
-        return ka*q + sum(m*max(z-a, 0) for a, m in ramps)
     for a, b in zip(cuts, cuts[1:]):
         if pressure(a)*pressure(b) < 0:
             cuts.append(root(pressure, a, b))
@@ -381,6 +426,7 @@ def sheet(height, gamma, phi, prop, q=0, water=None, g_g=1, g_q=1, overdig=0):
             return force(z) - (reaction if a >= prop else 0)
         if shear(a)*shear(b) < 0:
             candidates.append(root(shear, a, b))
+
     def magnitude(z):
         return abs(moment(z) - reaction*max(0, z-prop))
     peak = max(candidates, key=magnitude)
@@ -424,14 +470,33 @@ def cantilever(pressure, below, start, *, reach=60, step=.001):
                 M_max=np.interp(peak, z, moment), full_depth=toe - start)
 
 
-def rankine_cantilever(height, gamma, phi, q=0, water=None, g_g=1, g_q=1, overdig=0):
-    """Pressures of the app's cantilever: Rankine, hydrostatic, water at the design level in front."""
+def wet_cantilever(height, gamma, phi, q, water, g_g, g_q, overdig):
+    """(the case that needs the larger depth, largest moment) of still water and seepage."""
+    args = (height, gamma, phi, q, water, g_g, g_q, overdig)
+    still, head = rankine_cantilever(*args), height + overdig - water
+
+    def short(d):
+        return rankine_cantilever(*args, toe=d)["d_min"] - overdig - d
+
+    lo = max(still["d_min"] - overdig, 9.81*head/2/(gamma - 9.81))*.9
+    moving = rankine_cantilever(*args, toe=root(short, lo, 4*lo + 5))
+    return max(still, moving, key=lambda r: r["d_min"]), max(still["M_max"], moving["M_max"])
+
+
+def rankine_cantilever(height, gamma, phi, q=0, water=None, g_g=1, g_q=1, overdig=0, toe=None):
+    """Pressures of the app's cantilever: Rankine, water at the design level in front.
+
+    Water stands still, or with a toe depth below the design level half of the head
+    difference is lost on each side of the wall, evenly over the depth.
+    """
     design = height + overdig
+    lost = 0 if toe is None else 9.81*(design - water)/2
+    behind, front_rise = (9.81, 9.81) if toe is None else (9.81 - lost/(design + toe - water), 9.81 + lost/toe)
     ka = (1-sin(radians(phi)))/(1+sin(radians(phi)))
 
     def stresses(z):
-        head_back = 0*z if water is None else 9.81*np.maximum(0, z - water)
-        head_front = 0*z if water is None else 9.81*np.maximum(0, z - design)
+        head_back = 0*z if water is None else behind*np.maximum(0, z - water)
+        head_front = 0*z if water is None else front_rise*np.maximum(0, z - design)
         return gamma*z - head_back, gamma*np.maximum(0, z - design) - head_front, head_back - head_front
 
     def pressure(z):
