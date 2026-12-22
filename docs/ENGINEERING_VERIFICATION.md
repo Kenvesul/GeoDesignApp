@@ -4,7 +4,7 @@
 > for the current branch. File line numbers and findings below describe the original checkout.
 
 **AI warning, not an engineering sign-off.** This audit of commit
-`4184c204b80de15453350b86862adb73a26caa81` on `codex/engineering-verification`
+`9c35024026fef1784d386b7c4c453ce8c65497d1` on `codex/engineering-verification`
 found results on both sides of the correct margin. There is no safe multiplier
 to apply to old results. Do not use the affected outputs to release designs.
 Preserve the originals, correct the calculations, rerun the cases and have a

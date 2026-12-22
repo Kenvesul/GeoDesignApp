@@ -2,7 +2,7 @@
 
 **Scope:** classroom verification of equations, numerical algorithms and input /
 output mappings. Do not advertise professional-use validation or compliance.
-Reference code for this pass: `ff721e7`. Results from one check apply only to
+Reference code for this pass: `4e41ce3`. Results from one check apply only to
 the tested model family and conditions.
 
 ## What this pass found and changed

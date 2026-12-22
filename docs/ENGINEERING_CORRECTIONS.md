@@ -19,8 +19,8 @@ compliance is certified here.
 [baseline evidence](../verification/warnings.json) were retained. Each row below
 is a separate run of the strict audit. The [comparison CSV](../verification/correction_history.csv)
 contains the recorded values at each commit. The [final evidence](../verification/corrected/cases.json)
-is from `3c9446c`. The first row is the audit stored in `b10b02f` against the
-`4184c20` solver.
+is from `8b874ec`. The first row is the audit stored in `42c05ed` against the
+`9c35024` solver.
 
 The static column is the circular result for `grid_12_20`, not the static
 result of the earthquake case. EQ is the independently searched
@@ -28,18 +28,18 @@ result of the earthquake case. EQ is the independently searched
 
 | Step | Commit | HOLD | REVIEW | Static | EQ | Difference from preceding run |
 |---|---|---:|---:|---:|---:|---|
-| Baseline | b10b02f | 41 | 28 | 1.6766 PASS | 1.3827 PASS | 50 of 72 bench arcs missed the ground by over 0.05 m. |
-| 1 | be847f0 | 30 | 25 | 1.2644 FAIL | 1.1040 PASS | Signed Bishop and centroid inertia. The earthquake search still missed an adverse circle. 44 open bench arcs remained. |
-| 2 | 0a4762e | 13 | 7 | 1.2155 FAIL | 1.0685 FAIL | Closed adjacent intersections, face-based bounds and multiple search starts. Zero open bench arcs. |
-| 3 | eea617a | 12 | 9 | 1.2161 FAIL | 1.0696 FAIL | Integrate layers and split at load edges. Narrow load at 20 slices went from 0 to 2 kN/m. |
-| 4 | 273a6b1 | 12 | 11 | 1.2161 | 1.0696 | Independent Spencer equilibrium equations; two contact warnings added. |
-| 5 | 52c5ca6 | 4 | 11 | 1.2161 | 1.0696 | Six mid-prop moment errors and two nonconverged passes cleared. |
-| 6 | e62241a | 2 | 10 | 1.2161 | 1.0696 | Foundation input guards, settlement geometry and correct time labels. |
-| 7 | 2fd4845 | 0 | 10 | 1.2161 | 1.0696 | Smooth inclined backfill included; no bearing pressure after loss of contact. |
-| 8 | b38920e | 0 | 9 | 1.2161 | 1.0696 | Withheld thin-toe PASS and added explicit clay adhesion input. |
-| 9 | c13b5bc | 0 | 9 | 1.2161 | 1.0696 | Current-input desktop results and frozen reports; no numerical regression. |
-| 10 | 0496ccf | 0 | 13 | 1.2161 | 1.0696 | Four Bishop tensile-contact warnings added; no FoS change. |
-| 11 | 3c9446c | 0 | 13 | 1.2161 | 1.0696 | Interface tangencies: James Bay 1.4981 to 1.4580, Low 1.4360 to 1.4305. James Bay deviation replaced by deep-arc review. |
+| Baseline | 42c05ed | 41 | 28 | 1.6766 PASS | 1.3827 PASS | 50 of 72 bench arcs missed the ground by over 0.05 m. |
+| 1 | 39b574a | 30 | 25 | 1.2644 FAIL | 1.1040 PASS | Signed Bishop and centroid inertia. The earthquake search still missed an adverse circle. 44 open bench arcs remained. |
+| 2 | 2a6c9bd | 13 | 7 | 1.2155 FAIL | 1.0685 FAIL | Closed adjacent intersections, face-based bounds and multiple search starts. Zero open bench arcs. |
+| 3 | 88ad03c | 12 | 9 | 1.2161 FAIL | 1.0696 FAIL | Integrate layers and split at load edges. Narrow load at 20 slices went from 0 to 2 kN/m. |
+| 4 | 9b80150 | 12 | 11 | 1.2161 | 1.0696 | Independent Spencer equilibrium equations; two contact warnings added. |
+| 5 | 51dabda | 4 | 11 | 1.2161 | 1.0696 | Six mid-prop moment errors and two nonconverged passes cleared. |
+| 6 | 1471b57 | 2 | 10 | 1.2161 | 1.0696 | Foundation input guards, settlement geometry and correct time labels. |
+| 7 | 88a58ca | 0 | 10 | 1.2161 | 1.0696 | Smooth inclined backfill included; no bearing pressure after loss of contact. |
+| 8 | 97e2324 | 0 | 9 | 1.2161 | 1.0696 | Withheld thin-toe PASS and added explicit clay adhesion input. |
+| 9 | e9717fc | 0 | 9 | 1.2161 | 1.0696 | Current-input desktop results and frozen reports; no numerical regression. |
+| 10 | 6146b3b | 0 | 13 | 1.2161 | 1.0696 | Four Bishop tensile-contact warnings added; no FoS change. |
+| 11 | 8b874ec | 0 | 13 | 1.2161 | 1.0696 | Interface tangencies: James Bay 1.4981 to 1.4580, Low 1.4360 to 1.4305. James Bay deviation replaced by deep-arc review. |
 
 ## Bishop and earthquake
 
