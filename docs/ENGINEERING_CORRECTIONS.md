@@ -302,6 +302,23 @@ of a less permeable layer is not checked.
 **Older projects** open as before. A saved National Annex gets the EN values for the
 three new factors, and a message names them.
 
+## Slope verdicts
+
+A second audit found slopes that were shown as passing although one check failed. No
+factor of safety changes. Only the verdict changes.
+
+| # | Before | Now | Trial case |
+|---|---|---|---|
+| 1 | The status counted the static, dry planar, earthquake and non-circular checks, but not DA1 | DA1-C1 and DA1-C2 count as well | Clay slope, cu = 30 kPa, 8 m high: characteristic 1.369, C2 0.978. PASS is now FAIL |
+| 2 | The stamp in PDF and Word reports counted DA1 only | The stamp covers every check that was run and lists each one that is not met | kh = 0.4: earthquake factor 0.93, stamped PASS. Now stamped FAIL |
+| 3 | An earthquake check without a vertical load could pass | A PASS needs kv of at least half of kh (TBDY 2018, 16.13.9). The value is not changed for the user. Screen and example start with half of kh | kh = 0.22: 1.105 with kv = 0, 1.069 with kv = 0.11 |
+| 4 | The slope page showed "Review checks" for met and for failed checks | FAIL in red with the checks that are not met. A slope that meets every check keeps the neutral badge | |
+| 5 | The student exercise said that the circle at 26.4 degrees meets its threshold | It does not: 1.0097 against 1.30 | |
+
+An undrained slope needs a characteristic factor of 1.40 for C2 (EN 1997-1 Table A.4), so
+the static target of 1.30 alone was not enough. Results made before this change cannot be
+exported. Run them again from the saved inputs.
+
 ## Release gate
 
 The [13 remaining review flags](../verification/corrected/warnings.json)

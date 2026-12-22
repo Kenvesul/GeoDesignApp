@@ -334,21 +334,10 @@ def _verdict_look(analysis: dict):
 
 
 def _verdict_block(verification: VerificationResult, st) -> Table:
-    """Large PASS / FAIL stamp with governing FoS."""
-    text, style, bg, line = _verdict_look(
-        {"passes": verification.passes, "not_assessed": verification.passes and getattr(verification, "not_assessed", None)})
-
-    gov_label = verification.governing.label
-    fos_d_min = verification.fos_d_min
-
-    detail = (f"Governing: {gov_label}   "
-              f"FoS_d = {fos_d_min:.4f}   "
-              f"(FoS_char = {verification.fos_char:.4f})")
-
-    data = [
-        [_plain(f"DA1 {getattr(verification, 'surfaces', 'circular')} check only: " + text, style)],
-        [_plain(detail, st["body"])],
-    ]
+    """Large PASS / FAIL / NOT ASSESSED stamp, the checks that are not met and the governing FoS."""
+    status, prefix, lines = verdict.slope_stamp(verification)
+    text, style, bg, line = _verdict_look(status)
+    data = [[_plain(prefix + text, style)]] + [[_plain(row, st["body"])] for row in lines]
     t = Table(data, colWidths=[INNER_W])
     t.setStyle(TableStyle([
         ("BACKGROUND",    (0, 0), (-1, -1), bg),
@@ -430,11 +419,14 @@ def generate_slope_report(
     # ── 3. EC7 DA1 verification ───────────────────────────────────────────
     story.append(_plain("2. EC7 DA1 Verification (Slope Stability)", st["h2"]))
     story.append(_ec7_results_table(verification, st))
+    story.append(Spacer(1, 1 * mm))
+    story.append(_plain(f"DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only", st["body"]))
     story.append(Spacer(1, 4 * mm))
 
     # ── 4. Verdict ────────────────────────────────────────────────────────
-    story.append(_plain(f"3. DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only", st["h2"]))
+    story.append(_plain("3. Result", st["h2"]))
     story.append(_verdict_block(verification, st))
+    story.append(Spacer(1, 2 * mm))
     for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
         story.append(_plain(line, st["body"]))
     story.append(Spacer(1, 4 * mm))
@@ -1177,7 +1169,7 @@ def generate_project_report(
     for i, a in enumerate(analyses, 1):
         status = verdict.result_status(a)
         s_col  = colors.HexColor(verdict.COLOUR[status])
-        if a.get("analysis_type") == "slope" and status != verdict.NOT_ASSESSED:
+        if a.get("analysis_type") == "slope" and status == verdict.PASS:
             status = "See separate checks"
             s_col = _DARK_BLUE
         sum_rows.append([

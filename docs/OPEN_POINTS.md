@@ -27,7 +27,7 @@ not repeated.
 | B5 | Movement of cantilever sheet piles. | Not calculated. Walls higher than 6 m are NOT ASSESSED. |
 | B6 | Non-circular factor in deep uniform clay is 7 to 19% below the circle. | Reported, with a note that it is on the safe side. |
 | B7 | Older guides (`docs/README.md`, `docs/COPY_CHECKLIST.md`, `.ai/CONTEXT.md`) describe earlier versions. | Kept, not updated. |
-| B8 | The slope page shows "Review checks" when a check fails. Reports show FAIL. Should the page also say FAIL? | Left as is. |
+| B8 | The slope page shows "Review checks" when a check fails. Reports show FAIL. Should the page also say FAIL? | Yes, since 22 December 2026. The page shows FAIL and names the checks that are not met. |
 | B9 | The slope plot is titled "Critical Slip Circle" and lists Bishop first, also when a non-circular surface governs. | Left as is. The box and legend show both factors. |
 | B10 | Real counterforts may not be triangles. | Triangles are assumed, and a note says so. |
 | B11 | A stem that tapers is weighed about a point slightly too close to the toe if its back is vertical. | Left as is. It lowers the resisting moment a little. |
