@@ -121,7 +121,7 @@ The result's `standards.TBDY2018.passes` means the numerical target only;
 The engineer supplies SDS, FS, ground class, kh and optionally kv. The first
 three are recorded, **not used to derive kh**. The software flags a deviation
 from half kh for the vertical magnitude without changing the input. With kv
-blank or zero no vertical load is run. Determine the project coefficients,
+blank or zero no vertical load is run. A kv below half of kh withholds a PASS. Determine the project coefficients,
 select an appropriate method and check all governing cases independently.
 
 ## Second-generation transition

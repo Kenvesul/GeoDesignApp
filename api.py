@@ -45,7 +45,7 @@ from core.seepage         import PhreaticSurface
 from core.search            import grid_search, SearchResult, _auto_bounds as _search_auto_bounds
 from core.design_basis import AI_LABEL, parse_annex
 from core.calculation_record import build_record
-from core.factors_of_safety import A2_GAMMA_Q, verify_slope_da1
+from core.factors_of_safety import A2_GAMMA_Q, FOS_D_LIMIT, verify_slope_da1
 from core.slicer            import create_slices
 from core.limit_equilibrium import (
     ordinary_method,
@@ -73,7 +73,7 @@ SOIL_LIBRARY_PATH = _HERE / "data" / "soil_library.json"
 EC7_PATH          = _HERE / "data" / "ec7.json"
 
 _VERSION = "1.1"
-_SLOPE_REVISION = "signed-bishop-2"
+_SLOPE_REVISION = "signed-bishop-3"   # 3: the status counts the DA1 combinations
 
 STATIC_BISHOP_MIN_FOS = 1.30
 EARTHQUAKE_BISHOP_MIN_FOS = 1.10
@@ -520,6 +520,23 @@ def _dry_planar_check(slope, soil, stratigraphy, phreatic_surface, ru, surcharge
     return result
 
 
+_SLOPE_METHODS = (("static_bishop", "Static Bishop circular"),
+                  ("seismic_bishop_tbdy2018", "Pseudo-static Bishop circular"),
+                  ("noncircular_spencer", "Static Spencer non-circular"),
+                  ("seismic_noncircular_tbdy2018", "Pseudo-static Spencer non-circular"))
+
+
+def slope_checks_not_met(analysis: dict) -> list[str]:
+    """Every slope check below its limit, for the slope page and the reports."""
+    methods = analysis.get("methods") or {}
+    checks = [("Dry planar", analysis.get("planar_check") or {})]
+    checks += [(label, methods.get(key) or {}) for key, label in _SLOPE_METHODS]
+    failed = [f"{label}: FoS {check['fos']:.4f}, needs {check['min_fos_required']:.2f}"
+              for label, check in checks if check.get("passes") is False]
+    return failed + [f"{comb['label']}: FoS {comb['fos_d']:.4f}, needs {FOS_D_LIMIT:.2f}"
+                     for comb in (analysis.get("comb1") or {}, analysis.get("comb2") or {}) if comb.get("passes") is False]
+
+
 def slope_check_lines(analysis: dict) -> list[str]:
     """Same check explanation for the slope page and both report formats."""
     lines = ["Educational calculation only. No overall design approval is inferred."]
@@ -537,10 +554,7 @@ def slope_check_lines(analysis: dict) -> list[str]:
         if "min_fos_required" in planar:
             lines.append(f"Dry planar app threshold {planar['min_fos_required']:.2f}: "
                          f"{'met' if planar['passes'] else 'not met'}.")
-    for key, label in (("static_bishop", "Static Bishop circular"),
-                       ("seismic_bishop_tbdy2018", "Pseudo-static Bishop circular"),
-                       ("noncircular_spencer", "Static Spencer non-circular"),
-                       ("seismic_noncircular_tbdy2018", "Pseudo-static Spencer non-circular")):
+    for key, label in _SLOPE_METHODS:
         check = (analysis.get("methods") or {}).get(key) or {}
         if check.get("enabled"):
             lines.append(f"{label}: FoS {check['fos']:.4f}; "
@@ -1868,7 +1882,7 @@ def run_slope_analysis(params: dict) -> dict:
         if fos_inf is not None:
             planar_check.update(min_fos_required=STATIC_BISHOP_MIN_FOS,
                                 passes=fos_inf >= STATIC_BISHOP_MIN_FOS)
-        overall_passes = static_passes and seismic_passes and planar_check.get("passes", True)
+        overall_passes = static_passes and seismic_passes and ver.passes and planar_check.get("passes", True)
         static_noncircular = _noncircular_method(static_surface, "Spencer (1967), non-circular", STATIC_BISHOP_MIN_FOS)
         seismic_noncircular = _noncircular_method(
             seismic_surface, "Spencer (1967) pseudo-static, non-circular", EARTHQUAKE_BISHOP_MIN_FOS)
@@ -1942,7 +1956,7 @@ def run_slope_analysis(params: dict) -> dict:
                     "; no vertical load") + ". Surcharge is vertical only.",
             )
 
-        checks = [("static_bishop", fos_char_circular, STATIC_BISHOP_MIN_FOS)]
+        checks = [("static_bishop", fos_char_circular, STATIC_BISHOP_MIN_FOS), ("ec7_da1", ver.fos_d_min, FOS_D_LIMIT)]
         if fos_inf is not None:
             checks.append(("infinite_slope", fos_inf, STATIC_BISHOP_MIN_FOS))
         if seismic_sr is not None:
@@ -2147,7 +2161,7 @@ def _export_slope_report(writer, analysis, out_path, project, job_ref, calc_by, 
         governing=next(c for c in combos if c.label == analysis["governing_combination"]),
         fos_char=min(sr.fos_min, combos[0].fos_d), fos_d_min=analysis["fos_d"], warnings=[],
         surfaces="circular and non-circular" if analysis.get("noncircular_requested") else "circular",
-        not_assessed=analysis.get("not_assessed"),
+        overall=analysis, not_met=slope_checks_not_met(analysis),
     )
     slices = [SimpleNamespace(x=row["x"], b=row["width"], alpha=math.radians(row["alpha"]),
                               weight=row["weight_total"]) for row in analysis["slice_data"]]

@@ -6,6 +6,14 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Corrected slope verdicts (factors of safety do not change; run saved slopes again)
+- A slope that fails an EC7 DA1 combination no longer has the status PASS.
+- The stamp in PDF and Word reports covers every check that was run and lists those that are not met. A slope that
+  failed its earthquake check could be stamped PASS.
+- An earthquake check with kv below half of kh becomes NOT ASSESSED instead of PASS. New slopes start with half of kh.
+- The slope page and the project overview show FAIL when a check is not met.
+- The student exercise at 26.4° gives the values the app shows.
+
 ### Fixed (no calculated result changes)
 - The app asks before unsaved changes are lost: when it closes, and before a new, opened or sample project.
 - The client or site is printed in every PDF and Word report. It was entered but never used.

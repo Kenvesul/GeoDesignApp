@@ -653,6 +653,10 @@ def method_limits(kind: str, params: dict, result: dict) -> list[str]:
                            "can have a much lower factor of safety. Switch on the non-circular check.")
         if _truthy(params.get("tbdy2018_enabled")) and num("kh") == 0:
             reasons.append("The earthquake check has kh = 0, so it only repeats the static check. Enter the design kh.")
+        half = 0.5 * num("kh")
+        if _truthy(params.get("tbdy2018_enabled")) and num("kv") < 0.99 * half:   # 1% allows a rounded entry
+            reasons.append("The earthquake check leaves out part of the vertical load. TBDY 2018, 16.13.9 asks for half "
+                           f"of kh, upward and downward. Enter kv = {half:.3g}.")
         ground = _points(params.get("slope_points"), "Slope", [])
         water = _points(params.get("phreatic_surface_points") or params.get("phreatic_surface"), "Water", [])
         if ground and water:

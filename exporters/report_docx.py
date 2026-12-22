@@ -344,20 +344,17 @@ def _da1_table(doc: Document, verification: "VerificationResult") -> None:
 
 def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> None:
     """
-    Bold PASS / FAIL summary sentence with governing FoS.
+    Bold PASS / FAIL / NOT ASSESSED sentence, the checks that are not met and the governing FoS.
 
     EC7 requirement: both DA1 combinations must pass (§2.4.7.3.4(2)P).
     """
-    status    = {"passes": verification.passes,
-                 "not_assessed": verification.passes and getattr(verification, "not_assessed", None)}
-    gov_combo = verification.governing
-    gov_label = gov_combo.label
+    status, prefix, lines = verdict.slope_stamp(verification)
 
     para = doc.add_paragraph()
     para.paragraph_format.space_before = Pt(4)
     para.paragraph_format.space_after  = Pt(8)
 
-    label_run = para.add_run(f"EC7 DA1 {getattr(verification, 'surfaces', 'circular')} check only: ")
+    label_run = para.add_run(prefix)
     label_run.bold      = True
     label_run.font.size = Pt(11)
 
@@ -370,10 +367,8 @@ def _verdict_paragraph(doc: Document, verification: "VerificationResult") -> Non
         verdict.colour(status)[1:]
     )
 
-    suffix_run = para.add_run(
-        f"    (Governing: {gov_label}, FoS_d = {gov_combo.fos_d:.4f})"
-    )
-    suffix_run.font.size = Pt(10)
+    for line in lines:
+        _paragraph(doc, line)
 
 
 def _slice_table(doc: Document, slices: list["Slice"], max_rows: int = 12) -> None:

@@ -34,6 +34,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | Slope | The lowest static or earthquake factor of safety is at the edge of the search. |
 | Slope | The water line is above ground level. |
 | Slope | The earthquake check has kh = 0. |
+| Slope | The earthquake check has kv below half of kh (TBDY 2018, 16.13.9). |
 | Slope | The layers differ in strength and the non-circular check is off. A surface along a weak layer can have a much lower factor. |
 | Slope | The non-circular search found no surface as low as the critical circle, or its lowest surface meets the edge of the ground profile. |
 | Slope | The non-circular factor changes by more than 2 % with twice as many slices, or no surface was found for one vertical earthquake direction. |

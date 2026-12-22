@@ -77,7 +77,7 @@ SLOPE_PRESETS = {
         "soil_model": "homogeneous", "gamma": 20.0, "phi_k": 32.0, "c_k": 12.0,
         "slope_points": "0,8\n12,8\n28,0\n40,0",
         "water_mode": "ru", "ru": 0.1, "surcharge_kpa": 10.0,
-        "tbdy2018_enabled": True, "SDS": 0.85, "FS": 1.20, "ground_class": "ZD", "kh": 0.10, "kv": 0.0,
+        "tbdy2018_enabled": True, "SDS": 0.85, "FS": 1.20, "ground_class": "ZD", "kh": 0.10, "kv": 0.05,
         "n_cx": 12, "n_cy": 12, "n_r": 8, "num_slices": 20,
     },
 }
@@ -231,12 +231,13 @@ class SlopePage(AnalysisPage):
             self.ground_class_combo.addItem(gc, gc)
         self.ground_class_combo.setCurrentText("ZD")
         self.kh_field = QLineEdit("0.10")
-        self.kv_field = QLineEdit("0.0")
+        self.kv_field = QLineEdit("0.05")
         eq_form.addRow("SDS", self.sds_field)
         eq_form.addRow("FS", self.fs_field)
         eq_form.addRow("Ground class", self.ground_class_combo)
         eq_form.addRow("Horizontal kh", self.kh_field)
-        self.kv_field.setToolTip("Enter the size only. It is run upward and downward, and the lower factor is kept.")
+        self.kv_field.setToolTip("Half of kh (TBDY 2018, 16.13.9). Enter the size only. It is run upward and downward, "
+                                 "and the lower factor is kept.")
         eq_form.addRow("Vertical kv (±)", self.kv_field)
         left_layout.addWidget(self.seismic_grp)
 
@@ -588,15 +589,11 @@ class SlopePage(AnalysisPage):
         self.last_result = dict(result)
         self.last_plot_png = self.last_result.pop("plot_png", None)
         self.last_heatmap_png = self.last_result.pop("heatmap_png", None)
-        needs_review = (
-            result.get("passes") is not True
-            or result.get("ec7_da_passes") is False
-            or bool(result.get("boundary_warning") or result.get("warnings"))
-        )
-        status = "Review checks" if needs_review else "Calculated"
-        if guards.result_status(result) == guards.NOT_ASSESSED:
+        failed = guards.result_status(result) == guards.FAIL
+        if guards.result_status(result) != guards.PASS:
             status = self._show_status(result)
-        else:
+        else:   # every check is met, but the badge stays neutral: this is not an approval
+            status = "Review checks" if result.get("boundary_warning") or result.get("warnings") else "Calculated"
             self.result_badge.set_pass_state(None)
             self.result_badge.setText(status)
         self.check_text.setPlainText("\n\n".join(api.slope_check_lines(result)))
@@ -636,6 +633,7 @@ class SlopePage(AnalysisPage):
         warn_list = list(result.get("warnings") or [])
         if bw and bw not in warn_list:
             warn_list.insert(0, bw)
+        warn_list = [f"Not met: {check}" for check in api.slope_checks_not_met(result)] + warn_list
         hidden = len(warn_list) - 3
         self.warning_label.setText(self._bullets(warn_list[:3]) + (
             f"\n+ {hidden} more under Search Diagnostics" if hidden > 0 else ""))
@@ -704,7 +702,7 @@ class SlopePage(AnalysisPage):
         summary = f"FoS={fos_char}, gov={result.get('governing_combination', '-')}"
         if bw:
             summary += " [boundary warn]"
-        self._push_status(status, summary, None)
+        self._push_status(status, summary, False if failed else None)
 
     def _clear_result(self) -> None:
         self.last_result = self.last_plot_png = self.last_heatmap_png = None

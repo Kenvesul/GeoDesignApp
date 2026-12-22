@@ -16,15 +16,18 @@ reproduction of a particular edition’s example.
 - The display should show **1.4004** for the dry planar check. This value is not
   the Bishop circular minimum or the EC7 DA1 design factor. Ordinary and Spencer
   use the circle selected by the Bishop search.
-- Change only `phi'` to **26.4°**, rerun and look for **0.9928** and **Review
-  checks**. The circular check still meets its app threshold. Explain why neither
-  replaces the other. Unity here is a numerical comparison for the exercise,
-  not a design acceptance target.
+- Change only `phi'` to **26.4°**, rerun and look for **0.9928** and **FAIL**.
+  The circular check gives **1.0097**: just above unity, but below the app
+  threshold of 1.30. DA1-C2 gives **0.8078**, below 1.00. Explain why the circle
+  comes out slightly higher than the planar value, and why neither replaces the
+  other. Unity here is a numerical comparison for the exercise, not a design
+  acceptance target.
 - Switch to a phreatic line or add crest surcharge and rerun. The dry planar
   check should now say **not assessed**, not return a dry value for wet or loaded
   ground. Read the search diagnostics before judging the circular result.
 - Export PDF or DOCX. Verify that the document shows the same planar and DA1
-  numerical values and does not turn the DA1 circular check into overall approval.
+  numerical values. Its stamp covers all checks that were run and lists each one
+  that is not met. It is not an overall approval.
 
 ## Other calculator checks exercised through the public API
 

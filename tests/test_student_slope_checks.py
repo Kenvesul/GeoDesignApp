@@ -89,8 +89,8 @@ def test_desktop_exposes_conflict_and_clears_failed_result(qapp, monkeypatch, be
     states = []
     page = SlopePage(lambda _, state: states.append(state))
     page._on_result(deepcopy(below_unity))
-    assert page.result_badge.text() == "Review checks"
-    assert states[-1]["passes"] is None
+    assert page.result_badge.text() == "FAIL ✗"
+    assert states[-1]["status"] == "FAIL" and states[-1]["passes"] is False
     assert "0.9928" in page.check_text.toPlainText()
     assert "BELOW 1.0" in page.check_text.toPlainText()
     assert page.export_bar.pdf_button.isEnabled()
@@ -104,7 +104,7 @@ def test_desktop_exposes_conflict_and_clears_failed_result(qapp, monkeypatch, be
     assert page.fos_label.text() == "-"
 
 
-@pytest.mark.parametrize("status", ["Calculated", "Review checks"])
+@pytest.mark.parametrize("status", ["Calculated", "Review checks", "FAIL"])
 def test_slope_completion_replaces_running_status(qapp, qtbot, status):
     from desktop.main_window import MainWindow
 
