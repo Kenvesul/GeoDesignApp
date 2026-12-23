@@ -1,4 +1,6 @@
 
+import json
+
 import pytest
 
 pytest.importorskip("PySide6")
@@ -43,13 +45,14 @@ def test_about_window_names_qt_and_its_licence(monkeypatch):
     assert "Lesser General Public License" in shown[0] and "The Qt Company" in shown[0] and api.AI_LABEL in shown[0]
 
 
-def test_dark_mode_action_is_checkable():
+def test_dark_mode_is_saved_in_the_temporary_settings_file(settings_file):
     app = _qapp()
     window = MainWindow(app)
     assert window.theme_action.isCheckable()
     initial = window.theme_action.isChecked()
     window.theme_action.setChecked(not initial)
     assert app.styleSheet() != ""
+    assert json.loads(settings_file.read_text(encoding="utf-8")) == {"dark_mode": not initial}
     window.theme_action.setChecked(initial)
 
 
