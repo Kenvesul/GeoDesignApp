@@ -59,7 +59,6 @@ class Slice:
         self.weight_soil = soil.gamma * self.b * self.height
         self.weight_surcharge = 0.0
         self.weight = self.weight_soil
-        self.surface_surcharge = 0.0
         self.layer_segments: list[dict] = [
             {
                 "soil_name": soil.name,
@@ -411,7 +410,6 @@ def create_slices(
         if surcharge_interval is not None:
             start, end = surcharge_interval
             s.weight_surcharge = surcharge_kpa * max(0.0, min(right, end)-max(left, start))
-            s.surface_surcharge = s.weight_surcharge
             s.weight += s.weight_surcharge
 
         if polyline:
@@ -436,7 +434,7 @@ def create_slices(
             z -= segment["height"]
         s.inertia_arm = (top - first_moment/s.weight_soil) / scale
 
-        # ── Per-slice pore pressure (Sprint 9) ────────────────────────────
+        # ── Per-slice pore pressure ──────────────────────────────────────
         # If a PhreaticSurface is provided, compute u at the slip circle base.
         # u = γ_w × max(0, y_ph(x_mid) − y_circ)
         # Reference: Bishop & Morgenstern (1960).

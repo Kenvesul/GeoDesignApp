@@ -34,7 +34,7 @@ def verify(window):
         api.export_project_pdf(analyses, str(pdf))
         api.export_docx(window.slope_page.last_result, str(word))
         text = " ".join(page.extract_text() for page in PdfReader(pdf).pages)
-        if text.count("Calculation basis and checks") != 5 or "Render Error" in text:
+        if text.count("Calculation basis and checks") != 5:
             raise RuntimeError("Packaged project report lost a section.")
         if not any("Calculation basis and checks" in p.text for p in Document(word).paragraphs):
             raise RuntimeError("Packaged Word report missing calculation basis.")

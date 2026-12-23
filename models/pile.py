@@ -27,7 +27,7 @@ Units:
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 # ── Default constants ─────────────────────────────────────────────────────────
@@ -147,7 +147,6 @@ class Pile:
     ------------------------------------------
     area_base   : Tip (base) cross-sectional area A_b = π D²/4 (m²).
     perimeter   : Shaft perimeter p = π D (m).
-    shaft_area  : Lateral shaft area A_s = p × L (m²).
     volume      : Volume of pile V = A_b × L (m³).
     self_weight : Self-weight W_pile = V × γ_c (kN).
     """
@@ -184,11 +183,6 @@ class Pile:
     def perimeter(self) -> float:
         """Shaft perimeter p = π D (m)."""
         return math.pi * self.diameter
-
-    @property
-    def shaft_area(self) -> float:
-        """Total lateral shaft area A_s = p × L (m²)."""
-        return self.perimeter * self.length
 
     @property
     def volume(self) -> float:

@@ -26,7 +26,7 @@ not repeated.
 | B4 | Layered backfill with sloping ground. | Refused. No published example with all inputs was found. Wall friction counts only without a heel. |
 | B5 | Movement of cantilever sheet piles. | Not calculated. Walls higher than 6 m are NOT ASSESSED. |
 | B6 | Non-circular factor in deep uniform clay is 7 to 19% below the circle. | Reported, with a note that it is on the safe side. |
-| B7 | Older guides (`docs/README.md`, `docs/COPY_CHECKLIST.md`, `.ai/CONTEXT.md`) describe earlier versions. | Kept, not updated. |
+| B7 | `.ai/CONTEXT.md` describes version 3.0 and is partly out of date. | Kept, with a note at the top. Two older guides were deleted on 23 December 2026. |
 | B8 | The slope page shows "Review checks" when a check fails. Reports show FAIL. Should the page also say FAIL? | Yes, since 22 December 2026. The page shows FAIL and names the checks that are not met. |
 | B9 | The slope plot is titled "Critical Slip Circle" and lists Bishop first, also when a non-circular surface governs. | Left as is. The box and legend show both factors. |
 | B10 | Real counterforts may not be triangles. | Triangles are assumed, and a note says so. |

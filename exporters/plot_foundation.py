@@ -5,9 +5,9 @@ plot_foundation.py -- Matplotlib cross-section of a spread foundation with
 Renders:
     1. Soil profile (natural ground + embedment fill).
     2. Foundation block (concrete rectangle) at embedment depth Df.
-    3. Stress isobars beneath the footing (semi-elliptic pressure bulb).
+    3. Lines of equal vertical stress below the footing, from elastic theory.
     4. Dimension annotations: B, L (if finite), Df.
-    5. Annotation box: q_ult_k, utilisation, PASS/FAIL from EC7 DA1.
+    5. Annotation box: the worse combination, utilisation, PASS/FAIL from EC7 DA1.
 
 Returns a matplotlib Figure; never displays or saves (caller decides).
 
@@ -19,14 +19,11 @@ References:
 Units: metres (m), kPa, kN.
 """
 
-import math
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
-from matplotlib.patches import FancyArrowPatch
+import numpy as np
 
 from exporters import verdict
+from exporters.figure import Figure, subplots
 
 # ── Colour constants ──────────────────────────────────────────────────────────
 
@@ -37,14 +34,26 @@ _C_LOAD      = "#1A3A5C"   # dark blue — applied load arrow
 _C_BULB      = "#2E6DA4"   # mid blue — stress contour
 _C_DIM       = "#555555"   # grey — dimensions
 _ALPHA_FILL  = 0.55
-_ALPHA_BULB  = 0.25
 
 
-def plot_foundation_bearing(\
+def stress_ratio(B, L, x, z):
+    """Vertical stress over base pressure at depth z, in the section through the middle of the length.
+
+    Rectangle with uniform pressure on elastic ground: Fadum (1948), from the corner of the four rectangles
+    that meet at the point. A strip is given as a very long rectangle. core/boussinesq.py has the centre line.
+    """
+    def corner(m, n):
+        root = np.sqrt(m*m + n*n + 1)
+        return (np.arctan(m*n/root) + m*n/root*(1/(m*m + 1) + 1/(n*n + 1))) / (2*np.pi)
+    n = (L or 1e4*B) / (2*z)
+    return 2*(corner((x + B/2)/z, n) - corner((x - B/2)/z, n))
+
+
+def plot_foundation_bearing(
     analysis: dict,
-    title: str = "Foundation Bearing Capacity — EC7 DA1",
+    title: str = "",
     figsize: tuple = (9, 7),
-) -> plt.Figure:
+) -> Figure:
     """
     Cross-section plot of an isolated/strip footing with EC7 results.
 
@@ -59,13 +68,11 @@ def plot_foundation_bearing(\
     s       = analysis["soil"]
     B       = float(f["B"])
     Df      = float(f["Df"])
-    gov     = analysis.get("comb2", analysis.get("comb1", {}))
-    util    = gov.get("utilisation", None)
-    q_ult   = analysis.get("q_ult_k", None)
+    gov     = max((analysis["comb2"], analysis["comb1"]), key=lambda comb: comb["utilisation"])
 
     # ── Figure / axes setup ───────────────────────────────────────────────────
-    fig, ax = plt.subplots(figsize=figsize)
-    ax.set_title(title, fontsize=11, fontweight="bold", color="#1A3A5C", pad=10)
+    fig, ax = subplots(figsize)
+    ax.set_title(title or f"Foundation Bearing Capacity — {s['name']}", fontsize=11, fontweight="bold", color="#1A3A5C", pad=10)
 
     # ── Coordinate system ─────────────────────────────────────────────────────
     # y=0 at ground surface; y=-Df at base of footing; y negative = below ground.
@@ -113,32 +120,16 @@ def plot_foundation_bearing(\
         arrowprops=dict(arrowstyle="-|>", color=_C_LOAD, lw=2.0),
         zorder=5,
     )
-    vd_str = f"V_d = {gov.get('Vd', '?'):.1f} kN/m" if "Vd" in gov else "Applied load"
+    vd_str = f"V_d = {gov['Vd']:.1f} {'kN' if f['L'] else 'kN/m'}"
     ax.text(0.12, (arrow_top - Df * 0.05) / 2,
             vd_str, fontsize=7.5, color=_C_LOAD, va="center", zorder=5)
 
-    # ── Stress pressure bulb (simplified Boussinesq isobars) ──────────────────
-    # Draw 3 semi-elliptic contours at 50%, 25%, 10% of contact pressure.
-    # Contour depths scale approximately as multiples of B.
-    footing_base_y = -Df
-    for frac, label in [(0.5, "0.5q"), (0.25, "0.25q"), (0.1, "0.1q")]:
-        depth_mult = {0.5: 0.5, 0.25: 1.0, 0.1: 2.0}[frac]
-        bulb_depth = B * depth_mult
-        bulb_width = B * depth_mult * 0.9
-        ell = mpatches.Ellipse(
-            (0, footing_base_y - bulb_depth / 2),
-            width=bulb_width * 2,
-            height=bulb_depth,
-            fill=False,
-            edgecolor=_C_BULB,
-            linewidth=0.8,
-            linestyle="--",
-            alpha=0.55,
-            zorder=3,
-        )
-        ax.add_patch(ell)
-        ax.text(bulb_width + 0.05, footing_base_y - bulb_depth / 2,
-                label, fontsize=6, color=_C_BULB, va="center", alpha=0.75)
+    # ── Lines of equal stress below the base ──────────────────────────────────
+    grid_x = np.linspace(-x_ext - 0.2, x_ext + 0.2, 161)
+    grid_z = np.linspace(0.01 * B, depth_show - Df, 120)
+    lines = ax.contour(grid_x, -Df - grid_z, stress_ratio(B, f["L"], *np.meshgrid(grid_x, grid_z)),
+                       levels=[0.1, 0.25, 0.5], colors=_C_BULB, linewidths=0.8, linestyles="--", alpha=0.7, zorder=3)
+    ax.clabel(lines, fmt=lambda level: f"{level:g}q", fontsize=6)
 
     # ── Dimension annotations ─────────────────────────────────────────────────
     # B dimension (horizontal)
@@ -159,22 +150,20 @@ def plot_foundation_bearing(\
     c_result = verdict.colour(analysis)
     L_val = f.get("L")
     geom_str = f"B = {B:.2f} m × L = {float(L_val):.2f} m" if L_val else f"Strip B = {B:.2f} m"
-    lines = [
+    notes = [
         geom_str,
         f"φ'_k = {s['phi_k']:.1f}°   c'_k = {s.get('c_k', 0):.1f} kPa",
         f"γ = {s['gamma']:.1f} kN/m³",
     ]
-    if q_ult is not None:
-        lines.append(f"q_ult_k = {q_ult:.1f} kPa")
-    if util is not None:
-        lines.append(f"Utilisation η = {verdict.use_text(util)}")
+    notes.append(f"Bearing, {gov['label']}: q_ult,d = {gov['q_ult']:.1f} kPa")
+    notes.append(f"Utilisation η = {verdict.use_text(gov['utilisation'])}")
     s_tot = analysis.get("s_total_mm")
     s_lim = analysis.get("s_lim_mm")
     if s_tot is not None and s_lim is not None:
-        lines.append(f"Settlement = {s_tot:.1f} / {s_lim:.0f} mm")
-    lines.append(verdict.mark(analysis))
+        notes.append(f"Settlement = {s_tot:.1f} / {s_lim:.0f} mm")
+    notes.append(verdict.mark(analysis))
 
-    box_txt = "\n".join(lines)
+    box_txt = "\n".join(notes)
     ax.text(
         x_ext - 0.05, -depth_show + 0.2, box_txt,
         ha="right", va="bottom", fontsize=7.5,
@@ -202,16 +191,3 @@ def plot_foundation_bearing(\
 
     fig.tight_layout()
     return fig
-
-
-def save_foundation_plot(analysis: dict, filepath: str, **kwargs) -> None:
-    """
-    Save the foundation cross-section plot to a file.
-
-    :param analysis: Result dict from api.run_foundation_analysis().
-    :param filepath: Output file path (PNG, PDF, SVG — any matplotlib format).
-    :param kwargs:   Forwarded to plot_foundation_bearing().
-    """
-    fig = plot_foundation_bearing(analysis, **kwargs)
-    fig.savefig(filepath, dpi=150, bbox_inches="tight")
-    plt.close(fig)

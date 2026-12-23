@@ -22,7 +22,7 @@
 
 ```text
 models/ → core/ → api.py → desktop/pages/  (PySide6)
-                        ↘ exporters/       (Matplotlib, ReportLab, python-docx, pypdf)
+                        ↘ exporters/       (Matplotlib, ReportLab, python-docx)
 ```
 
 | Layer | Hard rule |
@@ -30,7 +30,7 @@ models/ → core/ → api.py → desktop/pages/  (PySide6)
 | `models/` | stdlib only; no imports from `core/` |
 | `core/` | stdlib + numpy only; NO UI, NO Qt, NO reportlab |
 | `api.py` | accepts/returns plain dicts/primitives/bytes only; NO Qt; single definition per public function |
-| `exporters/` | matplotlib + reportlab + python-docx + pypdf; NO Qt |
+| `exporters/` | matplotlib + reportlab + python-docx; NO Qt |
 | `desktop/` | PySide6 only; imports ONLY `api` (and `desktop.*`) — never `core/` or `matplotlib.pyplot` directly |
 
 ---

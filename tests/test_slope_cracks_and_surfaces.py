@@ -217,7 +217,7 @@ def test_reports_plot_and_record_show_both_features(full, tmp_path):
     from docx import Document
     document = "\n".join(p.text for p in Document(tmp_path/"a.docx").paragraphs)
     assert "DA1 circular and non-circular check only" in document
-    assert api.export_slope_plot_png(full)[:4] == b"\x89PNG"
+    assert api.export_plot_png(full)[:4] == b"\x89PNG"
 
 
 def test_exact_block_with_water_in_the_crack():

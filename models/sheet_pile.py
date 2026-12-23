@@ -2,10 +2,7 @@
 sheet_pile.py — SheetPile model dataclass.
 
 Defines the geometric and structural properties of a sheet pile or embedded
-retaining wall needed for:
-    • Free-earth support method (Blum 1931 / Craig §12.2) — Sprint 10.
-    • Fixed-earth support method (Craig §12.3)             — Sprint 11.
-    • Rowe's moment reduction (Rowe, 1952)                 — Sprint 11.
+retaining wall needed by core/sheet_pile_analysis.py.
 
 Geometry convention (positive downward from excavation surface):
     z = 0         : excavation level (dredge level / formation level).
@@ -43,14 +40,13 @@ Units: metres (lengths), kN/m and kN·m/m (forces and moments).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 
 # ── Valid option sets ─────────────────────────────────────────────────────────
 
 _VALID_SUPPORT  = frozenset({"free", "fixed", "propped"})
-_VALID_SECTIONS = frozenset({"U", "Z", "H", "flat"})
 
 
 # ── SheetPile dataclass ───────────────────────────────────────────────────────
@@ -90,21 +86,6 @@ class SheetPile:
         Set to None if the wall is unpropped (cantilever) or fixed.
         Default: None.
 
-    F_prop_k : float | None
-        Characteristic prop/anchor force (kN/m run).  Set after analysis
-        when the engine solves for the prop force.  None until computed.
-        Default: None.
-
-    section : str
-        Sheet pile section type: 'U', 'Z', 'H', or 'flat'.
-        Used for section modulus lookup in Sprint 11 (structural check).
-        Default: 'U'.
-
-    S_el : float | None
-        Elastic section modulus (cm³/m run).  Required for bending stress
-        checks in Sprint 11.  None if not yet supplied.
-        Default: None.
-
     label : str
         Human-readable name for reports.  Default: 'Sheet Pile'.
 
@@ -113,16 +94,10 @@ class SheetPile:
     total_length : float
         h_retained + d_embed  (m).
 
-    z_excavation : float
-        Always 0.0 (excavation level datum — kept for clarity in callers).
-
-    z_toe : float
-        Depth of the toe below the excavation level = d_embed (m).
-
     Notes
     -----
     The model carries *no* soil or pore-pressure data — those live in the
-    Soil dataclass.  The engine (core/sheet_pile_analysis.py, Sprint 10)
+    Soil dataclass.  The engine (core/sheet_pile_analysis.py)
     consumes SheetPile + Soil objects and returns result dataclasses.
     """
 
@@ -130,9 +105,6 @@ class SheetPile:
     d_embed    : float         = 0.0
     support    : str           = "free"
     z_prop     : Optional[float] = None
-    F_prop_k   : Optional[float] = None
-    section    : str           = "U"
-    S_el       : Optional[float] = None
     label      : str           = "Sheet Pile"
 
     # ── Validation ────────────────────────────────────────────────────────
@@ -150,15 +122,6 @@ class SheetPile:
             raise ValueError(
                 f"support must be one of {sorted(_VALID_SUPPORT)}, "
                 f"got {self.support!r}"
-            )
-        if self.section not in _VALID_SECTIONS:
-            raise ValueError(
-                f"section must be one of {sorted(_VALID_SECTIONS)}, "
-                f"got {self.section!r}"
-            )
-        if self.S_el is not None and self.S_el <= 0.0:
-            raise ValueError(
-                f"S_el must be > 0 if supplied, got {self.S_el}"
             )
         if (self.support == "propped") and (self.z_prop is None):
             raise ValueError(
@@ -180,16 +143,6 @@ class SheetPile:
     def total_length(self) -> float:
         """Total pile length = h_retained + d_embed (m)."""
         return self.h_retained + self.d_embed
-
-    @property
-    def z_excavation(self) -> float:
-        """Excavation level datum (always 0.0 m)."""
-        return 0.0
-
-    @property
-    def z_toe(self) -> float:
-        """Depth of pile toe below excavation level (= d_embed, m)."""
-        return self.d_embed
 
     @property
     def is_propped(self) -> bool:

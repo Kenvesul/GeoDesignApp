@@ -68,7 +68,7 @@ Units:
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from models.foundation import Foundation
 
@@ -205,7 +205,7 @@ def bearing_factors_ec7(phi_d: float) -> BearingFactors:
 #  2.  Shape factors  (EC7 Annex D.4)
 # ============================================================
 
-def _shape_factors(aspect: float, phi_d: float, Nq: float, Nc: float) -> tuple[float, float, float]:
+def _shape_factors(aspect: float, phi_d: float, Nq: float) -> tuple[float, float, float]:
     """
     EC7 Annex D shape factors (sc, sq, sgamma) for a rectangle B'<=L'.
 
@@ -218,7 +218,6 @@ def _shape_factors(aspect: float, phi_d: float, Nq: float, Nc: float) -> tuple[f
     :param aspect: Shorter / longer effective side (0 for strip, 1 for square).
     :param phi_d:  Design friction angle (degrees).
     :param Nq:     Nq bearing factor.
-    :param Nc:     Nc bearing factor.
     :return:       Tuple (sc, sq, sgamma).
     """
     phi_r = math.radians(phi_d)
@@ -462,7 +461,7 @@ def bearing_resistance_ec7(
     q = gamma_soil * foundation.Df
 
     # ── Correction factors ───────────────────────────────────────────────
-    sc, sq, sg = _shape_factors(aspect, phi_d, Nq, Nc)
+    sc, sq, sg = _shape_factors(aspect, phi_d, Nq)
 
     V_for_incl = V if V is not None else 0.0
     ic, iq, ig = _inclination_factors(H, V_for_incl, A_eff, c_d, phi_d, along, Nc)

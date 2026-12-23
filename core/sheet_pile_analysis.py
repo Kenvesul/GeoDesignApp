@@ -22,9 +22,9 @@ Scope
 NOT in scope:
   • Fixed-earth support of propped walls; wall movement.
   • Cohesive soils (c' > 0) in the embedded zone.
-  • Interface friction (δ ≠ 0); Coulomb Ka/Kp (Sprint 11 upgrade).
-  • Rowe's moment reduction (Sprint 11).
-  • Seismic forces (Sprint 12+).
+  • Interface friction (δ ≠ 0); Coulomb Ka/Kp.
+  • Rowe's moment reduction.
+  • Seismic forces.
 
 Free-earth support method (Craig §12.2)
 ----------------------------------------
@@ -102,7 +102,6 @@ import math
 
 from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
-from typing import Optional
 
 from models.sheet_pile import SheetPile
 from models.soil import Soil
@@ -112,16 +111,12 @@ from models.soil import Soil
 
 GAMMA_W: float = 9.81   # Unit weight of water (kN/m³)
 
-# EC7 Table A.4 — Design Approach 1 partial factors for GEO
+# EC7 DA1 partial factors that no National Annex changes. The others come from core/design_basis.py.
 # C1 (A1 + M1 + R1): actions factored, characteristic strength
 DA1_C1_GAMMA_PHI: float = 1.00   # M1 — characteristic
-DA1_C1_GAMMA_G:   float = EN.a1_g   # A1 permanent unfavourable
-DA1_C1_GAMMA_Q:   float = EN.a1_q   # A1 variable unfavourable
 
 # C2 (A2 + M2 + R1): characteristic actions, factored strength
-DA1_C2_GAMMA_PHI: float = EN.m2_phi   # M2 — factored tan φ'
 DA1_C2_GAMMA_G:   float = 1.00   # A2 permanent unfavourable
-DA1_C2_GAMMA_Q:   float = EN.a2_q   # A2 variable unfavourable
 
 _DEPTH_TOL: float = 1e-10   # bisection tolerance on toe depth (m)
 
@@ -722,7 +717,7 @@ def analyse_sheet_pile_da1(
     if phi_k < 20.0:
         warnings_out.append(
             f"φ'_k={phi_k:.1f}° is low; passive resistance may be unreliable. "
-            f"Consider cohesive model (Sprint 11)."
+            "Clay with undrained strength cannot be modelled here."
         )
     if z_w is None:
         warnings_out.append(
@@ -734,6 +729,13 @@ def analyse_sheet_pile_da1(
             "Water assumed at the excavation level in front of the wall. Seepage and heave are checked for uniform "
             "ground. A less permeable layer can raise the water pressure under the excavation (uplift); that is "
             "not checked."
+        )
+    if d_design > governing.d_min:
+        warnings_out.append(
+            f"Hydraulic heave sets the depth: {d_design:.2f} m instead of the {governing.d_min:.2f} m needed for equilibrium. "
+            f"The {'' if cantilever else 'prop force and the '}bending moment {'is' if cantilever else 'are'} calculated for "
+            f"{governing.d_min:.2f} m, while the pressure diagram {'stops at the pivot' if cantilever else 'shows the longer wall'}. "
+            "Check the forces in the longer wall separately."
         )
     if overdig < default_overdig(h, z_prop) - 1e-9:
         warnings_out.append(
@@ -755,8 +757,7 @@ def analyse_sheet_pile_da1(
     )
 
     # Update pile with design embedment
-    pile.d_embed  = d_design
-    pile.F_prop_k = T_design
+    pile.d_embed = d_design
 
     return SheetPileResult(
         pile=pile, soil=soil,

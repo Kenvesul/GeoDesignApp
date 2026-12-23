@@ -104,9 +104,9 @@ def test_every_layer_is_in_the_record_and_the_reports(tmp_path):
 
     out = run()
     lines = " ".join(out["calculation_basis"]["lines"])
-    api.export_wall_pdf(out, str(tmp_path / "w.pdf"))
-    api.export_wall_docx(out, str(tmp_path / "w.docx"))
-    assert api.export_wall_plot_png(out).startswith(b"\x89PNG")
+    api.export_pdf(out, str(tmp_path / "w.pdf"))
+    api.export_docx(out, str(tmp_path / "w.docx"))
+    assert api.export_plot_png(out).startswith(b"\x89PNG")
     printed = " ".join(" ".join(p.extract_text() for p in PdfReader(tmp_path / "w.pdf").pages).split())
     word = Document(tmp_path / "w.docx")
     written = " ".join([p.text for p in word.paragraphs] + [c.text for t in word.tables for r in t.rows for c in r.cells])
@@ -136,7 +136,7 @@ def test_wall_page_sends_layers_and_projects_keep_them(window):
     assert "gamma" not in payload and [a["soil_name"] for a in payload["backfill_layers"]] == ["Fill", "Sand"]
     assert payload["gamma_found"] == 20
     page._on_result(page._run_request(payload))
-    assert page.result_badge.text().startswith(guards.PASS) and "by layer" in page.ka_label.text()
+    assert page.result_badge.text().startswith(guards.PASS) and "by layer" in page.values["ka"].text()
 
     state = window.export_project_state()
     template = window._project_template

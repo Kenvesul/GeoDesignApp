@@ -70,15 +70,8 @@ if TYPE_CHECKING:
 M1_GAMMA_PHI : float = 1.00   # γ_φ  – friction angle partial factor
 M1_GAMMA_C   : float = 1.00   # γ_c  – cohesion partial factor
 
-#  M2 set – DA1-C2, DA3
-M2_GAMMA_PHI : float = EN.m2_phi   # γ_φ
-M2_GAMMA_C   : float = EN.m2_c   # γ_c
-
-#  A2 set – DA1-C2, DA3 (soil weight and permanent loads take 1.0)
+#  A2 set – DA1-C2, DA3 (soil weight and permanent loads take 1.0). M2 comes from core/design_basis.py.
 A2_GAMMA_Q   : float = EN.a2_q   # γ_Q, variable unfavourable load
-
-#  R1 set – overall stability resistance (EC7 Table A.14)
-R1_GAMMA_R   : float = 1.00
 
 #  R2 set – overall stability resistance (EC7 Table A.14)
 R2_GAMMA_R   : float = 1.10   # DA2 applies this to the characteristic FoS

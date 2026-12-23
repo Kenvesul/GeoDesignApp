@@ -6,6 +6,24 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Clean-up: less code, same results
+- The five analysis pages share one base, and the PDF and Word reports share one text. Code that nothing used is gone.
+- Same inputs give the same results as before the clean-up.
+- Removed from the Python code: seepage flow (Dupuit), line and strip loads, steel and concrete grades, the second
+  settlement formula and other parts the app never called.
+- `api.py` has one function for each kind of export: `export_pdf`, `export_docx`, `export_plot_png`,
+  `export_heatmap_png` and `export_project_pdf`. The separate ones for each analysis are gone.
+
+### Fixed during the clean-up (calculated results do not change)
+- Drawings and reports name the combination that governs. Some named the other one.
+- The slope drawing shows the slices that were used. The stress lines under a footing are at the calculated depth.
+- A preset no longer keeps values of the preset before it. A changed soil value no longer keeps the library name.
+- The help texts of the input fields are visible again, together with the limits.
+- Sheet pile: if hydraulic heave sets the depth, a note says that the forces belong to the shorter depth.
+- A project report is not saved if one part cannot be written. The app used to say it was saved.
+- A drawing that fails no longer hides the numbers. A damaged settings file no longer stops the app.
+- The headings of the pile layer table fit. Drawings write "Bishop's Simplified" and "CFA" correctly.
+
 ### Corrected footings on clay and pile shafts (results change; recalculate footings on clay, bored and CFA piles in clay, and long piles in sand)
 - Clay settlement is summed over thin slices. One pressure at mid-depth gave far too little settlement in thick clay.
 - Bored and CFA piles in clay use the lower adhesion of bored piles, at most 0.55 cu. An entered α above 1 is refused.

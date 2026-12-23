@@ -8,12 +8,8 @@ Validates core/factors_of_safety.py against:
     – Monotonicity:  stronger soil → higher FoS_d for both combinations
     – EC7 pass/fail logic
     – Edge cases: invalid parameters raise ValueError
-
-Run from the DesignApp root:
-    python -m pytest tests/
-  or:
-    python tests/test_factors_of_safety.py
 """
+import pytest
 import sys, os, math
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -24,11 +20,13 @@ from models.soil              import Soil
 from models.geometry          import SlopeGeometry
 from models.stratigraphy      import Stratigraphy, SoilLayer
 from core.seepage             import PhreaticSurface
-from core.factors_of_safety   import (
-    verify_slope_da1, VerificationResult, CombinationResult,
+from core.factors_of_safety import (
+    verify_slope_da1,
+    VerificationResult,
+    CombinationResult,
     _factored_soil,
-    M1_GAMMA_PHI, M1_GAMMA_C,
-    M2_GAMMA_PHI, M2_GAMMA_C,
+    M1_GAMMA_PHI,
+    M1_GAMMA_C,
     FOS_D_LIMIT,
 )
 
@@ -70,14 +68,6 @@ def test_factored_soil_arithmetic():
     expected_phi_d = math.degrees(math.atan(math.tan(math.radians(25.0)) / 1.25))
     expected_c_d   = 10.0 / 1.25
 
-    print(f"\n{'═'*60}")
-    print(f"  TEST 1 – Partial Factor Arithmetic")
-    print(f"{'═'*60}")
-    print(f"  φ'_k=25°  c'_k=10 kPa  γ_φ=γ_c=1.25")
-    print(f"  Expected  φ'_d = {expected_phi_d:.4f}°   c'_d = {expected_c_d:.4f} kPa")
-    print(f"  Computed  φ'_d = {d.phi_k:.4f}°   c'_d = {d.c_k:.4f} kPa")
-    print(f"  γ unchanged    = {d.gamma:.1f} kN/m³  (expected {char.gamma:.1f})")
-
     assert abs(d.phi_k  - expected_phi_d) < 1e-8, \
         f"FAIL: φ'_d mismatch: {d.phi_k:.6f} vs {expected_phi_d:.6f}"
     assert abs(d.c_k    - expected_c_d)   < 1e-10, \
@@ -90,9 +80,6 @@ def test_factored_soil_arithmetic():
     assert abs(d_m1.phi_k - char.phi_k) < 1e-8, "FAIL: M1 must not change φ'_k"
     assert abs(d_m1.c_k   - char.c_k)  < 1e-10, "FAIL: M1 must not change c'_k"
 
-    print(f"  M1 identity check: φ'_d = φ'_k  ✅   c'_d = c'_k  ✅")
-    print(f"\n  ✅  test_factored_soil_arithmetic passed")
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Test 2 – Smoke test: VerificationResult is fully populated
@@ -101,11 +88,6 @@ def test_factored_soil_arithmetic():
 def test_verify_returns_valid_result():
     """verify_slope_da1 must return a fully populated VerificationResult."""
     result = verify_slope_da1(SLOPE, SOIL_MED, ru=0.0, **GRID)
-
-    print(f"\n{'═'*60}")
-    print(f"  TEST 2 – Smoke Test")
-    print(f"{'═'*60}")
-    print(result.summary())
 
     assert isinstance(result, VerificationResult), "FAIL: wrong return type"
     assert isinstance(result.comb1, CombinationResult), "FAIL: comb1 missing"
@@ -118,8 +100,6 @@ def test_verify_returns_valid_result():
     assert result.fos_d_min > 0,            "FAIL: fos_d_min must be positive"
     assert result.governing in (result.comb1, result.comb2), \
         "FAIL: governing must be one of the two combinations"
-
-    print(f"\n  ✅  test_verify_returns_valid_result passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -134,12 +114,6 @@ def test_comb2_fos_le_comb1_fos():
     """
     result = verify_slope_da1(SLOPE, SOIL_MED, ru=0.0, **GRID)
 
-    print(f"\n{'═'*60}")
-    print(f"  TEST 3 – Monotonicity: Comb2 FoS ≤ Comb1 FoS")
-    print(f"{'═'*60}")
-    print(f"  FoS_d (C1, γ_M=1.00) = {result.comb1.fos_d:.4f}")
-    print(f"  FoS_d (C2, γ_M=1.25) = {result.comb2.fos_d:.4f}")
-
     assert result.comb2.fos_d <= result.comb1.fos_d + 1e-4, (
         f"FAIL: C2 FoS_d ({result.comb2.fos_d:.4f}) must be ≤ "
         f"C1 FoS_d ({result.comb1.fos_d:.4f}). "
@@ -147,8 +121,6 @@ def test_comb2_fos_le_comb1_fos():
     )
     assert result.governing.label == "DA1-C2", \
         "FAIL: Comb 2 should govern (lower FoS) for this typical GEO case."
-
-    print(f"\n  ✅  test_comb2_fos_le_comb1_fos passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -160,12 +132,6 @@ def test_pore_pressure_reduces_fos_d():
     r0  = verify_slope_da1(SLOPE, SOIL_MED, ru=0.0, **GRID)
     r03 = verify_slope_da1(SLOPE, SOIL_MED, ru=0.3, **GRID)
 
-    print(f"\n{'═'*60}")
-    print(f"  TEST 4 – Pore Pressure Monotonicity")
-    print(f"{'═'*60}")
-    print(f"  rᵤ=0.0:  C1={r0.comb1.fos_d:.4f}   C2={r0.comb2.fos_d:.4f}")
-    print(f"  rᵤ=0.3:  C1={r03.comb1.fos_d:.4f}   C2={r03.comb2.fos_d:.4f}")
-
     assert r03.comb1.fos_d < r0.comb1.fos_d, (
         f"FAIL: C1 FoS_d should decrease with rᵤ. "
         f"Got {r03.comb1.fos_d:.4f} vs {r0.comb1.fos_d:.4f}"
@@ -174,7 +140,6 @@ def test_pore_pressure_reduces_fos_d():
         f"FAIL: C2 FoS_d should decrease with rᵤ. "
         f"Got {r03.comb2.fos_d:.4f} vs {r0.comb2.fos_d:.4f}"
     )
-    print(f"\n  ✅  test_pore_pressure_reduces_fos_d passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -186,17 +151,10 @@ def test_stronger_soil_increases_fos_d():
     r_weak   = verify_slope_da1(SLOPE, SOIL_WEAK,   ru=0.0, **GRID)
     r_strong = verify_slope_da1(SLOPE, SOIL_STRONG, ru=0.0, **GRID)
 
-    print(f"\n{'═'*60}")
-    print(f"  TEST 5 – Soil Strength Monotonicity")
-    print(f"{'═'*60}")
-    print(f"  Weak   soil:  C1={r_weak.comb1.fos_d:.4f}   C2={r_weak.comb2.fos_d:.4f}")
-    print(f"  Strong soil:  C1={r_strong.comb1.fos_d:.4f}   C2={r_strong.comb2.fos_d:.4f}")
-
     assert r_strong.comb1.fos_d > r_weak.comb1.fos_d, \
         "FAIL: C1 FoS_d must be higher for stronger soil."
     assert r_strong.comb2.fos_d > r_weak.comb2.fos_d, \
         "FAIL: C2 FoS_d must be higher for stronger soil."
-    print(f"\n  ✅  test_stronger_soil_increases_fos_d passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -211,10 +169,6 @@ def test_ec7_pass_fail_logic():
     r_weak   = verify_slope_da1(SLOPE, SOIL_WEAK,   ru=0.0, **GRID)
     r_strong = verify_slope_da1(SLOPE, SOIL_STRONG, ru=0.0, **GRID)
 
-    print(f"\n{'═'*60}")
-    print(f"  TEST 6 – EC7 Pass / Fail Logic")
-    print(f"{'═'*60}")
-
     for label, res in [("Weak", r_weak), ("Strong", r_strong)]:
         c1_should_pass = res.comb1.fos_d >= FOS_D_LIMIT
         c2_should_pass = res.comb2.fos_d >= FOS_D_LIMIT
@@ -228,11 +182,6 @@ def test_ec7_pass_fail_logic():
             f"FAIL [{label}]: overall .passes mismatch"
 
         verdict = '✅ PASS' if res.passes else '❌ FAIL'
-        print(f"  {label:8s}:  C1={res.comb1.fos_d:.4f}({'✅' if res.comb1.passes else '❌'})  "
-              f"C2={res.comb2.fos_d:.4f}({'✅' if res.comb2.passes else '❌'})  "
-              f"Overall={verdict}")
-
-    print(f"\n  ✅  test_ec7_pass_fail_logic passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -246,18 +195,10 @@ def test_fos_char_equals_c1_fos_d():
     """
     result = verify_slope_da1(SLOPE, SOIL_MED, ru=0.0, **GRID)
 
-    print(f"\n{'═'*60}")
-    print(f"  TEST 7 – fos_char == C1 FoS_d  (M1 is identity)")
-    print(f"{'═'*60}")
-    print(f"  fos_char  = {result.fos_char:.6f}")
-    print(f"  C1 FoS_d  = {result.comb1.fos_d:.6f}")
-    print(f"  Δ         = {abs(result.fos_char - result.comb1.fos_d):.2e}")
-
     assert abs(result.fos_char - result.comb1.fos_d) < 1e-9, (
         f"FAIL: fos_char ({result.fos_char:.6f}) must equal "
         f"comb1.fos_d ({result.comb1.fos_d:.6f}) when γ_M=1.0."
     )
-    print(f"\n  ✅  test_fos_char_equals_c1_fos_d passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -266,32 +207,18 @@ def test_fos_char_equals_c1_fos_d():
 
 def test_invalid_parameters_raise():
     """Bad inputs must raise ValueError with a clear message."""
-    print(f"\n{'═'*60}")
-    print(f"  TEST 8 – Edge Cases / Invalid Parameters")
-    print(f"{'═'*60}")
 
     # ru out of range
-    try:
+    with pytest.raises(ValueError):
         verify_slope_da1(SLOPE, SOIL_MED, ru=1.0, **GRID)
-        assert False, "FAIL: should raise ValueError for ru=1.0"
-    except ValueError as e:
-        print(f"  ✅ ru=1.0 raised: {e}")
 
     # gamma_phi < 1.0 in _factored_soil
-    try:
+    with pytest.raises(ValueError):
         _factored_soil(SOIL_MED, gamma_phi=0.8, gamma_c=1.0)
-        assert False, "FAIL: should raise ValueError for gamma_phi=0.8"
-    except ValueError as e:
-        print(f"  ✅ gamma_phi<1.0 raised: {e}")
 
     # gamma_c < 1.0 in _factored_soil
-    try:
+    with pytest.raises(ValueError):
         _factored_soil(SOIL_MED, gamma_phi=1.0, gamma_c=0.5)
-        assert False, "FAIL: should raise ValueError for gamma_c=0.5"
-    except ValueError as e:
-        print(f"  ✅ gamma_c<1.0 raised: {e}")
-
-    print(f"\n  ✅  test_invalid_parameters_raise passed")
 
 
 def test_verify_accepts_layered_phreatic_and_surcharge_inputs():
@@ -318,13 +245,6 @@ def test_verify_accepts_layered_phreatic_and_surcharge_inputs():
     assert math.isfinite(result.fos_char)
     assert result.comb2.fos_d <= result.comb1.fos_d + 1e-6
 
-    print(f"\n{'═'*60}")
-    print("  TEST 9 – Extended DA1 inputs")
-    print(f"{'═'*60}")
-    print(f"  FoS_char={result.fos_char:.4f}")
-    print(f"  C1={result.comb1.fos_d:.4f}  C2={result.comb2.fos_d:.4f}")
-    print(f"\n  ✅  test_verify_accepts_layered_phreatic_and_surcharge_inputs passed")
-
 
 def test_surcharge_changes_da1_solution():
     """Adding a crest surcharge should materially change the searched DA1 result."""
@@ -335,31 +255,3 @@ def test_surcharge_changes_da1_solution():
         f"FAIL: surcharge should change the governing FoS_d. "
         f"Loaded={loaded.fos_d_min:.4f}, base={base.fos_d_min:.4f}"
     )
-
-    print(f"\n{'═'*60}")
-    print("  TEST 10 – Surcharge changes DA1 solution")
-    print(f"{'═'*60}")
-    print(f"  Base FoS_d  = {base.fos_d_min:.4f}")
-    print(f"  Loaded FoS_d= {loaded.fos_d_min:.4f}")
-    print(f"\n  ✅  test_surcharge_changes_da1_solution passed")
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-#  Runner
-# ─────────────────────────────────────────────────────────────────────────────
-
-if __name__ == "__main__":
-    test_factored_soil_arithmetic()
-    test_verify_returns_valid_result()
-    test_comb2_fos_le_comb1_fos()
-    test_pore_pressure_reduces_fos_d()
-    test_stronger_soil_increases_fos_d()
-    test_ec7_pass_fail_logic()
-    test_fos_char_equals_c1_fos_d()
-    test_invalid_parameters_raise()
-    test_verify_accepts_layered_phreatic_and_surcharge_inputs()
-    test_surcharge_changes_da1_solution()
-
-    print(f"\n{'═'*60}")
-    print(f"  ✅  All factors_of_safety tests passed.")
-    print(f"{'═'*60}\n")

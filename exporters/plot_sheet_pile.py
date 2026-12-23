@@ -15,13 +15,11 @@ References:
 
 from __future__ import annotations
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
 from exporters import verdict
-from exporters.sheet_pile_rows import is_cantilever
+from exporters.figure import Figure, subplots
+from exporters.report_content import is_cantilever
 
 
 _C_SOIL_RET = "#D4B483"
@@ -36,9 +34,9 @@ _C_PROP = "#1D4ED8"
 
 def plot_sheet_pile(
     analysis: dict,
-    title: str = "Sheet Pile Wall & Earth Pressure — EC7 DA1",
+    title: str = "",
     figsize: tuple = (10.2, 6.2),
-) -> plt.Figure:
+) -> Figure:
     """Render a two-panel sheet pile geometry + earth pressure diagram."""
     wall = analysis.get("wall", {})
     diagram = analysis.get("pressure_diagram", [])
@@ -56,10 +54,10 @@ def plot_sheet_pile(
     z_mmax_rel = analysis.get("z_Mmax_design")
     gov_label = str(analysis.get("governing_combination") or analysis.get("governing") or "—")
 
-    fig, (ax_sec, ax_prs) = plt.subplots(
-        1, 2, figsize=figsize, gridspec_kw={"width_ratios": [1.0, 1.2]}, sharey=True,
+    fig, (ax_sec, ax_prs) = subplots(
+        figsize, 2, gridspec_kw={"width_ratios": [1.0, 1.2]}, sharey=True,
     )
-    fig.suptitle(title, fontsize=11.5, fontweight="bold", color="#1A3A5C", y=0.98)
+    fig.suptitle(title or f"Sheet Pile Wall & Net Pressure — {wall['label']}", fontsize=11.5, fontweight="bold", color="#1A3A5C", y=0.98)
 
     y_top = -h_ret - 0.12 * total_l
     y_bot = d_des + 0.18 * total_l
@@ -190,10 +188,3 @@ def plot_sheet_pile(
 
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     return fig
-
-
-def save_sheet_pile_plot(analysis: dict, filepath: str, dpi: int = 150, **kwargs) -> None:
-    """Render and save sheet pile figure to disk."""
-    fig = plot_sheet_pile(analysis, **kwargs)
-    fig.savefig(filepath, dpi=dpi, bbox_inches="tight")
-    plt.close(fig)

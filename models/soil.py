@@ -43,22 +43,11 @@ class Soil:
         self.gamma   = unit_weight
         self.phi_k   = friction_angle
         self.c_k     = cohesion
-        self.gamma_s = gamma_s          # FIX: was accepted but never stored
+        self.gamma_s = gamma_s
 
     # ------------------------------------------------------------------
     # EC7 Design Values
     # ------------------------------------------------------------------
-
-    def get_design_phi(self, partial_factor: float = 1.25) -> float:
-        """
-        Design friction angle per EC7 M2.
-        tan(φ'_d) = tan(φ'_k) / γ_φ  →  φ'_d = arctan(tan(φ'_k) / γ_φ)
-
-        :param partial_factor: γ_φ  (EC7 Table A.4: M2 = 1.25).
-        :return: Design friction angle (degrees).
-        """
-        phi_rad = math.radians(self.phi_k)
-        return math.degrees(math.atan(math.tan(phi_rad) / partial_factor))
 
     def get_design_cohesion(self, partial_factor: float = 1.25, gamma_cu: float | None = None) -> float:
         """

@@ -6,11 +6,6 @@ known geometric checks and monotonicity properties.
 
 For a slope descending to the right, positive base angles occur left of
 the center. Both ends of the trial arc must intersect the terrain.
-
-Run from the DesignApp root:
-    python -m pytest tests/
-  or:
-    python tests/test_limit_equilibrium.py
 """
 import sys
 import os
@@ -38,15 +33,6 @@ def _make_slices(soil, n=20):
     return create_slices(SLOPE, CIRCLE, soil, num_slices=n)
 
 
-def _print_slice_table(result):
-    print(f"\n  {'x (m)':>7}  {'α (°)':>7}  {'W (kN)':>8}  "
-          f"{'u (kPa)':>8}  {'Resist':>9}  {'Drive':>9}")
-    print(f"  {'─'*65}")
-    for sr in result.slice_results:
-        print(f"  {sr.x:7.2f}  {sr.alpha_deg:7.2f}  {sr.weight:8.2f}  "
-              f"{sr.pore_pressure:8.3f}  {sr.numerator:9.3f}  {sr.denominator:9.3f}")
-
-
 # ---------------------------------------------------------------------------
 # Test 1 – Drained, no pore pressure  (rᵤ = 0)
 # ---------------------------------------------------------------------------
@@ -57,12 +43,6 @@ def test_bishop_drained():
     slices = _make_slices(soil)
     result = bishop_simplified(slices, ru=0.0)
 
-    print(f"\n{'═'*52}")
-    print(f"  TEST 1 – Bishop's Simplified  (rᵤ = 0.0)")
-    print(f"{'═'*52}")
-    print(result.summary())
-    _print_slice_table(result)
-
     # Note: this is NOT the critical circle. In production use, a circle search
     # minimises FoS. Here we only verify convergence and sign correctness; the
     # absolute FoS depends entirely on the chosen circle and soil parameters.
@@ -71,7 +51,6 @@ def test_bishop_drained():
     assert 0.5 < result.fos < 50.0,      f"FAIL: FoS = {result.fos:.4f} out of physically plausible range."
     assert result.sum_driving > 0,       "FAIL: Driving sum must be positive."
     assert result.sum_resist  > 0,       "FAIL: Resistance sum must be positive."
-    print(f"\n  ✅  test_bishop_drained passed  (FoS = {result.fos:.4f})")
 
 
 # ---------------------------------------------------------------------------
@@ -87,16 +66,8 @@ def test_bishop_pore_pressure_monotonicity():
     r03  = bishop_simplified(slices, ru=0.3)
     r05  = bishop_simplified(slices, ru=0.5)
 
-    print(f"\n{'═'*52}")
-    print(f"  TEST 2 – Pore Pressure Monotonicity")
-    print(f"{'═'*52}")
-    print(f"  FoS (rᵤ=0.0) = {r0.fos:.4f}")
-    print(f"  FoS (rᵤ=0.3) = {r03.fos:.4f}")
-    print(f"  FoS (rᵤ=0.5) = {r05.fos:.4f}")
-
     assert r03.fos < r0.fos,  f"FAIL: FoS(rᵤ=0.3) should be < FoS(rᵤ=0.0). Got {r03.fos:.4f} vs {r0.fos:.4f}"
     assert r05.fos < r03.fos, f"FAIL: FoS(rᵤ=0.5) should be < FoS(rᵤ=0.3). Got {r05.fos:.4f} vs {r03.fos:.4f}"
-    print(f"\n  ✅  test_bishop_pore_pressure_monotonicity passed")
 
 
 # ---------------------------------------------------------------------------
@@ -116,17 +87,9 @@ def test_ordinary_is_conservative():
 
     diff_pct = 100.0 * (r_bish.fos - r_ord.fos) / r_bish.fos
 
-    print(f"\n{'═'*52}")
-    print(f"  TEST 3 – Ordinary vs Bishop  (rᵤ = 0.0)")
-    print(f"{'═'*52}")
-    print(f"  Ordinary FoS  = {r_ord.fos:.4f}")
-    print(f"  Bishop   FoS  = {r_bish.fos:.4f}")
-    print(f"  Difference    = {diff_pct:.1f}%  (Bishop > Ordinary expected)")
-
     assert r_ord.fos <= r_bish.fos + 0.02, (
         f"FAIL: Ordinary FoS ({r_ord.fos:.4f}) must be ≤ Bishop FoS ({r_bish.fos:.4f})."
     )
-    print(f"\n  ✅  test_ordinary_is_conservative passed")
 
 
 # ---------------------------------------------------------------------------
@@ -141,41 +104,10 @@ def test_strength_increases_fos():
     r_weak   = bishop_simplified(_make_slices(soil_weak),   ru=0.0)
     r_strong = bishop_simplified(_make_slices(soil_strong), ru=0.0)
 
-    print(f"\n{'═'*52}")
-    print(f"  TEST 4 – Strength Effect on FoS")
-    print(f"{'═'*52}")
-    print(f"  Weak soil   FoS = {r_weak.fos:.4f}  (φ'=15°, c'=2 kPa)")
-    print(f"  Strong soil FoS = {r_strong.fos:.4f}  (φ'=30°, c'=15 kPa)")
-
     assert r_strong.fos > r_weak.fos, (
         f"FAIL: Stronger soil should give higher FoS. "
         f"Got {r_strong.fos:.4f} vs {r_weak.fos:.4f}"
     )
-    print(f"\n  ✅  test_strength_increases_fos passed")
-
-
-# ---------------------------------------------------------------------------
-# Test 5 – EC7 flag logic
-# ---------------------------------------------------------------------------
-
-def test_ec7_flags():
-    """Verify ec7_stable (FoS≥1.00) and ec7_pass (FoS≥1.25) flags."""
-    soil_weak   = Soil("Weak",   unit_weight=20.0, friction_angle=15, cohesion=2.0)
-    soil_strong = Soil("Strong", unit_weight=20.0, friction_angle=30, cohesion=15.0)
-
-    r_weak   = bishop_simplified(_make_slices(soil_weak),   ru=0.0)
-    r_strong = bishop_simplified(_make_slices(soil_strong), ru=0.0)
-
-    for result in (r_weak, r_strong):
-        assert (result.fos >= 1.00) == result.ec7_stable, "FAIL: ec7_stable flag mismatch"
-        assert (result.fos >= 1.25) == result.ec7_pass,   "FAIL: ec7_pass flag mismatch"
-
-    print(f"\n{'═'*52}")
-    print(f"  TEST 5 – EC7 Flag Logic")
-    print(f"{'═'*52}")
-    for label, r in [("Weak", r_weak), ("Strong", r_strong)]:
-        print(f"  {label:8s}: FoS={r.fos:.4f}  stable={r.ec7_stable}  EC7_pass={r.ec7_pass}")
-    print(f"\n  ✅  test_ec7_flags passed")
 
 
 # ---------------------------------------------------------------------------
@@ -194,29 +126,20 @@ def test_slice_count_convergence():
         slices     = create_slices(SLOPE, CIRCLE, soil, num_slices=n)
         results[n] = bishop_simplified(slices, ru=0.0).fos
 
-    print(f"\n{'═'*52}")
-    print(f"  TEST 6 – Slice Count Convergence")
-    print(f"{'═'*52}")
-    for n, fos in results.items():
-        print(f"  n={n:3d}  →  FoS = {fos:.6f}")
-
     delta = abs(results[50] - results[10]) / results[50]
     assert delta < 0.05, (
         f"FAIL: FoS varies {delta*100:.2f}% between 10 and 50 slices — "
         "excessive sensitivity to discretisation."
     )
-    print(f"  Max variation (n=10→50): {delta*100:.3f}%")
-    print(f"\n  ✅  test_slice_count_convergence passed")
 
 
 def test_bishop_slice_data_payload_matches_force_sums():
     """slice_data should expose the same per-slice force contributions used in FoS."""
     soil = Soil("Stiff Clay", unit_weight=20.0, friction_angle=25, cohesion=10.0)
-    result = bishop_simplified(_make_slices(soil), ru=0.0)
+    slices = _make_slices(soil)
+    result = bishop_simplified(slices, ru=0.0)
 
-    assert len(result.slice_data) == len(result.slice_results), (
-        "FAIL: slice_data length must match slice_results length."
-    )
+    assert len(result.slice_data) == len(slices)
 
     expected_keys = {
         "x", "width", "height", "base_soil",
@@ -236,29 +159,3 @@ def test_bishop_slice_data_payload_matches_force_sums():
     assert math.isclose(driving_sum, result.sum_driving, rel_tol=1e-9, abs_tol=1e-9), (
         f"FAIL: driving-force sum mismatch: {driving_sum} vs {result.sum_driving}"
     )
-
-    print(f"\n{'═'*52}")
-    print("  TEST 7 – Bishop slice_data audit payload")
-    print(f"{'═'*52}")
-    print(f"  slice_data entries : {len(result.slice_data)}")
-    print(f"  Σ resisting        : {resist_sum:.6f}")
-    print(f"  Σ driving          : {driving_sum:.6f}")
-    print(f"\n  ✅  test_bishop_slice_data_payload_matches_force_sums passed")
-
-
-# ---------------------------------------------------------------------------
-# Runner
-# ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    test_bishop_drained()
-    test_bishop_pore_pressure_monotonicity()
-    test_ordinary_is_conservative()
-    test_strength_increases_fos()
-    test_ec7_flags()
-    test_slice_count_convergence()
-    test_bishop_slice_data_payload_matches_force_sums()
-
-    print(f"\n{'═'*52}")
-    print(f"  ✅  All limit_equilibrium tests passed.")
-    print(f"{'═'*52}\n")

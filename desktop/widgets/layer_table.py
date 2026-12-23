@@ -1,55 +1,104 @@
-"""Editable table of level soil layers, used by the slope and wall pages."""
-from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+"""Editable table of soil layers, used by the slope, wall and pile pages."""
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QComboBox, QHBoxLayout, QHeaderView, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+)
 
-from desktop.workers import cell_value
+LEVEL_LAYERS = {"soil_name": "Layer", "gamma": "γ", "phi_k": "φ'k (°)", "c_k": "c'k", "depth_bottom": "z_bot (m)"}
+
+
+def cell_value(text: str):
+    """A number when the text is one, otherwise the raw text for api.py to reject by name."""
+    try:
+        return float(text)
+    except ValueError:
+        return text
 
 
 class LayerTable(QWidget):
-    """Rows of name, γ, φ'k, c'k and bottom depth. A blank depth means the layer continues down."""
+    """One row for each layer. columns gives the heading of each value, and the first one is the name.
 
-    def __init__(self, layers: list[dict]):
+    A blank depth_bottom means that the layer continues down. Blank optional values are left out.
+    """
+
+    changed = Signal()
+    removed = Signal()
+
+    def __init__(self, columns: dict[str, str], layers: list[dict], new: dict, optional=(), help_texts={}):
         super().__init__()
+        self.columns, self.new, self.optional = columns, new, optional
+        self.table = QTableWidget(0, len(columns))
+        self.table.setHorizontalHeaderLabels(list(columns.values()))
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        for column, key in enumerate(columns):
+            self.table.horizontalHeaderItem(column).setToolTip(help_texts.get(key, ""))
+            if key == "soil_type":
+                self.table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        self.table.setMinimumHeight(115)
+        self.buttons = QHBoxLayout()
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(6)
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Layer", "γ", "φ'k (°)", "c'k", "z_bot (m)"])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.setMinimumHeight(115)
         box.addWidget(self.table)
-        buttons = QHBoxLayout()
-        for label, action in (("+ Add Layer", lambda: self.append()), ("- Remove", self.remove)):
-            button = QPushButton(label)
-            button.clicked.connect(action)
-            buttons.addWidget(button)
-        box.addLayout(buttons)
+        box.addLayout(self.buttons)
+        self.add_button("+ Add Layer", self.add)
+        self.add_button("- Remove", self.remove)
         self.load(layers)
+        self.table.itemChanged.connect(self.changed)
+        self.table.model().rowsInserted.connect(self.changed)
+        self.table.model().rowsRemoved.connect(self.changed)
 
-    def append(self, layer: dict | None = None) -> None:
+    def add_button(self, label: str, action) -> QPushButton:
+        button = QPushButton(label)
+        button.clicked.connect(lambda: action())
+        self.buttons.addWidget(button)
+        return button
+
+    def add(self) -> None:
+        self.append({next(iter(self.columns)): f"Layer {self.table.rowCount() + 1}", **self.new})
+
+    def append(self, layer: dict) -> None:
         row = self.table.rowCount()
-        layer = layer or {"gamma": 19.0, "phi_k": 25.0, "c_k": 10.0}
-        bottom = layer.get("depth_bottom")
         self.table.insertRow(row)
-        for column, value in enumerate((layer.get("soil_name", f"Layer {row + 1}"), layer.get("gamma", 19.0),
-                                        layer.get("phi_k", 25.0), layer.get("c_k", 0.0),
-                                        "" if bottom in (None, "", "inf") else bottom)):
-            self.table.setItem(row, column, QTableWidgetItem(str(value)))
+        for column, key in enumerate(self.columns):
+            value = layer.get(key)
+            if key == "soil_type":
+                combo = QComboBox()
+                for name in ("clay", "sand"):
+                    combo.addItem(name, name)
+                combo.setCurrentText(str(value).lower())
+                combo.currentIndexChanged.connect(self.changed)
+                self.table.setCellWidget(row, column, combo)
+            else:
+                blank = value is None or key == "depth_bottom" and value == "inf"
+                self.table.setItem(row, column, QTableWidgetItem("" if blank else str(value)))
 
     def remove(self) -> None:
         if self.table.rowCount() > 1:
             row = self.table.currentRow()
             self.table.removeRow(row if row >= 0 else self.table.rowCount() - 1)
+            self.removed.emit()
 
     def load(self, layers: list[dict]) -> None:
         self.table.setRowCount(0)
         for layer in layers:
             self.append(layer)
 
+    def text(self, row: int, key: str) -> str:
+        item = self.table.item(row, list(self.columns).index(key))
+        return item.text().strip() if item else ""
+
     def read(self) -> list[dict]:
         layers = []
         for row in range(self.table.rowCount()):
-            name = self.table.item(row, 0)
-            gamma, phi_k, c_k, bottom = (cell_value(self.table.item(row, column)) for column in range(1, 5))
-            layers.append({"soil_name": name.text().strip() if name else f"Layer {row + 1}", "gamma": gamma,
-                           "phi_k": phi_k, "c_k": c_k, "depth_bottom": None if bottom == "" else bottom})
+            layer = {}
+            for column, key in enumerate(self.columns):
+                if key == "soil_type":
+                    layer[key] = self.table.cellWidget(row, column).currentData()
+                    continue
+                text = self.text(row, key)
+                if not text and key in self.optional:
+                    continue
+                layer[key] = text if column == 0 else None if key == "depth_bottom" and not text else cell_value(text)
+            layers.append(layer)
         return layers

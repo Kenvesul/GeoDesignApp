@@ -182,7 +182,6 @@ def main():
             "--workpath", work / "work", "--specpath", work, "--distpath", stage.parent,
             "--add-data", f"{ROOT / 'data' / 'soil_library.json'}:data",
             "--add-data", f"{ROOT / 'data' / 'ec7.json'}:data",
-            "--add-data", f"{ROOT / 'data' / 'standards' / 'ec7.json'}:data/standards",
             "--additional-hooks-dir", ROOT / "tools" / "hooks",
             "--hidden-import", "matplotlib.backends.backend_qtagg", ROOT / "desktop" / "app.py")
         leave_out_unused(stage / "_internal")

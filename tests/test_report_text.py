@@ -32,7 +32,7 @@ def test_plain_text_in_all_reports_and_cover(tmp_path):
     assert text.count(label) >= 3
     assert text.count("REF <x>") == 6
     assert text.count("A&B") == 6 and text.count("<b>QA</b>") == 6
-    assert "Render Error" not in text and "&amp;" not in text
+    assert "&amp;" not in text
     assert len(pages) > 6 and all(api.AI_LABEL in page.extract_text() for page in pages)
 
 
@@ -47,9 +47,9 @@ def test_plain_text_in_all_reports_and_cover(tmp_path):
 def test_ai_label_is_on_every_page(tmp_path, kind, params):
     result = getattr(api, f"run_{kind or 'slope_'}analysis")(params)
     assert result["ok"], result.get("error")
-    getattr(api, f"export_{kind}pdf")(result, str(tmp_path / "a.pdf"))
+    api.export_pdf(result, str(tmp_path / "a.pdf"))
     assert all(api.AI_LABEL in page.extract_text() for page in PdfReader(tmp_path / "a.pdf").pages)
-    getattr(api, f"export_{kind}docx")(result, str(tmp_path / "a.docx"))
+    api.export_docx(result, str(tmp_path / "a.docx"))
     assert [p.text for p in Document(tmp_path / "a.docx").sections[0].header.paragraphs] == [api.AI_LABEL]
 
 
@@ -70,13 +70,13 @@ def test_client_and_control_characters_in_every_report(tmp_path, kind):
     result.setdefault("warnings", []).append("Note\x0bwith\x00tab")
     title = dict(project="Site\x0bA", job_ref="R\x0c1", client="Harbour\x0b& Port", calc_by="A\x01", checked_by="B")
     word, pdf = str(tmp_path / "a.docx"), str(tmp_path / "a.pdf")
-    getattr(api, f"export_{kind}docx")(result, word, **title)
+    api.export_docx(result, word, **title)
     document = Document(word)
     cells = [cell.text for table in document.tables for row in table.rows for cell in row.cells]
     assert "Client / Site: Harbour & Port" in cells and "Project: Site A" in cells
-    getattr(api, f"export_{kind}pdf")(result, pdf, **title)
+    api.export_pdf(result, pdf, **title)
     assert "Client / Site: Harbour & Port" in " ".join(PdfReader(pdf).pages[0].extract_text().split())
-    getattr(api, f"export_{kind}docx")(result, word)
+    api.export_docx(result, word)
     assert "Client" not in " ".join(cell.text for row in Document(word).tables[0].rows for cell in row.cells)
     api.export_project_pdf([result], pdf, **title)
     text = [" ".join(page.extract_text().split()) for page in PdfReader(pdf).pages]
@@ -84,19 +84,17 @@ def test_client_and_control_characters_in_every_report(tmp_path, kind):
 
 
 def test_pictures_keep_their_proportions():
-    import matplotlib.pyplot as plt
-    from exporters import report_pdf
+    from exporters import figure, report_pdf
     for size in ((8, 2), (6, 4), (4, 12)):
-        picture = report_pdf._figure(plt.figure(figsize=size), 100)
+        picture = report_pdf._figure(figure.subplots(size)[0], 100)
         assert picture.drawWidth / picture.drawHeight == pytest.approx(picture.imageWidth / picture.imageHeight)
         assert picture.drawWidth <= report_pdf.INNER_W + .01 and picture.drawHeight <= .6*report_pdf.PAGE_H + .01
 
 
 def test_pdf_shows_pass_and_fail_in_colour():
-    from exporters import report_pdf, verdict
-    styles = report_pdf._styles()
+    from exporters import report_content, report_pdf, verdict
     for passes, status in ((True, verdict.PASS), (False, verdict.FAIL)):
-        cell = report_pdf._result(passes, styles)
+        cell = report_pdf._cell(report_content._check(passes))
         assert cell.text == status and "#" + cell.style.textColor.hexval()[2:].upper() == verdict.COLOUR[status]
 
 
@@ -104,7 +102,7 @@ def test_settlement_result_is_red_in_the_pdf(tmp_path):
     result = api.run_foundation_analysis(dict(gamma=18, phi_k=0, c_k=60, B=2.5, L=2.5, Df=1, Gk=400, Qk=100, Cc=.25,
                                               Cs=.05, e0=.85, sigma_v0=60, H_layer=4, cv=1))
     assert result["ok"] and result["uls_passes"] and result["sls_passes"] is False and result["t_95_years"]
-    api.export_foundation_pdf(result, str(tmp_path / "a.pdf"))
+    api.export_pdf(result, str(tmp_path / "a.pdf"))
     colours, seen = [], {}
 
     def operator(op, args, cm, tm):

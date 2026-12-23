@@ -3,7 +3,7 @@
 Background and trial cases: docs/ENGINEERING_CORRECTIONS.md, "Walls with falling ground and tapered stems".
 Expected values come from verification/ec7.py, verification/wall_wedges.py and the formulas below, not from the app.
 """
-from math import atan, cos, degrees, hypot, inf, radians, sin, tan
+from math import atan, cos, inf, radians, sin, tan
 
 import numpy as np
 import pytest
@@ -198,14 +198,14 @@ def test_wall_that_slides_at_once_shows_fail(tmp_path):
     assert sliding["H_drive"] > sliding["N_total"] and bearing["q_ult"] == 0 and bearing["utilisation"] == inf
     assert any("no bearing resistance" in w for w in out["warnings"])
     assert "∞" in " ".join(out["calculation_basis"]["lines"])
-    api.export_wall_pdf(out, str(tmp_path/"a.pdf"))
-    api.export_wall_docx(out, str(tmp_path/"a.docx"))
+    api.export_pdf(out, str(tmp_path/"a.pdf"))
+    api.export_docx(out, str(tmp_path/"a.docx"))
     from docx import Document
     from pypdf import PdfReader
     pdf = " ".join(page.extract_text() for page in PdfReader(tmp_path/"a.pdf").pages)
     word = " ".join(c.text for t in Document(tmp_path/"a.docx").tables for row in t.rows for c in row.cells)
     assert "FAIL" in pdf and "inf" not in pdf.split() and "∞" in pdf and "∞" in word
-    assert api.export_wall_plot_png(out)[:4] == b"\x89PNG"
+    assert api.export_plot_png(out)[:4] == b"\x89PNG"
 
 
 def test_undrained_foundation_that_slides_at_once_shows_fail():
@@ -226,4 +226,4 @@ def test_page_shows_fail_for_a_wall_that_slides_at_once(qtbot):
     page._on_result(run(SLIDES))
     assert page.result_badge.text() == "FAIL ✗"
     assert page.results_table.item(0, 3).text() == "∞"
-    assert "negative" in page.beta_field.toolTip().lower()
+    assert "negative" in page.fields["beta_backfill"].toolTip().lower()

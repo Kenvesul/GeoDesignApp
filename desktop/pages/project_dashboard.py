@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QFormLayout,
     QFrame,
     QGridLayout,
     QGroupBox,
@@ -16,8 +15,8 @@ from PySide6.QtWidgets import (
 )
 
 from api import guards
-from desktop.workers import FINISHED
 
+FINISHED = (guards.PASS, guards.FAIL, guards.NOT_ASSESSED, "Calculated", "Review checks")
 
 MODULE_SPECS = [
     ("Slope", "Bishop / Spencer / Ordinary • Layered • Phreatic • TBDY 2018", "EC7 §11"),
