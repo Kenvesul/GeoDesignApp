@@ -125,7 +125,7 @@ class PilePage(AnalysisPage):
         pile_form.addRow("Material", self.material_combo)
         pile_form.addRow("Diameter D (m)", self.diameter_field)
         pile_form.addRow("Embedment length L (m)", self.length_field)
-        pile_form.addRow("Unit weight γ_c (kN/m³)", self.gamma_conc_field)
+        pile_form.addRow("Unit weight γ_c (kN/m³), for information", self.gamma_conc_field)
         pile_form.addRow("Groundwater depth z_w (m)", self.water_field)
         pile_form.addRow("Model factor on resistance", self.model_factor_field)
         left_layout.addWidget(pile_grp)

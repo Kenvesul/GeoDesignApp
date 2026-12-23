@@ -51,14 +51,9 @@ from core.limit_equilibrium import (
     ordinary_method,
     spencer_method,
 )
-from core.settlement        import (
-    immediate_settlement,
-    consolidation_settlement,
-    time_to_consolidation,
-    time_factor,
-    STRIP_SETTLEMENT_ASPECT,
-)
-from core.foundation_check  import check_foundation_da1, with_moment
+from core.settlement        import immediate_settlement, time_factor, STRIP_SETTLEMENT_ASPECT
+from core.bearing_capacity  import NoResistance
+from core.foundation_check  import ClayLayer, check_foundation_da1, with_moment
 from core.rankine_coulomb   import ka_rankine, kp_rankine
 from core.wall_analysis     import analyse_wall_da1
 from models.pile             import Pile, PileSoilLayer
@@ -693,11 +688,13 @@ def run_foundation_analysis(params: dict) -> dict:
               Cc          — Compression index (NC branch)
               Cs          — Swelling index (OC branch, default 0)
               e0          — Initial void ratio
-              sigma_v0    — Initial effective vertical stress at mid-layer (kPa)
-              H_layer     — Compressible layer thickness (m)
-              sigma_pc    — Preconsolidation pressure (kPa), omit for NC clay
+              sigma_v0    — Initial effective vertical stress at mid-depth of the clay (kPa)
+              H_layer     — Clay thickness below the footing (m)
+              sigma_pc    — Preconsolidation pressure at mid-depth (kPa), omit for NC clay
               cv          — Coefficient of consolidation (m²/year), for time-rate
               t_target_U  — Target degree of consolidation (0–1, default 0.95)
+              clay_layers — Instead of the above: list of dicts with H, Cc, e0, sigma_v0
+                            and optional Cs, sigma_pc, cv, label, shallowest first
 
     Returns (schema v1.1):
         ok, version, analysis_type, errors,
@@ -738,69 +735,30 @@ def run_foundation_analysis(params: dict) -> dict:
         # q_net includes Qk — previously only Gk was used, under-predicting settlement.
         if not all(math.isfinite(x) for x in (fdn.B, fdn.Df, fdn.A_eff, Gk, Qk, Hk, Es, s_lim)):
             raise ValueError("Foundation dimensions, loads and stiffness must be finite.")
-        sls = with_moment(fdn, Gk + Qk, Hk, height or 0.0, "Serviceability")
-        q_net_sls = (Gk + Qk) / sls.A_eff
-        L_settle = sls.L_eff or STRIP_SETTLEMENT_ASPECT * sls.B_eff
-        imm = immediate_settlement(q_net=q_net_sls, B=sls.B_eff, L=L_settle, E_s=Es, nu=nu)
+        try:
+            sls = with_moment(fdn, Gk + Qk, Hk, height or 0.0)
+            imm = immediate_settlement(q_net=(Gk + Qk) / sls.A_eff, B=sls.B_eff,
+                                       L=sls.L_eff or STRIP_SETTLEMENT_ASPECT * sls.B_eff, E_s=Es, nu=nu)
+        except NoResistance:      # tips over, also without load factors
+            sls = imm = None
 
-        # ── Settlement path selection ──────────────────────────────────────
-        # Path A (Sprint 5): multi-layer clay_layers list
-        # Path B (Sprint 1): single-layer legacy keys (Cc, e0, sigma_v0, H_layer)
-        # Path C: immediate only
-        consol      = None
-        t_95        = None
-        cv          = None
-        clay_layers = None
+        rows = params.get("clay_layers") or []
+        if not rows and all(params.get(k) not in (None, "") for k in ("Cc", "e0", "sigma_v0", "H_layer")):
+            rows = [{**params, "H": params["H_layer"]}]
 
-        _layer_list = params.get("clay_layers")   # list of dicts
-        _clay_keys  = {"Cc", "e0", "sigma_v0", "H_layer"}
-
-        if _layer_list:
-            # Path A — multi-layer Boussinesq consolidation (Sprint 5)
-            from core.foundation_check import ClayLayer
-            clay_layers = []
-            for i, ld in enumerate(_layer_list):
-                clay_layers.append(ClayLayer(
-                    H         = float(ld["H"]),
-                    Cc        = float(ld["Cc"]),
-                    e0        = float(ld["e0"]),
-                    sigma_v0  = float(ld["sigma_v0"]),
-                    Cs        = float(ld.get("Cs", 0.0)),
-                    sigma_pc  = float(ld["sigma_pc"]) if ld.get("sigma_pc") not in (None, "") else None,
-                    cv        = float(ld["cv"])        if ld.get("cv")       not in (None, "") else None,
-                    label     = ld.get("label", f"Layer {i+1}"),
-                ))
-
-        elif all(params.get(k) not in (None, "") for k in _clay_keys):
-            # Path B — single-layer legacy (B-04 fix, retained for backward compat)
-            Cc    = float(params["Cc"])
-            Cs    = float(params.get("Cs", 0.0))
-            e0    = float(params["e0"])
-            sv0   = float(params["sigma_v0"])
-            H_lay = float(params["H_layer"])
-            sp    = float(params["sigma_pc"]) if params.get("sigma_pc") not in (None, "") else None
-
-            # Boussinesq stress at layer mid-point (Sprint 5 upgrade; replaces 2:1)
-            from core.boussinesq import stress_below_centre
-            B_eff  = sls.B_eff
-            L_eff  = sls.L_eff or (B_eff * 50)   # strip → large L
-            z_mid  = H_lay / 2.0
-            delta_sigma = stress_below_centre(q_net_sls, B_eff, L_eff, z_mid)
-
-            consol = consolidation_settlement(
-                H=H_lay, Cc=Cc, e0=e0, sigma_v0=sv0,
-                delta_sigma=delta_sigma, Cs=Cs, sigma_pc=sp,
-            )
-            if params.get("cv") not in (None, ""):
-                cv    = float(params["cv"])
-                H_dr  = H_lay / 2.0
-                t_95 = time_to_consolidation(U=.95, H_dr=H_dr, cv=cv).t
+        def _clay(i, row):
+            def value(key, default=None):
+                return default if row.get(key) in (None, "") else float(row[key])
+            return ClayLayer(H=value("H"), Cc=value("Cc"), e0=value("e0"), sigma_v0=value("sigma_v0"),
+                             Cs=value("Cs", 0.0), sigma_pc=value("sigma_pc"), cv=value("cv"),
+                             label=row.get("label") or f"Layer {i}")
 
         res = check_foundation_da1(
-            fdn, soil, Gk=Gk, Qk=Qk, Hk=Hk, Hk_height=height or 0.0,
-            consolidation=consol, s_immediate_res=imm,
-            clay_layers=clay_layers, s_lim=s_lim, factors=params["_basis"].factors,
+            fdn, soil, Gk=Gk, Qk=Qk, Hk=Hk, Hk_height=height or 0.0, s_immediate_res=imm,
+            clay_layers=[_clay(i, row) for i, row in enumerate(rows, 1)],
+            s_lim=s_lim, factors=params["_basis"].factors,
         )
+        t_95 = res.t_95_years
         if fdn.is_strip:
             res.warnings.append(
                 f"Strip settlement assumes a length of {STRIP_SETTLEMENT_ASPECT:.0f} B on deep "
@@ -812,8 +770,8 @@ def run_foundation_analysis(params: dict) -> dict:
                         gG=c.gG, gQ=c.gQ,
                         Vd=round(c.Vd, 2), Rd=round(c.Rd, 2),
                         utilisation=round(c.utilisation, 3),
-                        e_B=round(abs(c.footing.e_B), 3), B_eff=round(c.footing.B_eff, 3),
-                        L_eff=None if fdn.is_strip else round(c.footing.L_eff, 3),
+                        e_B=round(c.e_B, 3), B_eff=round(c.B_eff, 3),
+                        L_eff=None if fdn.is_strip else round(fdn.L_eff, 3),
                         Hd=round(c.Hd, 2), R_slide=round(c.R_slide, 2),
                         sliding_utilisation=round(c.sliding_utilisation, 3),
                         bearing_passes=c.bearing_passes, sliding_passes=c.sliding_passes,
@@ -821,37 +779,24 @@ def run_foundation_analysis(params: dict) -> dict:
                         q_ult=c.bearing.q_ult, Nc=c.bearing.factors.Nc,
                         Nq=c.bearing.factors.Nq, Ng=c.bearing.factors.Ngamma, passes=c.passes)
 
-        # Consolidation from whichever path was active
         def _consolidation_inputs(c, cv_value):
             return dict(H=c.H, Cc=c.Cc, Cs=c.Cs, e0=c.e0, sigma_v0=c.sigma_v0,
                         sigma_vf=c.sigma_vf, sigma_pc=c.sigma_pc, cv=cv_value, s_c_mm=1000*c.s_c)
 
-        consolidation_inputs = [_consolidation_inputs(lr.consolidation, lr.layer.cv) for lr in res.layer_results]
-        if consol is not None:
-            consolidation_inputs.append(_consolidation_inputs(consol, cv))
-
+        s_cons_mm = None
         if res.layer_results:
-            s_cons_mm = round(
-                sum(lr.consolidation.s_c for lr in res.layer_results) * 1000, 2
+            s_cons_mm = round(sum(lr.consolidation.s_c for lr in res.layer_results) * 1000, 2)
+        layer_breakdown = [
+            dict(
+                label       = lr.layer.label,
+                H_m         = round(lr.layer.H, 3),
+                z_mid_m     = round(lr.z_mid, 3),
+                delta_sigma = round(lr.delta_sigma, 2),
+                s_c_mm      = round(lr.consolidation.s_c * 1000, 2),
+                t_95_years  = round(lr.t_95, 2) if lr.t_95 is not None else None,
             )
-            t_95 = res.t_95_years
-            layer_breakdown = [
-                dict(
-                    label       = lr.layer.label or f"Layer {i+1}",
-                    H_m         = round(lr.layer.H, 3),
-                    z_mid_m     = round(lr.z_mid, 3),
-                    delta_sigma = round(lr.delta_sigma, 2),
-                    s_c_mm      = round(lr.consolidation.s_c * 1000, 2),
-                    t_95_years  = round(lr.t_95, 2) if lr.t_95 is not None else None,
-                )
-                for i, lr in enumerate(res.layer_results)
-            ]
-        elif consol is not None:
-            s_cons_mm       = round(consol.s_c * 1000, 2)
-            layer_breakdown = []
-        else:
-            s_cons_mm       = None
-            layer_breakdown = []
+            for lr in res.layer_results
+        ]
 
         return dict(
             ok            = True,
@@ -859,9 +804,9 @@ def run_foundation_analysis(params: dict) -> dict:
             analysis_type = "foundation",
             errors        = [],
             foundation    = dict(B=fdn.B, Df=fdn.Df, L=fdn.L, e_B=fdn.e_B, e_L=fdn.e_L,
-                                 B_eff=round(sls.B_eff, 3),
-                                 L_eff=None if fdn.is_strip else round(sls.L_eff, 3),
-                                 A_eff=round(sls.A_eff, 4)),
+                                 B_eff=round(sls.B_eff, 3) if sls else 0.0,
+                                 L_eff=None if fdn.is_strip else round(fdn.L_eff, 3),
+                                 A_eff=round(sls.A_eff, 4) if sls else 0.0),
             soil          = dict(name=soil.name, gamma=soil.gamma,
                                  phi_k=soil.phi_k, c_k=soil.c_k),
             comb1         = _c(res.comb1),
@@ -878,11 +823,11 @@ def run_foundation_analysis(params: dict) -> dict:
             t_target_U        = U_tgt,
             t_target_years    = round(t_95 * target_scale, 2) if t_95 is not None else None,
             actions=dict(Gk=Gk, Qk=Qk, Hk=Hk, Hk_height=height),
-            elastic=dict(q_net=imm.q_net, B=imm.B, L=imm.L, Es=Es, nu=nu,
-                         I_s=imm.I_s, rigid_factor=imm.rigid_factor),
-            immediate_method  = imm.formula,
+            elastic=imm and dict(q_net=imm.q_net, B=imm.B, L=imm.L, Es=Es, nu=nu,
+                                 I_s=imm.I_s, rigid_factor=imm.rigid_factor),
+            immediate_method  = imm and imm.formula,
             layer_breakdown   = layer_breakdown,
-            consolidation_inputs = consolidation_inputs,
+            consolidation_inputs = [_consolidation_inputs(lr.consolidation, lr.layer.cv) for lr in res.layer_results],
             passes            = res.passes,
             warnings          = list(res.warnings),
         )
@@ -1355,7 +1300,7 @@ def run_pile_analysis(params: dict) -> dict:
              self_weight, slenderness},
     R_b_k, R_s_k, R_c_k, q_b_k,
     layer_results : [{label, soil_type, thickness, z_top, z_bot,
-                      sigma_v_mid, alpha, q_s_k, A_s, R_s_k}],
+                      sigma_v_mid, alpha, q_s_k, A_s, R_s_k, limited}],
     comb1, comb2  : {label, gamma_G, gamma_Q, gamma_phi,
                      gamma_b, gamma_s, F_c_d, R_b_d, R_s_d, R_c_d,
                      utilisation, passes, model_factor},
@@ -1367,7 +1312,7 @@ def run_pile_analysis(params: dict) -> dict:
     ----------
     EC7 EN 1997-1:2004, §7.6.2; Tables A.6/A.7.
     Craig's Soil Mechanics, 9th ed., §11.
-    Tomlinson (1970); Meyerhof (1976); Skempton (1951).
+    Tomlinson (1970); O'Neill & Reese (1999); Meyerhof (1976); Skempton (1951).
     """
     def _run():
         pile = Pile(
@@ -1416,7 +1361,7 @@ def run_pile_analysis(params: dict) -> dict:
                 alpha=round(lr.alpha, 4),
                 q_s_k=round(lr.q_s_k, 3),
                 A_s=round(lr.A_s, 4),
-                R_s_k=round(lr.R_s_k, 2),
+                R_s_k=round(lr.R_s_k, 2), limited=lr.limited,
             )
 
         def _comb(c):

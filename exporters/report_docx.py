@@ -44,10 +44,11 @@ from docx.oxml import OxmlElement
 
 from core.design_basis import AI_LABEL
 from exporters import verdict
-from exporters.footing_rows import footing_load_rows
+from exporters.footing_rows import drainage_rows, footing_load_rows
 from exporters.text import printable
 from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
-from exporters.wall_rows import ka_text, use_text, wall_input_rows
+from exporters.verdict import use_text
+from exporters.wall_rows import ka_text, wall_input_rows
 
 if TYPE_CHECKING:
     from models.soil import Soil
@@ -657,7 +658,7 @@ def generate_foundation_report_docx(
         bg = "EEEEEE" if r_idx % 2 == 0 else "FFFFFF"
         vals = [c["label"], f"{c['gG']:.2f}", f"{c['gQ']:.2f}",
                 f"{c['Vd']:.1f}", f"{c['Rd']:.1f}",
-                f"{c['utilisation']:.3f}", ok_str]
+                use_text(c['utilisation']), ok_str]
         for col_i, (txt, cell) in enumerate(zip(vals, tbl2.rows[r_idx].cells)):
             _set_cell_bg(cell, bg)
             is_result = (col_i == len(vals) - 1)
@@ -679,7 +680,7 @@ def generate_foundation_report_docx(
         for row, c in zip(tbl_s.rows[1:], (analysis["comb1"], analysis["comb2"])):
             ok = c["sliding_passes"]
             vals = [c["label"], f"{c['Hd']:.1f}", f"{c['R_slide']:.1f}",
-                    f"{c['sliding_utilisation']:.3f}", "PASS ✓" if ok else "FAIL ✗"]
+                    use_text(c['sliding_utilisation']), "PASS ✓" if ok else "FAIL ✗"]
             for i, (txt, cell) in enumerate(zip(vals, row.cells)):
                 last = i == len(vals) - 1
                 _cell_para(cell, txt, bold=last, fg=(_C_PASS if ok else _C_FAIL) if last else None,
@@ -702,8 +703,7 @@ def generate_foundation_report_docx(
             ("SLS result",                    verdict.mark(sls)),
         ]
         if analysis.get("t_95_years") is not None:
-            sls_rows.append(("Time to 95% consolidation",
-                             f"{analysis['t_95_years']:.1f} years"))
+            sls_rows += [(label, f"{years:.1f} years") for label, years in drainage_rows(analysis)]
         tbl3 = doc.add_table(rows=len(sls_rows), cols=2)
         tbl3.style = "Table Grid"
         for r_idx, (lbl, val) in enumerate(sls_rows):

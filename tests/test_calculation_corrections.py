@@ -188,7 +188,8 @@ def test_pile_in_sand_with_groundwater_by_integration(z_w):
     def stress(z):
         return 20 * z - GW * max(0, z - water)
 
-    shaft = sum(stress((i + .5) * 15 / n) for i in range(n)) * 15 / n * tan(70 / 3) * math.pi * .5
+    limit = 110 * tan(35)      # friction stops growing with depth
+    shaft = sum(min(limit, stress((i + .5) * 15 / n) * tan(70 / 3)) for i in range(n)) * 15 / n * math.pi * .5
     nq = math.exp(math.pi * tan(35)) * tan(62.5) ** 2
     q_base = min(stress(15) * nq, .5 * 100 * nq * tan(35))
     assert out["R_s_k"] == pytest.approx(shaft, abs=.02)
@@ -221,7 +222,8 @@ def test_pile_base_factors_match_jrc_table(kind, r1, r4):
 
 
 def test_steel_pile_uses_the_friction_ratio_shown_on_screen():
-    ratio = pile(material="steel")["R_s_k"] / pile()["R_s_k"]
+    # Water at the surface keeps the friction below its limit.
+    ratio = pile(material="steel", z_w=0)["R_s_k"] / pile(z_w=0)["R_s_k"]
     assert ratio == pytest.approx(tan(35 / 2) / tan(70 / 3), rel=1e-4)
 
 

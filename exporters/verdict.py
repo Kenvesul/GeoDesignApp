@@ -21,6 +21,11 @@ def mark(analysis: dict) -> str:
     return MARK[result_status(analysis)]
 
 
+def use_text(utilisation: float) -> str:
+    """Load over resistance. It is infinite if no resistance is left, for example when a wall slides far."""
+    return "∞" if utilisation == float("inf") else f"{utilisation:.3f}"
+
+
 def settlement(analysis: dict) -> dict:
     """The settlement check as its own small result; None means only partly calculated."""
     passes = analysis.get("sls_passes")

@@ -346,6 +346,46 @@ A wall that tips over still gives a message instead of a result, because there i
 pressure to calculate. The message now says so. Walls with a uniform stem and level or
 rising ground do not change (557 trial walls compared).
 
+## Footings on clay and pile shafts
+
+The second audit and a check of its findings showed footings and piles that passed with too
+little margin. Recalculate footings with clay layers, bored and CFA piles in clay, and long
+piles in sand.
+
+| # | Before | Now | Trial case |
+|---|---|---|---|
+| 1 | Clay settlement used the footing pressure at mid-depth for the whole layer. In thick clay this is far too low | The settlement is summed over 200 thin slices per layer. The stress before loading is a straight line from the underside of the footing through the values entered at mid-depth | Built-in clay example (2.5 m wide, 4 m of clay): 37.5 mm is now 82.9 mm, FAIL both times |
+| 2 | One preconsolidation pressure counted for the whole layer | It keeps either its distance or its ratio to the present stress over the depth. The larger settlement counts, and a note gives both if they differ by more than 10% | The same example: 67.7 and 82.9 mm |
+| 3 | A footing that tips over or slides far gave an input error | FAIL, with the use shown as infinite | B 2 m, Hk 60 kN at 8 m height |
+| 4 | Bored and CFA piles in clay used the adhesion of driven piles, up to 1.0 cu | At most 0.55 cu up to cu = 150 kPa, falling to 0.45 cu at 250 kPa, and never above the driven value. A value entered by the user still counts, but not above 1 | Soft clay, cu = 25 kPa: 1.0 is now 0.55. Built-in bored pile with 2 m of it over stiff clay, model factor 1.4: use 1.097 is now 1.138, FAIL both times |
+| 5 | Shaft friction in sand grew with depth without a limit | At every depth at most 110 kPa tan(phi'), and at most 47.8 kPa below 28 degrees | Driven, D 0.5 m, phi' 35, water at 2 m: the shaft was 14% too high at 25 m, 26% at 30 m and 52% at 40 m |
+| 6 | The screen did not say that the clay is assumed to drain at top and bottom | Screen and reports give the time for both cases. One side only takes 4 times as long | |
+| 7 | The note on the halved base also appeared for bored piles in clay and was missing for CFA. The pile weight was never mentioned | Notes match the pile. A new note gives the pile weight and lists what is not included | |
+
+**Sources.** The adhesion follows O'Neill and Reese (1999) as quoted in LibreTexts,
+Fundamentals of Foundation Engineering, [section 6.14](https://eng.libretexts.org/Bookshelves/Civil_Engineering/Fundamentals_of_Foundation_Engineering_and_their_Applications_2e/06%3A_PILE_FOUNDATIONS/6.14%3A_Ultimate_geotechnical_strength_of_drilled_shafts_subjected_to_axial_compressive_loads).
+The friction limits are the API RP 2A values of 47.8, 67, 81.3, 95.7 and 114.8 kPa from very
+loose to very dense sand, as quoted in [section 6.10](https://eng.libretexts.org/Bookshelves/Civil_Engineering/Fundamentals_of_Foundation_Engineering_and_their_Applications_2e/06%3A_PILE_FOUNDATIONS/6.10%3A_Ultimate_geotechnical_strength_of_piles_subjected_to_axial_compressive_load_under_drained_conditions_%28-Method%29)
+and on a [SINTEF page](https://sima.sintef.no/docs/latest/riflex/sima/context/Sand.html). The
+friction angles for each density come from the
+[edafos notes](https://nickmachairas.github.io/temp-edafos-docs/_sources/deepfoundations/capacity.rst.txt).
+The originals were not read. The formula stays at or below each value.
+
+**How it was checked.** `verification/ec7.py` calculates both parts with separate code. The
+same 3000 random footings and piles were run before and after. Of 144 footings on clay that
+passed, 134 now fail, and the separate code confirms each. These trials contain many thick
+layers (median 4.9 times the footing width). Of 559 piles that passed, 23 now fail. No footing
+without clay changed. All 294 footings that gave an error now show FAIL.
+
+**Less cautious than before:** if the clay is no thicker than about 1.1 times the footing
+width, the settlement can be up to 4% lower, because the pressure at mid-depth is then above
+the average.
+
+**Old test values.** Two sand piles in `tests/test_pile.py` reach the friction limit. Their
+hand calculations were redone with it. The test that shows a passing sand pile uses 280/140 kN
+instead of 300/150 kN, because the pile fails C2 at the old load. Orr Example 3 now needs 28.8 m instead of 27.9 m
+(source: 14.9 m, without limits).
+
 ## Release gate
 
 The [13 remaining review flags](../verification/corrected/warnings.json)

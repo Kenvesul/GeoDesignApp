@@ -73,6 +73,10 @@ from dataclasses import dataclass, field
 from models.foundation import Foundation
 
 
+class NoResistance(ValueError):
+    """The load tips the footing over or makes it slide, so the ground gives no bearing resistance at all."""
+
+
 # ============================================================
 #  Result containers
 # ============================================================
@@ -260,7 +264,7 @@ def _inclination_factors(
     :param aspect: B_eff/L_eff, not swapped when L_eff is shorter (0 for strip).
     :param Nc:     Nc bearing factor.
     :return:       Tuple (ic, iq, igamma).
-    :raises ValueError: If H/V combination is geometrically impossible.
+    :raises NoResistance: If H is more than the ground can carry, so nothing is left for V.
     """
     if H < 0:
         raise ValueError(f"H must be >= 0, got {H}")
@@ -276,10 +280,8 @@ def _inclination_factors(
         if limit < 1e-9:
             raise ValueError("phi=0 with c=0: undrained inclination factor undefined.")
         if H > limit:
-            raise ValueError(
-                f"Undrained sliding: H={H:.2f} exceeds A'*cu,d = {limit:.2f}; "
-                "no bearing resistance."
-            )
+            raise NoResistance(f"The footing slides: the horizontal load {H:.1f} is more than the clay under the "
+                               f"base can carry ({limit:.1f}).")
         ic = 0.5 * (1.0 + math.sqrt(1.0 - H / limit))
         return ic, 1.0, 0.0   # iq=1, igamma=0 for phi=0
 
@@ -291,10 +293,8 @@ def _inclination_factors(
 
     ratio = H / denom
     if ratio > 1.0:
-        raise ValueError(
-            f"H/denom = {ratio:.4f} > 1 — impossible loading: "
-            f"H={H:.2f} exceeds sliding resistance V + A'c'cotφ = {denom:.2f}."
-        )
+        raise NoResistance(f"The footing slides: the horizontal load {H:.1f} is more than the ground under the "
+                           f"base can carry ({denom:.1f}).")
 
     iq     = (1.0 - ratio) ** m
     igamma = (1.0 - ratio) ** (m + 1.0)

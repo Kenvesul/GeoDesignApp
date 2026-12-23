@@ -1,7 +1,7 @@
 # Open points
 
 Notes on points that were not clear while this branch was built. Each has the choice made for now, so that testing can
-start. Nothing here is decided. Engineering questions 1 to 18 are in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md) and are
+start. Nothing here is decided. Engineering questions 1 to 22 are in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md) and are
 not repeated.
 
 ## For the project owner
@@ -34,6 +34,8 @@ not repeated.
 | B12 | The wall plot draws the soil in front at the top of the slab, not at the cover entered. | Left as is. The reports state the cover. |
 | B13 | Hk acts along B only. A horizontal load along L needs its own input. | Not covered. Enter the footing turned round. |
 | B14 | Water in front of a sheet pile is always at the design excavation level. | Higher water, tides and pumping levels are not covered. |
+| B15 | Clay may drain on one side only, which takes 4 times as long. The user cannot choose. | Both times are shown. The settlement check uses the final value, so it does not change. |
+| B16 | The adhesion of bored piles and the friction limits in sand come from pages that quote the originals. | Compare with O'Neill and Reese (1999) and API RP 2A when they are at hand. |
 
 ## Feedback received
 

@@ -6,6 +6,14 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Corrected footings on clay and pile shafts (results change; recalculate footings on clay, bored and CFA piles in clay, and long piles in sand)
+- Clay settlement is summed over thin slices. One pressure at mid-depth gave far too little settlement in thick clay.
+- Bored and CFA piles in clay use the lower adhesion of bored piles, at most 0.55 cu. An entered α above 1 is refused.
+- Shaft friction in sand has an upper limit. It used to grow with depth without end.
+- A footing that tips over or slides far shows FAIL instead of an input error.
+- The time to 95% consolidation is given for clay that drains on two sides and on one side.
+- Pile notes match the pile type, give the pile weight and list what is not included.
+
 ### Corrected retaining walls (results change; recalculate walls with a negative backfill slope or a tapered stem)
 - If the ground falls away behind the wall, the earth pressure acts parallel to it and lifts the wall. Some walls that
   slide had the status PASS.
