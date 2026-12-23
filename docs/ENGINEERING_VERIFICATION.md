@@ -318,7 +318,9 @@ rectangular capacities agree within 0.006 kN for e=0, 0.2 and 0.99 m
 on B=2 m. e >= B/2 and excessive horizontal load are rejected. Three
 rectangle stresses agree with 48-point-per-axis quadrature of the point-load
 kernel. Both consolidation entry paths return 94.70 mm and 4.52 years for
-the tested normally consolidated clay.
+the tested normally consolidated clay (one stress at mid-depth; since
+December 2026 thin slices are summed, see
+[ENGINEERING_CORRECTIONS.md](ENGINEERING_CORRECTIONS.md)).
 
 However, [API parsing and settlement](../api.py#L492) converts explicit L=0
 to a strip, ignores an unsupported z_w=0, and reports t50=0.79 years as

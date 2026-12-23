@@ -133,7 +133,7 @@ LIMITS: dict[str, dict[str, Limit]] = {
         "phi_k": _PHI._replace(label="friction angle φ'k", required=False),
         "c_k": _C._replace(label="undrained strength cu", hi=1_000),
         "K_s": Limit("earth pressure coefficient K_s", "", 0.1, 3, 0.4, 2),
-        "alpha": Limit("adhesion factor α", "", 0.05, 1.5, 0.2, 1),
+        "alpha": Limit("adhesion factor α", "", 0.05, 1, 0.2, 1),
         "delta_factor": Limit("interface friction ratio", "", 0.2, 1, 0.4, 0.9),
     },
     "sheet_pile": {
@@ -172,6 +172,11 @@ for _key, _label in (("xc_min", "Search xc min"), ("xc_max", "Search xc max"), (
                      ("model_floor", "Model floor elevation"), ("surcharge_x_start", "Surcharge x start"),
                      ("surcharge_x_end", "Surcharge x end")):
     LIMITS["slope"][_key] = Limit(_label, "m", -10_000, 10_000, -10_000, 10_000, "Enter metres.")
+LIMITS["clay_layer"] = {
+    "H": LIMITS["foundation"]["H_layer"]._replace(required=True),
+    **{key: LIMITS["foundation"][key]._replace(required=key in ("Cc", "e0", "sigma_v0"))
+       for key in ("Cc", "Cs", "e0", "sigma_v0", "sigma_pc", "cv")},
+}
 LIMITS["slope_layer"] = {
     "depth_bottom": _length("bottom depth", 0.01, 1_000, 0.1, 200),
     "gamma": _GAMMA._replace(label="unit weight γ"),
@@ -278,7 +283,8 @@ def check_inputs(kind: str, params: dict) -> tuple[list[str], list[str]]:
         add(check_number(limit, params.get(key), key))
 
     layer_key, layer_kind = {"slope": ("stratigraphy", "slope_layer"), "wall": ("backfill_layers", "wall_layer"),
-                             "pile": ("layers", "pile_layer")}.get(kind, (None, None))
+                             "pile": ("layers", "pile_layer"),
+                             "foundation": ("clay_layers", "clay_layer")}.get(kind, (None, None))
     layers = params.get(layer_key) or [] if layer_key else []
     if not isinstance(layers, (list, tuple)) or not all(isinstance(layer, dict) for layer in layers):
         errors.append(f"'{layer_key}' must be a list of layers.")
@@ -306,7 +312,19 @@ def _truthy(value) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"} if isinstance(value, str) else bool(value)
 
 
-def _check_foundation(params, num, _layers, errors, warnings, add):
+def _check_clay(clay, errors, where=""):
+    """Compression values that must fit together."""
+    def num(key, default):
+        return default if is_blank(clay.get(key)) else float(clay[key])
+
+    if num("Cs", 0) > num("Cc", 0):
+        errors.append(f"{where}Swelling index Cs is larger than compression index Cc. Check that they are not swapped.")
+    if num("sigma_pc", math.inf) < num("sigma_v0", 0):
+        errors.append(f"{where}Preconsolidation σ'pc is below the present σ'v0. Leave it blank for normally "
+                      "consolidated clay.")
+
+
+def _check_foundation(params, num, layers, errors, warnings, add):
     add(_strength(num("phi_k"), num("c_k")))
     B, L = num("B"), num("L", None)
     e_B, e_L = abs(num("e_B")), abs(num("e_L"))
@@ -328,17 +346,15 @@ def _check_foundation(params, num, _layers, errors, warnings, add):
     if num("phi_k") > 0:
         warnings.append("Groundwater is not included. Bearing resistance is too high if water can rise to "
                         "less than one footing width below the base.")
-    if not params.get("clay_layers"):
+    for i, layer in enumerate(layers, 1):
+        _check_clay(layer, errors, f"Layer {i}: ")
+    if not layers:
         needed = {"Cc": "Cc", "e0": "e0", "sigma_v0": "σ'v0", "H_layer": "clay thickness H"}
         missing = [name for key, name in needed.items() if is_blank(params.get(key))]
         if missing and len(missing) < len(needed):
             errors.append(f"Consolidation settlement also needs: {', '.join(missing)}.")
         elif not missing:
-            if num("Cs") > num("Cc"):
-                errors.append("Swelling index Cs is larger than compression index Cc. Check that they are not swapped.")
-            if num("sigma_pc", math.inf) < num("sigma_v0"):
-                errors.append("Preconsolidation σ'pc is below the present σ'v0. Leave it blank for normally "
-                              "consolidated clay.")
+            _check_clay(params, errors)
 
 
 def _check_wall(params, num, layers, errors, warnings, add):

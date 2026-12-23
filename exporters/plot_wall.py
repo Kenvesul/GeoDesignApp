@@ -28,7 +28,7 @@ import matplotlib.patches as mpatches
 from matplotlib.patches import Polygon
 
 from exporters import verdict
-from exporters.wall_rows import use_text
+from exporters.verdict import use_text
 
 # ── Colour constants ──────────────────────────────────────────────────────────
 

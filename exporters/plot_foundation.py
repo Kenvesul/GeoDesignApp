@@ -167,7 +167,7 @@ def plot_foundation_bearing(\
     if q_ult is not None:
         lines.append(f"q_ult_k = {q_ult:.1f} kPa")
     if util is not None:
-        lines.append(f"Utilisation η = {util:.3f}")
+        lines.append(f"Utilisation η = {verdict.use_text(util)}")
     s_tot = analysis.get("s_total_mm")
     s_lim = analysis.get("s_lim_mm")
     if s_tot is not None and s_lim is not None:

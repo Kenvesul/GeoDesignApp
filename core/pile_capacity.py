@@ -10,13 +10,15 @@ Resistance model
 
 Shaft resistance methods
 ~~~~~~~~~~~~~~~~~~~~~~~~
-    Clay  – Alpha method (Tomlinson 1970):
+    Clay  – Alpha method:
         q_s,k = α(c_u) × c_u
-        where α is an empirical adhesion factor.
+        where α is an empirical adhesion factor: Tomlinson (1970) for driven
+        piles, O'Neill & Reese (1999) for bored and CFA piles.
 
     Sand  – Beta method (Meyerhof 1976):
         q_s,k(z) = K_s × σ'_v(z) × tan(δ_k)
-        β = K_s × tan(δ_k)  (constant per layer if σ'_v linear)
+        β = K_s × tan(δ_k)
+        Limited at every depth, see _sand_shaft_limit().
 
 Base resistance methods
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -70,8 +72,8 @@ Default lateral earth pressure coefficients (K_s)
 
     Reference: Meyerhof (1976); Craig §11.2; Das §11.4.
 
-Alpha factor for clay shaft resistance (Tomlinson 1970)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Alpha factor for clay shaft resistance of driven piles (Tomlinson 1970)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     c_u ≤ 25 kPa : α = 1.00
     25 < c_u ≤ 70 kPa : α = 1.00 − (c_u − 25)/(70 − 25) × 0.50
                              (linear interpolation from 1.0 → 0.5)
@@ -79,12 +81,16 @@ Alpha factor for clay shaft resistance (Tomlinson 1970)
 
     Reference: Tomlinson (1970); Das §11.4; Craig §11.1.
 
+    Bored and CFA piles: see _alpha_bored().
+
 References:
     EC7 – EN 1997-1:2004, §7, Tables A.6/A.7; Annex D.
     Craig's Soil Mechanics, 9th ed., §11.
     Das, B.M. (2019). Principles of Geotechnical Engineering, §11.
     Meyerhof, G.G. (1976). Bearing Capacity and Settlement of Pile Foundations.
     Tomlinson, M.J. (1970). Adhesion of Piles Driven in Clay.
+    O'Neill, M.W. & Reese, L.C. (1999). Drilled Shafts, FHWA-IF-99-025.
+    API RP 2A (2000), limits of shaft friction in sand by density.
     Skempton, A.W. (1951). The Bearing Capacity of Clays.
 
 Units:
@@ -97,6 +103,7 @@ import math
 
 from core.design_basis import EN, Factors
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from core.rankine_coulomb import GAMMA_W
 from models.pile import Pile, PileSoilLayer
@@ -134,6 +141,8 @@ K_S_DEFAULT : dict[str, float] = {
     'CFA'   : 0.70,
 }
 
+SAND_SHAFT_LIMIT : float = 110.0   # kPa, times tan(phi'_k), see _sand_shaft_limit()
+
 
 # ============================================================
 #  Result containers
@@ -153,9 +162,10 @@ class LayerCapacityResult:
     z_bot        : Depth to bottom of layer (m).
     sigma_v_mid  : Mean effective vertical stress over the layer (kPa).
     alpha        : Adhesion factor α (clay only, else 0).
-    q_s_k        : Unit shaft resistance (kPa).
+    q_s_k        : Mean unit shaft resistance (kPa).
     A_s          : Shaft area of this layer (m²).
     R_s_k        : Characteristic shaft resistance from this layer (kN).
+    limited      : True if the friction reaches its limit within the layer (sand only).
     """
     label       : str
     soil_type   : str
@@ -167,6 +177,7 @@ class LayerCapacityResult:
     q_s_k       : float
     A_s         : float
     R_s_k       : float
+    limited     : bool = False
 
 
 @dataclass
@@ -311,6 +322,43 @@ def _alpha_tomlinson(c_u: float) -> float:
     return 0.50
 
 
+def _alpha_bored(c_u: float) -> float:
+    """
+    Adhesion factor for bored and CFA piles in clay.
+
+    Boring softens the clay at the shaft, so the values measured on driven piles
+    are too high in soft and firm clay. O'Neill & Reese (1999): 0.55 up to
+    1.5 atmospheres, falling to 0.45 at 2.5. Never above the driven value, which
+    is a little lower from 65 to 200 kPa.
+    """
+    drop = min(max(c_u / ATMOSPHERIC_PRESSURE - 1.5, 0.0), 1.0)
+    return min(_alpha_tomlinson(c_u), 0.55 - 0.10 * drop)
+
+
+def _sand_shaft_limit(phi_k: float) -> float:
+    """
+    Highest shaft friction in sand (kPa): 110 tan(phi'_k), and at most 47.8 below 28 degrees.
+
+    Measured friction stops growing with depth. API RP 2A gives a limit for each
+    density. This formula stays at or below all of them, with 28, 30, 36 and 41
+    degrees as the borders between very loose, loose, medium, dense and very
+    dense sand (docs/ENGINEERING_CORRECTIONS.md).
+    """
+    limit = SAND_SHAFT_LIMIT * math.tan(math.radians(phi_k))
+    return limit if phi_k >= 28.0 else min(limit, 47.8)
+
+
+def _mean_up_to(limit: float, start: float, end: float) -> float:
+    """Mean of a value that runs in a straight line from start to end and counts up to limit."""
+    low, high = sorted((start, end))
+    if high <= limit:
+        return (low + high) / 2.0
+    if low >= limit:
+        return limit
+    share = (limit - low) / (high - low)
+    return share * (low + limit) / 2.0 + (1.0 - share) * limit
+
+
 def _nq_meyerhof(phi_deg: float) -> float:
     """
     Meyerhof (1976) bearing capacity factor N_q for driven piles in sand.
@@ -336,9 +384,12 @@ def _nq_meyerhof(phi_deg: float) -> float:
 def _effective_stress_profile(
     layers : list[PileSoilLayer],
     z_w    : float | None = None,
-) -> tuple[list[float], float]:
+) -> tuple[list[list[tuple[float, float, float]]], float]:
     """
-    Mean effective vertical stress over each layer, and the value at the toe (kPa).
+    Effective vertical stress along each layer, and the value at the toe (kPa).
+
+    Each layer is a list of straight pieces (thickness, stress at the top, stress
+    at the bottom). A layer has two of them if the water table lies within it.
 
     Uses total unit weights less hydrostatic pore pressure below z_w (m below
     ground). z_w = None means no water above the toe.
@@ -346,20 +397,23 @@ def _effective_stress_profile(
     :raises ValueError: If effective stress becomes negative (layer unit weight
                         below that of water).
     """
-    means, z, total = [], 0.0, 0.0
-    head = lambda depth: 0.0 if z_w is None else max(0.0, depth - z_w)
+    profile, z, stress = [], 0.0, 0.0
     for layer in layers:
-        bottom = z + layer.thickness
-        pore = GAMMA_W * (head(bottom)**2 - head(z)**2) / (2.0 * layer.thickness)
-        means.append(total + layer.gamma * layer.thickness / 2.0 - pore)
-        total += layer.gamma * layer.thickness
+        bottom, pieces = z + layer.thickness, []
+        cuts = [z, bottom] if z_w is None or not z < z_w < bottom else [z, z_w, bottom]
+        for upper, lower in pairwise(cuts):
+            wet = z_w is not None and upper >= z_w
+            below = stress + (layer.gamma - (GAMMA_W if wet else 0.0)) * (lower - upper)
+            pieces.append((lower - upper, stress, below))
+            stress = below
+        profile.append(pieces)
         z = bottom
-        if total - GAMMA_W * head(z) < 0:
+        if stress < 0:
             raise ValueError(
                 f"Effective stress is negative at {z:.2f} m. Enter total (saturated) "
                 "unit weights below the water table."
             )
-    return means, total - GAMMA_W * head(z)
+    return profile, stress
 
 
 def _k_s_for_pile(pile: Pile, layer: PileSoilLayer) -> float:
@@ -390,14 +444,14 @@ def characteristic_pile_capacity(
         R_c,k = R_b,k + R_s,k
 
     Shaft method depends on layer.soil_type:
-        'clay' → alpha method (Tomlinson 1970).
-        'sand' → beta method (Meyerhof 1976).
+        'clay' → alpha method (Tomlinson 1970; bored and CFA: O'Neill & Reese 1999).
+        'sand' → beta method (Meyerhof 1976), limited at every depth.
 
     Base resistance is governed by the BOTTOM layer soil type:
         'clay' → Skempton (1951):  q_b,k = 9 × c_u,base.
         'sand' → Meyerhof (1976):  q_b,k = σ'_v,L × N_q.
 
-    For bored piles in sand the base resistance is multiplied by a
+    For bored and CFA piles in sand the base resistance is multiplied by a
     reduction factor of 0.5 (stress-relief factor, Craig §11.2).
 
     :param pile:   Pile geometry and installation type.
@@ -418,7 +472,7 @@ def characteristic_pile_capacity(
             f"pile.length ({pile.length} m)."
         )
 
-    sigma_v_means, sigma_v_tip = _effective_stress_profile(layers, z_w)
+    profile, sigma_v_tip = _effective_stress_profile(layers, z_w)
 
     layer_results : list[LayerCapacityResult] = []
     R_s_k_total   : float = 0.0
@@ -426,18 +480,23 @@ def characteristic_pile_capacity(
     for i, layer in enumerate(layers):
         z_top = sum(la.thickness for la in layers[:i])
         z_bot = z_top + layer.thickness
-        sigma_v_mid = sigma_v_means[i]
+        sigma_v_mid = sum(h * (a + b) / 2.0 for h, a, b in profile[i]) / layer.thickness
+        limited = False
 
         A_s = pile.perimeter * layer.thickness
 
         if layer.soil_type == 'clay':
-            alpha = layer.alpha if layer.alpha is not None else _alpha_tomlinson(layer.c_k)
+            automatic = _alpha_tomlinson if pile.pile_type == 'driven' else _alpha_bored
+            alpha = layer.alpha if layer.alpha is not None else automatic(layer.c_k)
             q_s_k = alpha * layer.c_k
         else:  # sand – beta method
             k_s   = _k_s_for_pile(pile, layer)
             ratio  = pile.default_delta_factor if layer.delta_factor is None else layer.delta_factor
             delta  = ratio * layer.phi_k   # interface friction (degrees)
-            q_s_k  = k_s * sigma_v_mid * math.tan(math.radians(delta))
+            beta   = k_s * math.tan(math.radians(delta))
+            limit  = _sand_shaft_limit(layer.phi_k)
+            q_s_k  = sum(h * _mean_up_to(limit, beta * a, beta * b) for h, a, b in profile[i]) / layer.thickness
+            limited = any(beta * max(a, b) > limit for _, a, b in profile[i])
             alpha  = 0.0   # not applicable for sand
 
         R_s_k_layer = q_s_k * A_s
@@ -454,6 +513,7 @@ def characteristic_pile_capacity(
             q_s_k       = q_s_k,
             A_s         = A_s,
             R_s_k       = R_s_k_layer,
+            limited     = limited,
         ))
 
     # ── Base resistance ───────────────────────────────────────────────────
@@ -601,11 +661,25 @@ def verify_pile_da1(
             "Consider increasing pile length to mobilise more shaft friction."
         )
 
-    if pile.pile_type == 'bored':
-        warnings.append(
-            "Bored pile: base resistance is reduced by 0.5 (stress-relief factor, "
-            "Craig §11.2). Verify with load test per EC7 §7.5."
-        )
+    for layer, found in zip(layers, layer_results):
+        if found.limited:
+            warnings.append(f"{found.label}: shaft friction stops growing at {_sand_shaft_limit(layer.phi_k):.0f} kPa, "
+                            "the limit for sand of this density.")
+
+    if pile.pile_type != 'driven':
+        reduced = []
+        if any(layer.soil_type == "clay" and layer.alpha is None for layer in layers):
+            reduced.append("the lower adhesion of bored piles is used in clay (at most 0.55 cu)")
+        if layers[-1].soil_type == "sand":
+            reduced.append("the base resistance in sand is halved, because the ground is loosened")
+        warnings.append(f"{'CFA' if pile.pile_type == 'CFA' else 'Bored'} pile: "
+                        + "".join(f"{text}; " for text in reduced) + "verify with a load test (EN 1997-1, 7.5).")
+
+    replaced = sum(layer.gamma * layer.thickness for layer in layers) * pile.area_base
+    warnings.append(
+        f"Not included: the weight of the pile ({pile.self_weight:.0f} kN, {pile.self_weight - replaced:.0f} kN more than "
+        "the soil it replaces), settlement, group effects, negative skin friction and weaker soil below the toe."
+    )
 
     # ── DA1 Combination 1 (A1+M1+R1) ─────────────────────────────────────
     comb1 = _run_pile_combination(

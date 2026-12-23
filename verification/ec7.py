@@ -5,7 +5,7 @@ source's assumptions a function must return the published numbers. With the
 app's assumptions it must return the app's numbers. A difference between app
 and publication is then explained by named assumptions, not by a tolerance.
 """
-from math import acos, asinh, atan, cos, degrees, exp, pi, radians, sin, sqrt, tan
+from math import acos, asinh, atan, cos, degrees, exp, log10, pi, radians, sin, sqrt, tan
 
 GW = 9.81
 
@@ -152,18 +152,19 @@ def wall_equ(h, b, toe, stem, base, gamma, phi, beta, q, *, layers=None, concret
 
 
 def pile_sand(d, length, gamma, water, phi, *, nq, k, base_reduction=1.0, base_limit=None,
-              toe_stress_only=False):
-    """Characteristic base and shaft resistance (kN) in one sand layer, shaft angle = phi.
+              toe_stress_only=False, delta=None, shaft_limit=float("inf"), n=4000):
+    """Characteristic base and shaft resistance (kN) in one sand layer, shaft angle = phi unless delta is given.
 
-    base_limit caps the unit end bearing (kPa) before the reduction.
-    toe_stress_only takes the mean shaft stress as half the toe stress. Otherwise
-    the effective stress is integrated over the shaft.
+    base_limit caps the unit end bearing (kPa) before the reduction, shaft_limit the
+    friction at every depth. toe_stress_only takes the mean shaft stress as half the
+    toe stress. Otherwise the friction is integrated over the shaft.
     """
+    rate = k*tan(radians(phi if delta is None else delta))
     toe = gamma*length - GW*max(0.0, length - water)
-    mean = gamma*length/2 - GW*max(0.0, length - water)**2/(2*length)
-    if toe_stress_only:
-        mean = toe/2
-    shaft = pi*d*length*k*mean*tan(radians(phi))
+    depths = ((i + .5)*length/n for i in range(n))
+    friction = rate*toe/2 if toe_stress_only else sum(
+        min(shaft_limit, rate*(gamma*z - GW*max(0.0, z - water))) for z in depths)/n
+    shaft = pi*d*length*friction
     unit = toe*nq if base_limit is None else min(toe*nq, base_limit)
     return pi*d*d/4*unit*base_reduction, shaft
 
@@ -172,6 +173,26 @@ def flexible_centre(q, b, length, e_modulus, nu):
     """Elastic settlement (m) at the centre of a flexible rectangle on a deep layer."""
     m = length/b
     return q*b*(1 - nu*nu)/e_modulus * 2/pi*(asinh(m) + m*asinh(1/m))
+
+
+def clay_settlement(q, b, length, h, cc, cs, e0, base, middle, past=None, ratio=False, n=20000):
+    """Primary settlement (m) under the centre of a flexible b x length area, clay from its underside to depth h.
+
+    base and middle: effective stress at the underside and at mid-depth, straight line
+    through both. past: preconsolidation pressure at mid-depth. At every depth its
+    difference from the present stress is the same, or with ratio its share of it.
+    Summed over n equal slices.
+    """
+    total = 0.0
+    for i in range(n):
+        z = (i + .5)*h/n
+        x, y = b/2/z, length/2/z          # a quarter of the area, stress below its corner
+        r = sqrt(x*x + y*y + 1)
+        rise = 4*q/(2*pi)*(x*y/r*(1/(1 + x*x) + 1/(1 + y*y)) + atan(x*y/r))
+        start = base + (middle - base)*z/(h/2)
+        bend = start if past is None else start*past/middle if ratio else start + past - middle
+        total += cs*log10(min(bend, start + rise)/start) + cc*log10(max(bend, start + rise)/bend)
+    return total*h/n/(1 + e0)
 
 
 def anchored(height, gamma, ka, kp, g, d=None):

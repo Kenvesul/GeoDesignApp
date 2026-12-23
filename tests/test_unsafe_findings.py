@@ -66,7 +66,8 @@ def test_overturning_moment_of_the_horizontal_load():
     assert base["status"] == high["status"] == guards.PASS
     assert high["comb2"]["e_B"] == pytest.approx(1.3*60*1.5/500, abs=1e-3)
     assert high["comb2"]["utilisation"] > base["comb2"]["utilisation"] == blank["comb2"]["utilisation"]
-    assert "outside the footing" in api.run_foundation_analysis(dict(PAD, L=3, Hk=60, Hk_height=8))["error"]
+    tipped = footing(L=3, Hk=60, Hk_height=8)
+    assert tipped["status"] == guards.FAIL and any("outside the footing" in w for w in tipped["warnings"])
     assert footing(Hk=0)["status"] == guards.PASS
 
 

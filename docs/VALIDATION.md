@@ -47,7 +47,7 @@ cautious. C1 and C2 are the two combinations of Design Approach 1.
 | JRC A.7, anchored wall | +2% to +4% | The source stops at a trial depth 0.01 m beyond balance. The app solves for exact balance. |
 | Orr Example 6, cantilever wall | +69% to +86% | The screen has no wall friction (Rankine). The source uses friction of 2/3 φ'. The app also designs for still water if that is worse, and loses half the head on each side of the toe. |
 | University of Anbar Example 4.1, cantilever wall | +10% | The source solves force and moment together, then adds 30 %. The app finds the depth from moments alone and adds 20 %, which covers the difference. |
-| Orr Example 3, bored pile in sand | +87% to +90% | The app limits end bearing to 0.5·pa·Nq·tanφ', halves it for bored piles and uses Nq = 33 (source: 50, no limit). |
+| Orr Example 3, bored pile in sand | +94% to +96% | The app limits end bearing to 0.5·pa·Nq·tanφ', halves it for bored piles, uses Nq = 33 and limits shaft friction to 110·tanφ' = 77 kPa (source: 50, no limits). |
 | ACADS 3(a), thin weak seam | -3% | The app finds a lower surface than the source. The range accepted by the source is 1.24 to 1.27. |
 | Pockoski and Duncan 2000, slope 3, clay layer and dry crack | -2% | The app finds a lower surface than the source. |
 
@@ -133,8 +133,8 @@ cautious. C1 and C2 are the two combinations of Design Approach 1.
 | [JRC A.8, bored pile from a CPT](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf#page=162) ᴱ | C2 length in sand needed, m | 4.08 | 4.087 | 4.087 | 4.087 | +0.2% | same |
 | [JRC A.8.2, driven pile in clay](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf#page=166) | C1 length needed, m | 11.9 | 11.91 | 11.91 | 11.91 | +0.1% | same |
 | [JRC A.8.2, driven pile in clay](https://eurocodes.jrc.ec.europa.eu/sites/default/files/2022-06/2013_06_WS_GEO.pdf#page=166) | C2 length needed, m | 12.2 | 12.22 | 12.22 | 12.22 | +0.2% | same |
-| [Orr Example 3, bored pile in sand](https://www.is-argebau.de/Dokumente/42310413.pdf#page=19) | C1 length needed, m | 14.9 | 14.86 | 27.9 | 27.9 | +87.2% | safer |
-| [Orr Example 3, bored pile in sand](https://www.is-argebau.de/Dokumente/42310413.pdf#page=19) | C2 length needed, m | 14.6 | 14.57 | 27.71 | 27.71 | +89.8% | safer |
+| [Orr Example 3, bored pile in sand](https://www.is-argebau.de/Dokumente/42310413.pdf#page=19) | C1 length needed, m | 14.9 | 14.86 | 28.84 | 28.84 | +93.6% | safer |
+| [Orr Example 3, bored pile in sand](https://www.is-argebau.de/Dokumente/42310413.pdf#page=19) | C2 length needed, m | 14.6 | 14.57 | 28.6 | 28.6 | +95.9% | safer |
 
 ## Slope
 

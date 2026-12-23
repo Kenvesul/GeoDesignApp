@@ -55,6 +55,14 @@ FOUNDATION_PRESETS = {
 }
 
 
+def drainage_text(result: dict) -> str:
+    """Time to 95 % consolidation for both ways the clay can drain; the longer path takes 4 times as long."""
+    t95 = result.get("t_95_years")
+    if t95 is None:
+        return "—"
+    return f"{t95:g} yr if the clay drains at top and bottom, {4*t95:.3g} yr if on one side only"
+
+
 class FoundationPage(AnalysisPage):
     """Full PySide6 desktop page for EC7 §6 spread foundation bearing & settlement."""
 
@@ -164,12 +172,12 @@ class FoundationPage(AnalysisPage):
         self.spc_field = QLineEdit("")
         self.spc_field.setPlaceholderText("Blank = NC clay")
         self.cv_field = QLineEdit("2.5")
-        c_form.addRow("Clay thickness H (m)", self.h_layer_field)
+        c_form.addRow("Clay thickness H below the footing (m)", self.h_layer_field)
         c_form.addRow("Compression index Cc", self.cc_field)
         c_form.addRow("Swelling index Cs", self.cs_field)
         c_form.addRow("Initial void ratio e0", self.e0_field)
-        c_form.addRow("Initial σ'_v0 (kPa)", self.sv0_field)
-        c_form.addRow("Preconsolidation σ'_pc (kPa)", self.spc_field)
+        c_form.addRow("Initial σ'_v0 at mid-depth of the clay (kPa)", self.sv0_field)
+        c_form.addRow("Preconsolidation σ'_pc at mid-depth (kPa)", self.spc_field)
         c_form.addRow("Consolidation cv (m²/yr)", self.cv_field)
         left_layout.addWidget(self.consol_grp)
 
@@ -214,7 +222,7 @@ class FoundationPage(AnalysisPage):
         summary_layout.addWidget(QLabel("Settlement (Imm / Cons / Tot)"), 1, 2)
         summary_layout.addWidget(self.settlement_label, 1, 3)
         summary_layout.addWidget(QLabel("t_95 Consolidation"), 2, 0)
-        summary_layout.addWidget(self.t95_label, 2, 1)
+        summary_layout.addWidget(self.t95_label, 2, 1, 1, 3)
         summary_layout.addWidget(QLabel("Notes / Warnings"), 3, 0)
         summary_layout.addWidget(self.warning_label, 3, 1, 1, 3)
         right_layout.addLayout(summary_layout)
@@ -383,8 +391,7 @@ class FoundationPage(AnalysisPage):
             f"{s_i if s_i is not None else '-'} / {s_c if s_c is not None else '-'} / "
             f"{s_t if s_t is not None else '-'} mm (lim {s_lim} mm)"
         )
-        t95 = result.get("t_95_years")
-        self.t95_label.setText(f"{t95} yr" if t95 is not None else "—")
+        self.t95_label.setText(drainage_text(result))
         self.warning_label.setText(self._bullets(result.get("warnings")))
 
         if self.last_plot_png:
@@ -398,10 +405,10 @@ class FoundationPage(AnalysisPage):
                 comb.get("label", key.upper()),
                 str(comb.get("Vd", "-")),
                 str(comb.get("Rd", "-")),
-                str(comb.get("utilisation", "-")),
+                str(comb.get("utilisation", "-")).replace("inf", "∞"),
                 str(comb.get("Hd", "-")),
                 str(comb.get("R_slide", "-")),
-                str(comb.get("sliding_utilisation", "-")),
+                str(comb.get("sliding_utilisation", "-")).replace("inf", "∞"),
                 "PASS" if comb.get("passes") else "FAIL",
             ]
             for col, value in enumerate(values):

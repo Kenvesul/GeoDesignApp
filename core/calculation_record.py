@@ -1,5 +1,6 @@
 """Freeze the calculation trail at run time. Exporters only render these strings."""
 from core.design_basis import SOFTWARE, DesignBasis
+from core.foundation_check import CLAY_SLICES
 
 
 def _bishop(label, row, key):
@@ -83,8 +84,11 @@ def _foundation(r):
                f"Nc/Nq/Ng={c['Nc']:.4g}/{c['Nq']:.4g}/{c['Ng']:.4g}. "
                f"e_B={c['e_B']:g} m, effective sides {c['B_eff']:g}" + (f" x {c['L_eff']:g}" if c["L_eff"] else "")
                + f" m; Vd/Rd={c['Vd']}/{c['Rd']} = {c['utilisation']}; "
-               f"Hd/R={c['Hd']}/{c['R_slide']} = {c['sliding_utilisation']}. Limit 1.")
+               f"Hd/R={c['Hd']}/{c['R_slide']} = {c['sliding_utilisation']}. Limit 1.").replace("= inf", "= ∞")
     e = r["elastic"]
+    if e is None:
+        yield "6.6 serviceability: no settlement calculated, because the footing tips over under Gk + Qk + Hk."
+        return
     yield (f"6.6 serviceability: {r['immediate_method']}, elastic centre settlement "
            f"si = 2 q B (1 - nu^2) Is f / Es. q=(Gk+Qk)/Aeff={e['q_net']:.5g} kPa; "
            f"B/L={e['B']:.5g}/{e['L']:.5g} m; nu={e['nu']:g}, Is={e['I_s']:.5g}, "
@@ -93,12 +97,16 @@ def _foundation(r):
         yield ("Primary consolidation: sc = sum[H C log10(sigma2'/sigma1')/(1+e0)], "
                "split at preconsolidation stress, C = Cs or Cc. t = Tv Hdr^2/cv. "
                f"si + sc = {r['s_immediate_mm']} + {r['s_consolidation_mm']} mm, "
-               f"limit {r['s_lim_mm']} mm. Boussinesq stress at each layer midpoint; double drainage.")
+               f"limit {r['s_lim_mm']} mm.")
+        yield (f"Boussinesq stress under the centre, summed over {CLAY_SLICES} slices per layer. Stress before loading: "
+               "straight line from gamma Df at the underside of the footing through the values at mid-depth. "
+               "The preconsolidation pressure keeps either its distance or its ratio to that stress; the larger "
+               "settlement counts. Drained at top and bottom; if on one side only, 4 times the time.")
         for i, layer in enumerate(r["consolidation_inputs"], 1):
             cv = layer["cv"]
             drainage = f"cv={cv:g} m2/year." if cv is not None else "cv not supplied."
             yield (f"Layer {i}: H={layer['H']:g} m; Cc/Cs/e0={layer['Cc']:g}/{layer['Cs']:g}/{layer['e0']:g}; "
-                   f"initial/final/preconsolidation stress = {layer['sigma_v0']:g}/{layer['sigma_vf']:.6g}/"
+                   f"initial/final/preconsolidation stress at mid-depth = {layer['sigma_v0']:g}/{layer['sigma_vf']:.6g}/"
                    f"{layer['sigma_pc']:g} kPa; sc={layer['s_c_mm']:.3f} mm. {drainage}")
         if r["t_target_years"] is not None:
             yield (f"Hdr=H/2; target U={r['t_target_U']:g}; time={r['t_target_years']} years. "
@@ -157,7 +165,9 @@ def _pile(r):
     yield ("7.6.2.3(8), ground parameters, single pile compression. "
            "Rb,k = Ab qb; Rs,k = sum(As qs). Clay: qb=9 cu, qs=alpha cu. "
            "Sand: qb=Nq min(sigma'toe, 50 kPa tan(phi)), halved for bored/CFA; "
-           "qs=Ks sigma'v tan(delta).")
+           "qs=Ks sigma'v tan(delta), at every depth at most 110 kPa tan(phi) (47.8 kPa below 28 deg).")
+    yield ("alpha, if not entered: driven 1 to cu=25 kPa, falling to 0.5 at 70 kPa (Tomlinson 1970). Bored/CFA: the "
+           "same, but at most 0.55 to 150 kPa, falling to 0.45 at 250 kPa (O'Neill and Reese 1999).")
     yield (f"Fcd = gG Gk + gQ Qk; Gk={a['Gk']:g}, Qk={a['Qk']:g} kN. "
            "No automatic addition of pile weight. Rcd = (Rb,k/gb + Rs,k/gs)/model. "
            "M1 in both combinations, Tables A.6-A.8. Utilisation Fcd/Rcd <= 1.")

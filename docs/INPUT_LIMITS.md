@@ -41,7 +41,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 
 ## Checks between inputs
 
-- Footing: shorter side is B; load stays inside the footing, also with the moment from the horizontal load; bearing pressure is plausible; consolidation data are complete and consistent.
+- Footing: shorter side is B; the vertical load stays inside the footing (if the moment of the horizontal load moves it out, the result is FAIL); bearing pressure is plausible; consolidation data are complete and consistent, also for each clay layer.
 - Wall: toe and stem fit on the base; counterforts are thinner than their spacing; soil in front is lower than the wall; the backfill slope, up or down, is flatter than the design friction angle and wall friction does not exceed it.
 - Pile: layer thicknesses add up to the pile length; clay has cu and sand has a friction angle.
 - Wall with layers: only the last layer has no bottom depth; the foundation soil is entered separately; ground is level.
@@ -136,7 +136,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 | friction angle φ'k | ° | 5 to 44.9 or 0 | 15 to 42 |
 | undrained strength cu | kPa | 0.1 to 1000 or 0 | 0.1 to 500 |
 | earth pressure coefficient K_s | - | 0.1 to 3 | 0.4 to 2 |
-| adhesion factor α | - | 0.05 to 1.5 | 0.2 to 1 |
+| adhesion factor α | - | 0.05 to 1 | 0.2 to 1 |
 | interface friction ratio | - | 0.2 to 1 | 0.4 to 0.9 |
 
 ### Sheet pile

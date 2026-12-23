@@ -39,10 +39,5 @@ def wall_input_rows(analysis: dict) -> list[tuple[str, str, str]]:
     ]
 
 
-def use_text(utilisation: float) -> str:
-    """Bearing utilisation. It is infinite if the wall slides so far that nothing is left for bearing."""
-    return "∞" if utilisation == float("inf") else f"{utilisation:.3f}"
-
-
 def ka_text(comb: dict) -> str:
     return "by layer" if comb["ka"] is None else f"{comb['ka']:.4f}"

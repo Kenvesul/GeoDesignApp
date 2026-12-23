@@ -1,6 +1,13 @@
 """Rows shared by the PDF and Word footing reports."""
 
 
+def drainage_rows(analysis: dict) -> list[tuple[str, float]]:
+    """Time to 95% consolidation in years for both ways the clay can drain. Half the drainage path is 4 times faster."""
+    t_95 = analysis["t_95_years"]
+    return [("Time to 95% consolidation, clay drained at top and bottom", t_95),
+            ("The same, clay drained on one side only", 4*t_95)]
+
+
 def footing_load_rows(analysis: dict) -> list[tuple[str, str, str]]:
     """(label, value, unit) for the loads, where they act, and the effective base they leave."""
     f, a = analysis["foundation"], analysis["actions"]

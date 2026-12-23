@@ -49,7 +49,7 @@ class PileSoilLayer:
     Each layer is characterised by its thickness, unit weight, strength
     parameters, and soil type.  The soil type governs which capacity
     method is applied:
-        'clay'  → alpha method (Tomlinson 1970, undrained).
+        'clay'  → alpha method (undrained; the factor depends on the pile type).
         'sand'  → beta  method (Meyerhof 1976, drained).
 
     Attributes

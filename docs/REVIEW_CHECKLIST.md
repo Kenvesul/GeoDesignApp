@@ -41,6 +41,10 @@ python -m verification.audit --strict --output ../audit
 | 16 | Direction of the earth pressure above a heel | At most the slope of the ground, so level for level ground. If the ground falls away, parallel to it, so it lifts the wall. The stem itself is designed without that lift. | |
 | 17 | Soil in front of a wall | Counts for bearing only, and only the depth entered. No passive resistance. | |
 | 18 | Counterforts | Triangles, full height at the stem and zero at the end of the heel. Weight only, no structural check. | |
+| 19 | Bored and CFA piles in clay | Adhesion at most 0.55 cu, falling to 0.45 cu from 150 to 250 kPa. The whole shaft counts. Some methods leave out the top and the lowest part. | |
+| 20 | Limit of shaft friction in sand | 110 kPa · tanφ'k at any depth, for every pile type and material. A limit tied to the interface angle would be lower, above all for steel. | |
+| 21 | Preconsolidation pressure over the depth of a clay layer | Entered at mid-depth. Same distance or same ratio to the present stress, whichever settles more. | |
+| 22 | Weight of the pile | Not added to the load. A note gives the weight and how much heavier it is than the soil it replaces (EN 1997-1, 7.6.2.1). | |
 
 ## Not covered by the software
 
@@ -48,6 +52,7 @@ python -m verification.audit --strict --output ../audit
 - Reinforced slopes, and soil layers that are not level.
 - Sloping ground together with layered backfill.
 - Movement of sheet pile walls, load-tested piles, pile groups and pile settlement.
+- Negative skin friction on piles, and weaker soil below the toe.
 - Structural design of concrete or steel.
 - Earthquake design other than the pseudo-static slope check.
 

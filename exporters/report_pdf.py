@@ -52,10 +52,11 @@ from core.factors_of_safety import VerificationResult
 from core.search            import SearchResult
 from core.slicer            import Slice
 from exporters              import verdict
-from exporters.footing_rows import footing_load_rows
+from exporters.footing_rows import drainage_rows, footing_load_rows
 from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
 from exporters.text         import printable
-from exporters.wall_rows    import ka_text, use_text, wall_input_rows
+from exporters.verdict      import use_text
+from exporters.wall_rows    import ka_text, wall_input_rows
 from exporters.plot_slope   import plot_slope_stability
 
 
@@ -548,7 +549,7 @@ def generate_foundation_report(
             _plain(f"{c['gQ']:.2f}",       st["cell"]),
             _plain(f"{c['Vd']:.1f}",       st["cell"]),
             _plain(f"{c['Rd']:.1f}",       st["cell"]),
-            _plain(f"{c['utilisation']:.3f}", st["cell_bold"]),
+            _plain(use_text(c['utilisation']), st["cell_bold"]),
             _result(c.get("bearing_passes", c["passes"]), st),
         ])
     uls_t = Table(uls_rows, colWidths=[INNER_W*0.18, INNER_W*0.08, INNER_W*0.08,
@@ -577,7 +578,7 @@ def generate_foundation_report(
                 _plain(c["label"], st["cell"]),
                 _plain(f"{c['Hd']:.1f}", st["cell"]),
                 _plain(f"{c['R_slide']:.1f}", st["cell"]),
-                _plain(f"{c['sliding_utilisation']:.3f}", st["cell_bold"]),
+                _plain(use_text(c['sliding_utilisation']), st["cell_bold"]),
                 _result(c["sliding_passes"], st),
             ])
         slide_t = Table(slide_rows, colWidths=[INNER_W * 0.20] * 5)
@@ -609,10 +610,8 @@ def generate_foundation_report(
              _plain(sls_str, ParagraphStyle("sls", parent=st["cell_bold"], textColor=sls_colour))],
         ]
         if analysis.get("t_95_years") is not None:
-            sls_data.append([
-                _plain("Time to 95% consolidation", st["cell"]),
-                _plain(f"{analysis['t_95_years']:.1f} years", st["cell"]),
-            ])
+            sls_data += [[_plain(label, st["cell"]), _plain(f"{years:.1f} years", st["cell"])]
+                         for label, years in drainage_rows(analysis)]
         sls_t = Table(sls_data, colWidths=[INNER_W*0.60, INNER_W*0.40])
         sls_t.setStyle(TableStyle([
             ("BACKGROUND",     (0,0),(-1,0), _LIGHT_BLUE),
@@ -1071,7 +1070,7 @@ def generate_project_report(
             return f"FoS_d = {fos:.3f}" if fos else "—"
         if at == "foundation":
             util = (a.get("comb2") or {}).get("utilisation")
-            return f"η = {util:.3f}" if util is not None else "—"
+            return f"η = {use_text(util)}" if util is not None else "—"
         if at == "wall":
             sl = ((a.get("comb2") or {}).get("sliding") or {}).get("fos_d")
             return f"Sliding FoS_d = {sl:.3f}" if sl is not None else "—"

@@ -1,5 +1,5 @@
 """Matched component and boundary-condition checks for the other four APIs."""
-from math import atan, degrees, exp, log10, pi, radians, sin, tan
+from math import atan, degrees, exp, pi, radians, sin, tan
 
 import numpy as np
 
@@ -82,7 +82,7 @@ def foundations():
     classic = dict(p, H_layer=4, **clay)
     for label, params in (("one", classic), ("layers", dict(p, clay_layers=[dict(H=4, **clay)]))):
         a = calculate(api.run_foundation_analysis, params)
-        settlement = .25*4000/1.8*log10(1+rectangle_stress(100, 2, 4, 2)/100)
+        settlement = 1000*ec7.clay_settlement(100, 2, 4, 4, .25, 0, .8, 18, 100)
         yield check(f"consolidation mm {label}", a["s_consolidation_mm"], settlement, .01)
         yield check(f"t95 years {label}", a["t_95_years"], 1.129*4, .01)
     other = calculate(api.run_foundation_analysis, dict(classic, t_target_U=.5))
@@ -91,9 +91,11 @@ def foundations():
     jrc = dict(p, B=1.5, L=21.4, Df=1.5, Gk=167.32*1.5*21.4, phi_k=38, Es_kpa=30000, nu=.3)
     yield check("JRC A.3 immediate mm", calculate(api.run_foundation_analysis, jrc)["s_immediate_mm"],
                 14, 1, kind="different model")
-    for key, value in (("e_B", 1), ("e_B", 1.1), ("Hk", 5000), ("L", 0)):
+    for key, value in (("e_B", 1), ("e_B", 1.1), ("L", 0)):
         out = api.run_foundation_analysis({**p, key: value})
         yield check(f"reject {key}={value}", int(not out["ok"]), 1, 0, kind="guard")
+    pushed = calculate(api.run_foundation_analysis, dict(p, Hk=5000))
+    yield check("Hk=5000 gives FAIL", int(pushed["status"] == "FAIL"), 1, 0, kind="guard")
     dry = calculate(api.run_foundation_analysis, p)
     unknown = api.run_foundation_analysis(dict(p, z_w=0))
     yield check("unsupported z_w=0 changes Rd or warns",

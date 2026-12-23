@@ -387,9 +387,9 @@ def piles():
             return c["R_c_d"] - c["F_c_d"]
         yield row(f"{_name(key)} length needed, m", length,
                   root(lambda x: reference(x, nq=50, toe_stress_only=True), 5, 60), root(spare, 5, 60),
-                  root(lambda x: reference(x, nq=nq, base_reduction=.5, base_limit=50*nq*t), 5, 60), "high",
-                  "The app limits end bearing to 0.5·pa·Nq·tanφ', halves it for bored piles and uses Nq = 33 "
-                  "(source: 50, no limit).")
+                  root(lambda x: reference(x, nq=nq, base_reduction=.5, base_limit=50*nq*t, shaft_limit=110*t), 5, 60),
+                  "high", "The app limits end bearing to 0.5·pa·Nq·tanφ', halves it for bored piles, uses Nq = 33 and "
+                  "limits shaft friction to 110·tanφ' = 77 kPa (source: 50, no limits).")
 
 
 # ── Slopes ────────────────────────────────────────────────────────────────────

@@ -397,8 +397,9 @@ def test_sand_pile_beta_shaft():
         K_s       = 1.0  (driven, K_S_DEFAULT)
         δ         = 2/3 × 30° = 20°  (concrete interface, δ_factor=2/3)
         σ'_v,mid  = 18 × 6 = 108 kPa
-        q_s,k     = 1.0 × 108 × tan(20°) = 108 × 0.36397 = 39.31 kPa
-        R_s,k     = 39.31 × π×0.4 × 12  = 592.76 kN
+        limit     = 110 × tan(30°) = 63.51 kPa, reached at 63.51 / (18 × tan 20°) = 9.694 m
+        q_s,k     = (63.51/2 × 9.694 + 63.51 × 2.306) / 12 = 37.86 kPa (39.31 without the limit)
+        R_s,k     = 37.86 × π×0.4 × 12  = 570.87 kN
 
     Reference: Meyerhof (1976); Craig §11.2; Das §11.4.
     """
@@ -410,7 +411,9 @@ def test_sand_pile_beta_shaft():
     K_s     = K_S_DEFAULT['driven']
     delta_f = 2.0/3.0 * 30.0
     sv_mid  = 18.0 * 6.0
-    q_s_exp = K_s * sv_mid * math.tan(math.radians(delta_f))
+    limit   = 110.0 * math.tan(math.radians(30.0))
+    z_limit = limit / (K_s * 18.0 * math.tan(math.radians(delta_f)))
+    q_s_exp = limit * (12.0 - z_limit / 2.0) / 12.0
     R_sk_exp = q_s_exp * (math.pi * 0.4) * 12.0
 
     _check("sigma_v_mid (kPa)", lr[0].sigma_v_mid, sv_mid)
@@ -455,9 +458,9 @@ def test_sand_pile_total_capacity():
     Total R_c,k for sand pile.
 
     Expected:
-        R_s,k =  592.76 kN
+        R_s,k =  570.87 kN
         R_b,k =   66.75 kN
-        R_c,k =  659.51 kN
+        R_c,k =  637.62 kN
     """
     print("\n══  P7-D-3  Sand pile total R_c,k  ══")
     pile   = Pile('driven', 0.4, 12.0)
@@ -465,9 +468,9 @@ def test_sand_pile_total_capacity():
     R_bk, R_sk, q_bk, _ = characteristic_pile_capacity(pile, layers)
     R_ck = R_bk + R_sk
 
-    _check("R_s,k (kN)",  R_sk,   592.7625, tol_pct=0.05)
+    _check("R_s,k (kN)",  R_sk,   570.8690, tol_pct=0.05)
     _check("R_b,k (kN)",  R_bk,    66.7519, tol_pct=0.05)
-    _check("R_c,k (kN)",  R_ck,   659.5144, tol_pct=0.05)
+    _check("R_c,k (kN)",  R_ck,   637.6209, tol_pct=0.05)
     print("  ✅  PASS")
 
 
@@ -476,13 +479,13 @@ def test_sand_pile_da1_pass():
     print("\n══  P7-D-4  Sand pile DA1 verification (PASS)  ══")
     pile   = Pile('driven', 0.4, 12.0)
     layers = [PileSoilLayer(12.0, 18.0, 30.0, 0.0, 'sand')]
-    res = verify_pile_da1(pile, layers, Gk=300.0, Qk=150.0)
+    res = verify_pile_da1(pile, layers, Gk=280.0, Qk=140.0)
 
-    _check("C1 F_c,d (kN)",   res.comb1.F_c_d,     630.0)
-    _check("C1 R_c,d (kN)",   res.comb1.R_c_d,     659.51, tol_pct=0.05)
-    _check("C1 utilisation",  res.comb1.utilisation, 0.9553, tol_pct=0.2)
-    _check("C2 F_c,d (kN)",   res.comb2.F_c_d,     495.0)
-    _check("C2 R_c,d (kN)",   res.comb2.R_c_d,     507.32, tol_pct=0.05)
+    _check("C1 F_c,d (kN)",   res.comb1.F_c_d,     588.0)
+    _check("C1 R_c,d (kN)",   res.comb1.R_c_d,     637.62, tol_pct=0.05)
+    _check("C1 utilisation",  res.comb1.utilisation, 0.9222, tol_pct=0.2)
+    _check("C2 F_c,d (kN)",   res.comb2.F_c_d,     462.0)
+    _check("C2 R_c,d (kN)",   res.comb2.R_c_d,     490.48, tol_pct=0.05)
     assert res.passes
     print(f"  Both combinations PASS  ✓")
     print("  ✅  PASS")
@@ -509,8 +512,10 @@ def test_multilayer_pile_reference():
 
         Layer 2 (sand, K_s=1.0, δ=2/3×28=18.67°):
             σ'_v,mid2  = 17×8 + 19×3.5 = 136 + 66.5 = 202.5 kPa
-            q_s2       = 1.0 × 202.5 × tan(18.67°) = 68.41 kPa
-            R_s2       = 68.41 × π×0.4 × 7 = 601.78 kN
+            q at top   = 136 × tan(18.67°) = 45.95 kPa
+            limit      = 110 × tan(28°) = 58.49 kPa, reached 1.954 m below the top of the sand
+            q_s2       = ((45.95 + 58.49)/2 × 1.954 + 58.49 × 5.046) / 7 = 56.74 kPa (68.41 without the limit)
+            R_s2       = 56.74 × π×0.4 × 7 = 499.09 kN
 
         Base (sand, φ'=28°, q_b_lim applies):
             Nq(28)     = 14.72
@@ -520,7 +525,7 @@ def test_multilayer_pile_reference():
             q_b,k      = 391.3 kPa
             R_b,k      = 391.3 × π/4×0.16 = 49.18 kN
 
-        R_c,k = 335.10 + 601.78 + 49.18 = 986.06 kN
+        R_c,k = 335.10 + 499.09 + 49.18 = 883.37 kN
     """
     print("\n══  P7-E-1  Multi-layer pile (clay over sand)  ══")
     pile   = Pile('driven', 0.4, 15.0)
@@ -533,9 +538,9 @@ def test_multilayer_pile_reference():
 
     _check("Clay R_s,k (kN)",   lr[0].R_s_k,  335.1032, tol_pct=0.05)
     _check("Sand σ'_v,mid (kPa)", lr[1].sigma_v_mid, 202.5)
-    _check("Sand R_s,k (kN)",   lr[1].R_s_k,  601.7762, tol_pct=0.05)
+    _check("Sand R_s,k (kN)",   lr[1].R_s_k,  499.09, tol_pct=0.05)
     _check("R_b,k (kN)",        R_bk,          49.1766, tol_pct=0.05)
-    _check("R_c,k (kN)",        R_ck,         986.0561, tol_pct=0.05)
+    _check("R_c,k (kN)",        R_ck,         883.37, tol_pct=0.05)
 
     # DA1 with Gk=400, Qk=150
     res = verify_pile_da1(pile, layers, Gk=400.0, Qk=150.0)
