@@ -30,7 +30,12 @@ EQU vs GEO — action partial factor sets (EC7 EN 1997-1:2004)
     Earth pressure acts on a vertical plane through the rear of the heel, from
     the ground surface to the underside of the base (JRC EC7 example A.4). That
     plane runs through soil, so wall friction counts only up to the slope of the
-    ground (RetainingWall.plane_friction).
+    ground (RetainingWall.plane_friction). If the ground falls away from the wall, the
+    thrust is taken parallel to it and lifts the wall. That is a safe limit: with a
+    short heel the true thrust is lower (verification/wall_wedges.py).
+
+    A tapered stem has a vertical front and a sloping back with soil on it. Without a
+    heel the pressure acts on that back.
 
     Reference: Bond & Harris – Decoding Eurocode 7, §14.3.
 
@@ -85,7 +90,7 @@ from models.surcharge    import UniformSurcharge
 from models.foundation   import Foundation
 
 from core.rankine_coulomb import (
-    ka_rankine, ka_coulomb,
+    ka_rankine, ka_rankine_sloping, ka_coulomb,
     kp_rankine,
 )
 from core.bearing_capacity import (
@@ -539,12 +544,14 @@ def _design_phi(phi_k: float, g_phi: float) -> float:
     return math.degrees(math.atan(math.tan(math.radians(phi_k)) / g_phi))
 
 
-def _select_ka(wall: RetainingWall, phi_d: float) -> float:
-    """Resultant coefficient on the vertical pressure plane."""
+def _select_ka(wall: RetainingWall, phi_d: float, friction: float) -> float:
+    """Resultant coefficient for a thrust at the given friction angle, negative if it lifts the wall."""
     if wall.alpha_wall != 90:
         raise ValueError("Battered back faces are not assessed; alpha_wall must be 90.")
-    if wall.plane_friction or wall.beta_backfill:
-        return ka_coulomb(phi_d, wall.plane_friction, wall.beta_backfill, wall.alpha_wall)
+    if friction < 0:
+        return ka_rankine_sloping(phi_d, wall.beta_backfill)
+    if friction or wall.beta_backfill or wall.back_lean:
+        return ka_coulomb(phi_d, friction, wall.beta_backfill, 90 - wall.back_lean)
     return ka_rankine(phi_d)
 
 
@@ -602,17 +609,24 @@ def _heel_fill(wall: RetainingWall, backfill: Soil | Stratigraphy) -> tuple[floa
     """Pressure-plane height to the base underside, soil weight above the heel, its moment about the toe."""
     if wall.beta_backfill and not isinstance(backfill, Soil):
         raise ValueError("Layered backfill is calculated for level ground only (beta_backfill = 0).")
-    width = wall.b_heel
-    rise = width * math.tan(math.radians(wall.beta_backfill))
+    width, ground = wall.b_heel, wall.b_ground
+    rise = ground * math.tan(math.radians(wall.beta_backfill))
     height = wall.h_wall + rise
     if height <= 0:
         raise ValueError("Backfill must cover the heel.")
     layers = _backfill_layers(backfill, wall.h_wall)
     block = width * sum(soil.gamma * (bottom - top) for soil, top, bottom in layers)
-    wedge = layers[0][0].gamma * width * rise / 2
-    moment = block * wall.x_heel_soil_centroid + wedge * (wall.b_base - width/3)
-    # Counterforts replace soil. At depth z each is width*z/h_wall wide, measured from the stem.
+    wedge = layers[0][0].gamma * ground * rise / 2
+    moment = block * wall.x_heel_soil_centroid + wedge * (wall.b_base - ground/3)
     face, h = wall.b_toe + wall.t_stem_base, wall.h_wall
+    # Soil on the sloping back of a tapered stem. At depth z it is taper*(1 - z/h) wide, measured from the face.
+    taper = wall.t_stem_base - wall.t_stem_top
+    for soil, top, bottom in layers if taper and width >= 1e-9 else ():
+        u, v = 1 - top/h, 1 - bottom/h
+        weight = soil.gamma * taper * h * (u*u - v*v) / 2
+        block += weight
+        moment += weight * face - soil.gamma * taper**2 * h * (u**3 - v**3) / 6
+    # Counterforts replace soil. At depth z each is width*z/h wide, measured from the face.
     for soil, top, bottom in layers if wall.rib_share else ():
         weight = wall.rib_share * soil.gamma * width * (bottom**2 - top**2) / (2*h)
         block -= weight
@@ -675,12 +689,12 @@ def _assemble_forces(
     for soil, top, bottom in _backfill_layers(backfill, height):
         phi_d = _design_phi(soil.phi_k, g_phi)
         layers.append(BackfillPressure(soil, top, bottom, phi_d, soil.get_design_cohesion(g_c, g_cu),
-                                       _select_ka(wall, phi_d)))
+                                       _select_ka(wall, phi_d, wall.plane_friction)))
     pressure = _soil_pressure(layers)
     Pa_char, M_char = _above(pressure, height)
     q = surcharge.q if surcharge is not None else 0.
     Pa_q_char, M_q_char = _above([(p.top, p.bottom, p.ka*q, p.ka*q) for p in layers], height)
-    delta = math.radians(wall.plane_friction)
+    delta = math.radians(wall.plane_friction + wall.back_lean)
     horizontal, vertical = math.cos(delta), math.sin(delta)
 
     # The components of each inclined thrust carry the same action factor.
@@ -692,12 +706,12 @@ def _assemble_forces(
     dead = wall.w_stem + wall.w_base + heel_weight + wall.w_counterforts
     dead_moment = (wall.w_stem * wall.x_stem_centroid + wall.w_base * wall.x_base_centroid
                    + heel_moment + wall.w_counterforts * wall.x_counterfort_centroid)
-    V_q = q * wall.b_heel if heel_load else 0.
+    V_q = q * wall.b_ground if heel_load else 0.
     N_perm_char = dead + vertical * Pa_char
-    MR_perm_char = dead_moment + vertical * Pa_char * wall.b_base
-    MR_var_char = V_q * wall.x_heel_soil_centroid + vertical * Pa_q_char * wall.b_base
+    MR_perm_char = dead_moment + vertical * Pa_char * wall.x_thrust
+    MR_var_char = V_q * (wall.b_base - wall.b_ground/2) + vertical * Pa_q_char * wall.x_thrust
     N_total = gG_weight*dead + gG_unfav*vertical*Pa_char + gQ*(V_q + vertical*Pa_q_char)
-    MR = gG_weight*dead_moment + gG_unfav*vertical*Pa_char*wall.b_base + gQ*MR_var_char
+    MR = gG_weight*dead_moment + gG_unfav*vertical*Pa_char*wall.x_thrust + gQ*MR_var_char
 
     return dict(
         layers       = layers,
@@ -817,7 +831,8 @@ def _check_base_pressure(
         raise ValueError("No compressive base contact: nonpositive normal force.")
     x_res = (MR - MO) / N
     if not 0 < x_res < B:
-        raise ValueError("No compressive base contact: resultant outside footing; pressures withheld.")
+        raise ValueError("The wall tips over: the resultant force falls outside the base, so there is no base contact "
+                         "to calculate pressures for. Check the dimensions or widen the base.")
     e     = abs(B / 2.0 - x_res)
     B_eff = B - 2.0 * e
 
@@ -889,6 +904,13 @@ def _check_bearing_capacity(
 
     N_total = f["N_total"]
     H_drive = f["H_drive"]
+    q_applied = N_total / base_press.B_eff
+
+    # Beyond this load the ground under the base slides and Annex D gives no bearing resistance at all.
+    cohesion = base_press.B_eff * c_d
+    if H_drive > (N_total + cohesion / _math.tan(_math.radians(phi_d)) if phi_d > 0 else cohesion) > 0:
+        return WallBearingCheck(B_eff=base_press.B_eff, Df=Df, N_total=N_total, H_drive=H_drive, q_applied=q_applied,
+                                q_ult=0.0, utilisation=_math.inf, passes=False)
 
     br = bearing_resistance_ec7(
         foundation  = fdn,
@@ -900,7 +922,6 @@ def _check_bearing_capacity(
         beta_ground = 0.0,
     )
 
-    q_applied   = N_total / base_press.B_eff
     utilisation = q_applied / max(br.q_ult, 1e-9)
     passes      = utilisation <= 1.0
 
@@ -964,18 +985,18 @@ def _check_equ_overturning(
     layers = []
     for soil, top, bottom in _backfill_layers(backfill, height):
         phi_d = _design_phi(soil.phi_k, factors.equ_phi)
-        layers.append(BackfillPressure(soil, top, bottom, phi_d, 0.0, _select_ka(wall, phi_d)))
+        layers.append(BackfillPressure(soil, top, bottom, phi_d, 0.0, _select_ka(wall, phi_d, wall.plane_friction)))
     q = surcharge.q if surcharge is not None else 0.
     Pa_char, M_char = _above(_soil_pressure(layers), height)
     _, M_q_char = _above([(p.top, p.bottom, p.ka*q, p.ka*q) for p in layers], height)
-    delta = math.radians(wall.plane_friction)
+    delta = math.radians(wall.plane_friction + wall.back_lean)
     V_active_char = Pa_char * math.sin(delta)
     N_perm_char = (wall.w_stem + wall.w_base + heel_weight
                    + wall.w_counterforts + V_active_char)
     MR_perm_char = (
         wall.w_stem * wall.x_stem_centroid + wall.w_base * wall.x_base_centroid
         + heel_moment + wall.w_counterforts * wall.x_counterfort_centroid
-        + V_active_char * wall.b_base
+        + V_active_char * wall.x_thrust
     )
     # No credit for stabilising variable loads in the EQU check.
     MO_perm_char = M_char * math.cos(delta)
@@ -1005,11 +1026,16 @@ def _check_equ_overturning(
     )
 
 
+def _stem_ka(wall: RetainingWall, phi_d: float) -> float:
+    """Horizontal pressure coefficient on the stem."""
+    return (_select_ka(wall, phi_d, wall.stem_friction)
+            * math.cos(math.radians(wall.stem_friction + wall.back_lean)))
+
+
 def _stem_pressure(wall, backfill, surcharge, layers, gamma_G=1.0, gamma_Q=1.0) -> list:
     """Horizontal pressure on the stem from soil and surcharge, without cohesion credit."""
-    horizontal = math.cos(math.radians(wall.plane_friction))
     # The stem starts at the backfill level at the wall, not at the higher level above the heel.
-    spans = [BackfillPressure(soil, top, bottom, 0.0, 0.0, p.ka * horizontal)
+    spans = [BackfillPressure(soil, top, bottom, 0.0, 0.0, _stem_ka(wall, p.phi_d))
              for (soil, top, bottom), p in zip(_backfill_layers(backfill, wall.h_wall), layers)]
     q = surcharge.q if surcharge is not None else 0.0
     return ([(a, b, gamma_G*p, gamma_G*r) for a, b, p, r in _soil_pressure(spans)]
@@ -1055,7 +1081,7 @@ def _compute_stem_structural(
     V_max, M_max = _above(pressure, h)
 
     return StemStructuralResult(
-        ka      = None if comb.ka is None else comb.ka * math.cos(math.radians(wall.plane_friction)),
+        ka      = None if comb.ka is None else _stem_ka(wall, comb.phi_d),
         phi_d   = comb.phi_d,
         q_sur   = surcharge.q if surcharge is not None else 0.0,
         M_max   = M_max,
@@ -1179,7 +1205,13 @@ def analyse_wall_da1(
     """
     warnings: list[str] = []
 
-    if wall.plane_friction < wall.delta_wall:
+    if wall.plane_friction < 0:
+        warnings.append(
+            f"The ground falls away behind the wall. The earth pressure at the rear of the heel is taken parallel to it, "
+            f"at {wall.plane_friction:g}°, so it pushes and lifts the wall. This is the safe limit for a wall with a heel; "
+            "the entered wall friction is not used."
+        )
+    elif wall.plane_friction < wall.delta_wall:
         warnings.append(
             f"Wall friction δ = {wall.delta_wall:g}° is counted as {wall.plane_friction:g}°. The earth pressure acts on "
             "a vertical plane through the soil at the rear of the heel, where friction is limited to the slope of "
@@ -1226,6 +1258,11 @@ def analyse_wall_da1(
     )
 
     governing = comb1 if comb1.sliding.fos_d <= comb2.sliding.fos_d else comb2
+    if not min(comb1.bearing.q_ult, comb2.bearing.q_ult) > 0:
+        warnings.append(
+            "The wall slides: the horizontal force is more than the ground under the base can carry, so there is no "
+            "bearing resistance. Bearing is shown as ∞."
+        )
 
     # ── EQU Overturning (Table A.2 — normative per EC7 §2.4.7.2) ─────────
     equ_overturn = _check_equ_overturning(wall, backfill, surcharge, factors)

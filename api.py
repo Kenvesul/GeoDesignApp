@@ -1006,7 +1006,7 @@ def run_wall_analysis(params: dict) -> dict:
             return dict(label=c.label,
                         ka=None if layered else round(c.ka, 4), Pa=round(c.Pa, 2), phi_d=c.phi_d, c_d=c.c_d,
                         ka_horizontal=None if layered else round(
-                            c.ka * math.cos(math.radians(wall.plane_friction)), 6),
+                            c.ka * math.cos(math.radians(wall.plane_friction + wall.back_lean)), 6),
                         sliding=_sl(c.sliding),
                         overturn=_ov(c.overturn),
                         base_press=_bp(c.base_press),
@@ -1061,7 +1061,9 @@ def run_wall_analysis(params: dict) -> dict:
             comb2         = _c(res.comb2),
             equ_overturn  = equ_dict,
             surcharge_kpa = q, delta_wall=wall.delta_wall, plane_friction=wall.plane_friction,
-            active_model = "Coulomb" if wall.plane_friction or wall.beta_backfill else "Rankine",
+            back_lean    = round(wall.back_lean, 3),
+            active_model = "Sloping-ground Rankine" if wall.plane_friction < 0 else
+                           "Coulomb" if wall.plane_friction or wall.beta_backfill or wall.back_lean else "Rankine",
             stem          = dict(
                 ka      = None if layered else round(res.stem.ka,    4),
                 phi_d   = None if layered else round(res.stem.phi_d, 3),

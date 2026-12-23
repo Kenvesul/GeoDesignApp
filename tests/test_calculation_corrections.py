@@ -41,7 +41,8 @@ JRC_A4 = dict(gamma=19, phi_k=32.5, c_k=0, H_wall=6, B_base=3.9, B_toe=.95, t_st
               t_stem_top=.7, t_base=.8, surcharge_kpa=5, beta_backfill=20, delta_wall=20)
 WALL = dict(gamma=18, phi_k=30, H_wall=5, B_base=3.2, B_toe=.8, t_stem_base=.4,
             t_stem_top=.3, t_base=.5)
-WALL_WEIGHT = 24 * (.35 * 5 + 3.2 * .5) + 18 * 2.0 * 5
+BACK_SOIL = 18 * .1 * 5 / 2         # soil on the sloping back of the stem, .4 m wide at the base and .3 m at the top
+WALL_WEIGHT = 24 * (.35 * 5 + 3.2 * .5) + 18 * 2.0 * 5 + BACK_SOIL
 
 
 @pytest.mark.parametrize("key,published", [("comb1", 274.6), ("comb2", 274.7)])
@@ -69,13 +70,14 @@ def test_wall_effective_cohesion_does_not_resist_sliding():
 
 def test_wall_undrained_base_uses_140_and_contact_limit():
     wide = dict(WALL, B_base=4.5, phi_k_found=0)
-    weight = 24 * (.35 * 5 + 4.5 * .5) + 18 * 3.3 * 5
+    weight = 24 * (.35 * 5 + 4.5 * .5) + 18 * 3.3 * 5 + BACK_SOIL
     stiff = api.run_wall_analysis(dict(wide, c_k_found=120))["comb2"]
     assert stiff["sliding"]["R_slide"] == pytest.approx(.4 * weight, abs=.01)
     soft = api.run_wall_analysis(dict(wide, c_k_found=42))
     assert soft["ok"], soft["errors"]
     arm = rankine(design(30, 1.25)) * 18 * 5.5**2 / 2 * 5.5 / 3
     moment = 24 * (.3 * 5 * 1.05 + .05 * 5 * (.8 + .3 + .1 / 3)) + 24 * 4.5 * .5 * 2.25 + 18 * 3.3 * 5 * 2.85
+    moment += BACK_SOIL * (.8 + .4 - .1 / 3)
     b_eff = 2 * (moment - arm) / weight
     assert soft["comb2"]["sliding"]["R_slide"] == pytest.approx(b_eff * 42 / 1.4, rel=.01)
 

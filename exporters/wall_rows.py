@@ -31,12 +31,17 @@ def wall_input_rows(analysis: dict) -> list[tuple[str, str, str]]:
         *([("Counterfort thickness / spacing", f"{w['counterfort_thickness']:g} / {w['counterfort_spacing']:g}", "m")]
           if w["wall_type"] == "counterfort" else []),
         ("Soil cover in front, ground to base underside", f"{w['cover_front']:.2f}", "m"),
-        ("Backfill slope β", f"{w['beta_backfill']:g}", "°"),
+        ("Backfill slope β (negative: falls away)", f"{w['beta_backfill']:g}", "°"),
         ("Wall friction δ, entered / used on the pressure plane",
          f"{analysis['delta_wall']:g} / {analysis['plane_friction']:g}", "°"),
         ("Surcharge q", f"{analysis['surcharge_kpa']:g}", "kPa"),
         *pressure,
     ]
+
+
+def use_text(utilisation: float) -> str:
+    """Bearing utilisation. It is infinite if the wall slides so far that nothing is left for bearing."""
+    return "∞" if utilisation == float("inf") else f"{utilisation:.3f}"
 
 
 def ka_text(comb: dict) -> str:

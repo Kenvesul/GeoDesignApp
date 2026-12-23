@@ -492,7 +492,7 @@ class WallPage(AnalysisPage):
                 comb.get("label", key.upper()),
                 str(comb.get("sliding", {}).get("fos_d", "-")),
                 str(comb.get("overturn", {}).get("fos_d", "-")),
-                str(comb.get("bearing", {}).get("utilisation", "-")),
+                str(comb.get("bearing", {}).get("utilisation", "-")).replace("inf", "∞"),
                 "PASS" if comb.get("passes") else "FAIL",
             ]
             for col, value in enumerate(values):

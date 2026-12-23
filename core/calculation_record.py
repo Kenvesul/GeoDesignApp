@@ -113,6 +113,14 @@ def _wall(r):
            "Hd = cos(delta) (gG Pa + gQ Ka q h) at the heel plane. "
            f"delta on the plane={r['plane_friction']:g} deg (wall friction entered: {r['delta_wall']:g} deg); "
            f"q={r['surcharge_kpa']:g} kPa.")
+    w = r["wall"]
+    if r["plane_friction"] < 0:
+        yield ("Ground falling away: Ka = cos b (cos b - s)/(cos b + s), s = sqrt(cos^2 b - cos^2 phi_d), b = beta. "
+               "The thrust is parallel to the ground and lifts the wall. On the stem: Coulomb without wall friction.")
+    if w["t_stem_base"] != w["t_stem_top"]:
+        yield ("Tapered stem: vertical front, sloping back. " + (
+            f"The pressure acts on the back, which leans {r['back_lean']:g} deg; delta is measured from its normal."
+            if r["back_lean"] else "The soil on the back counts as weight above the heel."))
     if r["wall"]["wall_type"] == "counterfort":
         yield ("Counterforts: triangles over the heel, thickness/spacing = "
                f"{r['wall']['counterfort_thickness']:g}/{r['wall']['counterfort_spacing']:g} m. Concrete added, "
@@ -133,7 +141,7 @@ def _wall(r):
         s, o, b = c["sliding"], c["overturn"], c["bearing"]
         yield (f"{c['label']}: sliding R/Hd = {s['R_slide']}/{s['H_drive']} = {s['fos_d']}; "
                f"MR/MO = {o['MR']}/{o['MO']} = {o['fos_d']}; e={o['e']} m. "
-               f"Bearing = {b['q_applied']}/{b['q_ult']} = {b['utilisation']}.")
+               f"Bearing = {b['q_applied']}/{b['q_ult']} = {b['utilisation'] if b['q_ult'] else '∞'}.")
     eq = r["equ_overturn"]
     yield ("2.4.7.2 EQU, Ka from tan(phi_k)/gphi, no cohesion credit: MR = gGfav MRperm; "
            f"MO = gGunfav MOperm + gQ MOvar; MR/MO = {eq['MR_equ']}/{eq['MO_equ']} "

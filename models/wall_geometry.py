@@ -98,6 +98,7 @@ class RetainingWall:
     delta_wall          : Wall friction angle δ (degrees) for Coulomb Ka.
                           Zero → Rankine (smooth wall).  Default 0.0.
                           See plane_friction for the part that is used.
+                          A tapered stem has a vertical front and a sloping back.
     alpha_wall          : Angle of wall back face from horizontal (degrees).
                           90° = vertical wall.  Default 90.0.
     beta_backfill       : Backfill surface inclination (degrees from horizontal).
@@ -229,11 +230,36 @@ class RetainingWall:
 
         Without a heel the plane is the back of the wall and delta_wall applies. With a
         heel it runs through soil at the rear of the heel. There the thrust is parallel
-        to the ground surface (Rankine), so level ground gives no friction.
+        to the ground surface (Rankine), so level ground gives no friction. Ground that
+        falls away gives a negative angle: the thrust also lifts the wall. For rising
+        ground a smaller delta_wall is kept, which is on the safe side.
         """
         if self.b_heel < 1e-9:
             return self.delta_wall
-        return min(self.delta_wall, max(0.0, self.beta_backfill))
+        if self.beta_backfill < 0:
+            return self.beta_backfill
+        return min(self.delta_wall, self.beta_backfill)
+
+    @property
+    def stem_friction(self) -> float:
+        """Wall friction used for the pressure on the stem (degrees). Soil never lifts the stem."""
+        return max(0.0, self.plane_friction)
+
+    @property
+    def back_lean(self) -> float:
+        """Lean of the back of the stem from vertical (degrees) if the pressure acts on it, so without a heel."""
+        taper = self.t_stem_base - self.t_stem_top
+        return math.degrees(math.atan(taper / self.h_wall)) if self.b_heel < 1e-9 and taper > 0 else 0.0
+
+    @property
+    def x_thrust(self) -> float:
+        """Horizontal distance from TOE to the active thrust (m). On a leaning back: its middle, on the safe side."""
+        return self.b_base - (max(0.0, self.t_stem_base - self.t_stem_top) / 2 if self.b_heel < 1e-9 else 0.0)
+
+    @property
+    def b_ground(self) -> float:
+        """Width of the ground surface above the base, from the top of the stem to the pressure plane (m)."""
+        return self.b_base - self.b_toe - self.t_stem_top if self.b_heel >= 1e-9 else 0.0
 
     @property
     def t_stem_mean(self) -> float:
@@ -257,21 +283,11 @@ class RetainingWall:
         """
         Horizontal distance of stem centroid from TOE (m).
 
-        For a trapezoidal stem (wider at base, narrower at top), the
-        centroid lies closer to the wider (base) end.  This method uses
-        the exact trapezoidal centroid formula measured from the front
-        face of the stem, then shifts by b_toe.
-
-        Formula (centroid of trapezoid measured from wider base edge):
-            x̄ = (2·t_top + t_base) / (3·(t_top + t_base)) × t_base
-
-        The centroid is then shifted right by b_toe (offset from toe).
+        Trapezoid with a vertical front face at b_toe and a sloping back:
+            x = b_toe + (t_base² + t_base·t_top + t_top²) / (3·(t_base + t_top))
         """
-        t_b = self.t_stem_base
-        t_t = self.t_stem_top
-        # Centroid of trapezoid from the front (toe-side) face of stem
-        x_from_stem_face = (2 * t_b + t_t) / (3 * (t_b + t_t)) * t_b
-        return self.b_toe + x_from_stem_face
+        t_b, t_t = self.t_stem_base, self.t_stem_top
+        return self.b_toe + (t_b * t_b + t_b * t_t + t_t * t_t) / (3 * (t_b + t_t))
 
     @property
     def x_base_centroid(self) -> float:

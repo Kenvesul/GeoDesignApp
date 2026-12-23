@@ -55,7 +55,7 @@ from exporters              import verdict
 from exporters.footing_rows import footing_load_rows
 from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
 from exporters.text         import printable
-from exporters.wall_rows    import ka_text, wall_input_rows
+from exporters.wall_rows    import ka_text, use_text, wall_input_rows
 from exporters.plot_slope   import plot_slope_stability
 
 
@@ -744,7 +744,7 @@ def generate_wall_report(
             _result(sl["passes"], st, "✓✗"),
             _plain(f"{ov['fos_d']:.3f}",    st["cell_bold"]),
             _result(ov["passes"], st, "✓✗"),
-            _plain(f"{br['utilisation']:.3f}", st["cell_bold"]),
+            _plain(use_text(br["utilisation"]), st["cell_bold"]),
             _result(br["passes"], st, "✓✗"),
             _result(c["passes"], st),
         ])
@@ -776,7 +776,7 @@ def generate_wall_report(
         1.0 / max(c["sliding"]["fos_d"], 1e-9), c["bearing"]["utilisation"]))
     detail  = (f"Governing combination: {gov['label']}  |  "
                f"Sliding FoS_d = {gov['sliding']['fos_d']:.3f}  |  "
-               f"Bearing η = {gov['bearing']['utilisation']:.3f}")
+               f"Bearing η = {use_text(gov['bearing']['utilisation'])}")
     v_data  = [[_plain(v_text, v_style)],
                [_plain(detail, st["body"])]]
     v_t = Table(v_data, colWidths=[INNER_W])

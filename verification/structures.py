@@ -143,7 +143,9 @@ def walls():
     for label, extra, beta, ribs, cover in (
             ("plain", {}, 0, 0, 0), ("ribs", ribbed, 0, .4/3, 0), ("cover 0.8", dict(cover_front=.8), 0, 0, .8),
             ("friction 20, level ground", dict(delta_wall=20), 0, 0, 0),
-            ("friction 20, slope 15", dict(delta_wall=20, beta_backfill=15), 15, 0, 0)):
+            ("friction 20, slope 15", dict(delta_wall=20, beta_backfill=15), 15, 0, 0),
+            ("ground falls 8", dict(beta_backfill=-8), -8, 0, 0),
+            ("friction 20, ground falls 20", dict(delta_wall=20, beta_backfill=-20), -20, 0, 0)):
         out = calculate(api.run_wall_analysis, {**stem, **extra})
         args, options = (6, 4, .9, .4, .5, 19, 34, beta, 10), dict(phi_found=34, gamma_found=19, ribs=ribs, embed=cover)
         equ = ec7.wall_equ(*args, ribs=ribs)

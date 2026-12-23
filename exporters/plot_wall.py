@@ -28,6 +28,7 @@ import matplotlib.patches as mpatches
 from matplotlib.patches import Polygon
 
 from exporters import verdict
+from exporters.wall_rows import use_text
 
 # ── Colour constants ──────────────────────────────────────────────────────────
 
@@ -76,6 +77,8 @@ def plot_retaining_wall(\
 
     # Retain soil starts at x=x_stem_right and extends right
     x_fill_right = B + 0.8
+    slope = math.tan(math.radians(float(w.get("beta_backfill") or 0.0)))
+    y_fill_right = H + (x_fill_right - x_stem_rtop) * slope      # the ground starts at the rear top edge of the stem
 
     # Foundation soil goes below y=0
     depth_fnd = max(0.6, t_base + 0.3)
@@ -91,7 +94,7 @@ def plot_retaining_wall(\
 
     # ── Retained fill ─────────────────────────────────────────────────────────
     fill_xs = [x_stem_right, x_stem_rtop, x_stem_rtop, x_fill_right, x_fill_right, x_stem_right]
-    fill_ys = [0.0,          H,            H,            H,           0.0,           0.0]
+    fill_ys = [0.0,          H,            H,            y_fill_right, 0.0,          0.0]
     ax.fill(fill_xs, fill_ys, color=_C_SOIL_RET, alpha=_ALPHA_FILL, zorder=2)
     for a in layers[:-1]:
         if a["bottom"] < H:
@@ -99,10 +102,11 @@ def plot_retaining_wall(\
                     [H - a["bottom"]] * 2, color="#5D4037", linewidth=1.0, linestyle="--", zorder=4)
 
     # ── Ground surface line (retained side) ───────────────────────────────────
-    ax.plot([x_stem_rtop, x_fill_right], [H, H],
-            color="#5D4037", linewidth=1.5, zorder=4)
+    ax.plot([x_stem_rtop, x_fill_right], [H, y_fill_right],
+            color="#5D4037", linewidth=1.5, zorder=4, label="ground")
     for xi in [x_stem_rtop + i * 0.3 for i in range(int((x_fill_right - x_stem_rtop) / 0.3) + 1)]:
-        ax.plot([xi, xi - 0.12], [H, H + 0.1], color="#5D4037", linewidth=0.8, zorder=4)
+        yi = H + (xi - x_stem_rtop) * slope
+        ax.plot([xi, xi - 0.12], [yi, yi + 0.1], color="#5D4037", linewidth=0.8, zorder=4)
 
     # ── Ground surface (excavation / toe side) ────────────────────────────────
     ax.plot([-0.5, x_stem_left], [0.0, 0.0], color="#5D4037", linewidth=1.5, zorder=4)
@@ -126,8 +130,8 @@ def plot_retaining_wall(\
 
     # ── Active earth pressure diagram ─────────────────────────────────────────
     # Unfactored soil pressure of Combination 1 on the plane at the heel, down to the
-    # base underside. The sketch shows level fill; a slope adds height at the heel.
-    rise = float(w.get("b_heel") or 0.0) * math.tan(math.radians(float(w.get("beta_backfill") or 0.0)))
+    # base underside. That plane is higher or lower than the wall if the ground slopes; the diagram is fitted to the wall.
+    rise = (B - x_stem_rtop if w.get("b_heel") else 0.0) * slope
     H_plane = H + t_base + rise
     pieces = analysis["pressure"]    # [z_top, z_bottom, p_top, p_bottom], z down from the backfill surface
     pa_base = pieces[-1][3] if pieces else 0.0
@@ -193,7 +197,7 @@ def plot_retaining_wall(\
         "Ka by layer" if layers else f"Ka = {gov['ka']:.4f}",
         f"Sliding  FoS_d = {sl.get('fos_d', '?'):.3f}" if isinstance(sl.get('fos_d'), float) else "Sliding FoS_d = ?",
         f"Overturn FoS_d = {ov.get('fos_d', '?'):.3f}" if isinstance(ov.get('fos_d'), float) else "Overturn FoS_d = ?",
-        f"Bearing  η     = {br.get('utilisation', '?'):.3f}" if isinstance(br.get('utilisation'), float) else "Bearing η = ?",
+        f"Bearing  η     = {use_text(br['utilisation'])}" if isinstance(br.get('utilisation'), float) else "Bearing η = ?",
         verdict.mark(analysis),
     ]
     ax.text(
@@ -221,7 +225,7 @@ def plot_retaining_wall(\
     # ── Axes tidying ──────────────────────────────────────────────────────────
     x_min = min(pa_x_base - 0.3, -0.6)
     ax.set_xlim(x_min, x_fill_right + 0.7)
-    ax.set_ylim(-t_base - 0.45, H + 0.55)
+    ax.set_ylim(-t_base - 0.45, max(H, y_fill_right) + 0.55)
     ax.set_xlabel("Horizontal distance (m)", fontsize=8)
     ax.set_ylabel("Elevation (m, 0 = top of base slab)", fontsize=8)
     ax.tick_params(labelsize=7)

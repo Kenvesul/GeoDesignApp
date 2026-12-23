@@ -6,6 +6,14 @@ All notable changes are recorded here in reverse chronological order.
 
 ## Unreleased
 
+### Corrected retaining walls (results change; recalculate walls with a negative backfill slope or a tapered stem)
+- If the ground falls away behind the wall, the earth pressure acts parallel to it and lifts the wall. Some walls that
+  slide had the status PASS.
+- Falling ground steeper than the design friction angle is refused, like rising ground.
+- A tapered stem is calculated as drawn: vertical front, sloping back, with the soil on it.
+- A wall that slides so far that no bearing resistance is left shows FAIL instead of an input error.
+- The wall picture shows the slope of the ground behind the wall. It was always drawn level.
+
 ### Corrected slope verdicts (factors of safety do not change; run saved slopes again)
 - A slope that fails an EC7 DA1 combination no longer has the status PASS.
 - The stamp in PDF and Word reports covers every check that was run and lists those that are not met. A slope that
