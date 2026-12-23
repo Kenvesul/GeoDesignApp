@@ -103,6 +103,23 @@ def ka_rankine(phi_d: float) -> float:
     return math.tan(math.radians(45.0 - phi_d / 2.0)) ** 2
 
 
+def ka_rankine_sloping(phi_d: float, beta: float) -> float:
+    """
+    Rankine active coefficient on a vertical plane in soil whose surface slopes at beta (degrees, either sign).
+
+        Ka = cos b (cos b - r) / (cos b + r),  r = sqrt(cos^2 b - cos^2 phi)
+
+    It gives the resultant pressure Ka gamma z, which acts parallel to the ground surface.
+
+    :raises ValueError: If the ground is not flatter than phi_d.
+    """
+    if not abs(beta) < phi_d < 90:
+        raise ValueError(f"Sloping ground: beta = {beta} must be flatter than phi_d = {phi_d}.")
+    cb = math.cos(math.radians(beta))
+    root = math.sqrt(cb * cb - math.cos(math.radians(phi_d)) ** 2)
+    return cb * (cb - root) / (cb + root)
+
+
 def kp_rankine(phi_d: float) -> float:
     """
     Rankine passive earth pressure coefficient for a smooth, vertical wall

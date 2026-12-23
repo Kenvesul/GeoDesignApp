@@ -47,7 +47,7 @@ from exporters import verdict
 from exporters.footing_rows import footing_load_rows
 from exporters.text import printable
 from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
-from exporters.wall_rows import ka_text, wall_input_rows
+from exporters.wall_rows import ka_text, use_text, wall_input_rows
 
 if TYPE_CHECKING:
     from models.soil import Soil
@@ -828,7 +828,7 @@ def generate_wall_report_docx(
             c["label"], ka_text(c), f"{c['Pa']:.1f}",
             f"{sl['fos_d']:.3f}", "✓" if sl["passes"] else "✗",
             f"{ov['fos_d']:.3f}", "✓" if ov["passes"] else "✗",
-            f"{br['utilisation']:.3f}", "✓" if br["passes"] else "✗",
+            use_text(br["utilisation"]), "✓" if br["passes"] else "✗",
             ok_str,
         ]
         for col_i, (txt, cell) in enumerate(zip(vals, tbl2.rows[r_idx].cells)):

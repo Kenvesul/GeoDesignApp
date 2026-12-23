@@ -319,6 +319,33 @@ An undrained slope needs a characteristic factor of 1.40 for C2 (EN 1997-1 Table
 the static target of 1.30 alone was not enough. Results made before this change cannot be
 exported. Run them again from the saved inputs.
 
+## Walls with falling ground and tapered stems
+
+The second audit found walls that passed although they slide. Recalculate walls with a
+negative backfill slope and walls with a tapered stem.
+
+| # | Before | Now | Trial case |
+|---|---|---|---|
+| 1 | If the ground falls away behind a wall with a heel, the pressure at the rear of the heel was level | It acts parallel to the ground, so it also lifts the wall (Rankine) | H 5 m, B 3.3 m, phi' 30, slope -20, C2 sliding: 1.275 PASS is now 0.721 FAIL. The true value is at most 0.902 |
+| 2 | Falling ground steeper than the design friction angle was accepted | Refused, like rising ground | phi' 28, slope -25: 1.76 PASS |
+| 3 | A tapered stem was weighed at the wrong point and the soil on its back was left out | Vertical front and sloping back as drawn, with the soil on it. Without a heel, the pressure acts on the sloping back | Built-in 4 m example, C2 sliding: 0.600 is now 0.611, still FAIL |
+| 4 | A wall that slides so far that no bearing resistance is left gave an input error | FAIL, with bearing use shown as infinite | H 4 m, B 2.4 m, toe 2 m |
+
+**How the first point was checked.** `verification/ec7.py` gives the same forces with
+separate code. `verification/wall_wedges.py` gives an upper limit: soil blocks that slide
+with the wall. Before the change, 144 of 739 passing trial walls with a slope of -1 to -25
+degrees were above that limit with a true factor below 1. After it, none of 850. With a long
+heel both limits are the same. With a short heel the app can be up to 31% below the upper
+limit, which is on the safe side.
+
+**Less cautious than before:** the soil on the back of a tapered stem adds weight, so
+these walls gain a little in sliding and overturning. In the three built-in tapered
+examples C2 sliding rose by 1 to 3%.
+
+A wall that tips over still gives a message instead of a result, because there is no base
+pressure to calculate. The message now says so. Walls with a uniform stem and level or
+rising ground do not change (557 trial walls compared).
+
 ## Release gate
 
 The [13 remaining review flags](../verification/corrected/warnings.json)

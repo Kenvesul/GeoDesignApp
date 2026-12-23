@@ -38,7 +38,7 @@ python -m verification.audit --strict --output ../audit
 | 13 | Layered slopes | No PASS without the non-circular check. | |
 | 14 | Input ranges and NOT ASSESSED rules | Screening values chosen for this software. | |
 | 15 | Seepage and heave at sheet piles | Half of the head difference is lost on each side of the toe. A PASS needs an excavation at least 4 times as wide as the wall is deep below it. Uniform ground. | |
-| 16 | Wall friction above a heel | At most the slope of the ground, so none for level ground. | |
+| 16 | Direction of the earth pressure above a heel | At most the slope of the ground, so level for level ground. If the ground falls away, parallel to it, so it lifts the wall. The stem itself is designed without that lift. | |
 | 17 | Soil in front of a wall | Counts for bearing only, and only the depth entered. No passive resistance. | |
 | 18 | Counterforts | Triangles, full height at the stem and zero at the end of the heel. Weight only, no structural check. | |
 

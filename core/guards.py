@@ -110,7 +110,7 @@ LIMITS: dict[str, dict[str, Limit]] = {
         "surcharge_kpa": _Q,
         "delta_wall": Limit("Wall friction δ", "°", 0, 50, 0, 35, "Enter degrees."),
         "alpha_wall": Limit("Wall back face angle", "°", 45.1, 90, 70, 90, "90 is vertical."),
-        "beta_backfill": Limit("Backfill slope β", "°", -30, 45, -5, 35, "Enter degrees."),
+        "beta_backfill": Limit("Backfill slope β", "°", -30, 45, -5, 35, "Enter degrees, negative if the ground falls away."),
         "shear_key_depth": _length("Shear key depth", 0.05, 3, 0.1, 1.5, zero=True),
         "shear_key_width": _length("Shear key width", 0.05, 3, 0.1, 1.5, zero=True),
         "counterfort_spacing": _length("Counterfort spacing", 0.5, 15, 1.5, 6, zero=True),
@@ -375,9 +375,9 @@ def _check_wall(params, num, layers, errors, warnings, add):
         errors.append(f"The soil cover in front ({num('cover_front'):g} m) reaches the top of the wall.")
     factors = params.get("_basis", DEFAULT).factors
     phi_d = math.degrees(math.atan(math.tan(math.radians(phi)) / max(factors.m2_phi, factors.equ_phi)))
-    if phi > 0 and num("beta_backfill") >= phi_d:
-        errors.append(f"Backfill slope β = {num('beta_backfill'):g}° is not less than the design friction angle "
-                      f"{phi_d:.1f}°, so the backfill itself is unstable.")
+    if num("beta_backfill") and abs(num("beta_backfill")) >= phi_d:
+        errors.append(f"Backfill slope β = {num('beta_backfill'):g}° is not flatter than the design friction angle "
+                      f"{phi_d:.1f}°, so the ground behind the wall is itself unstable.")
     if num("delta_wall") > phi_d:
         errors.append(f"Wall friction δ = {num('delta_wall'):g}° cannot be more than the design friction angle "
                       f"of the backfill ({phi_d:.1f}°).")

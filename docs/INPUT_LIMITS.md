@@ -42,7 +42,7 @@ The unit weight range leaves out lightweight fill such as expanded clay or EPS.
 ## Checks between inputs
 
 - Footing: shorter side is B; load stays inside the footing, also with the moment from the horizontal load; bearing pressure is plausible; consolidation data are complete and consistent.
-- Wall: toe and stem fit on the base; counterforts are thinner than their spacing; soil in front is lower than the wall; backfill slope and wall friction do not exceed the design friction angle.
+- Wall: toe and stem fit on the base; counterforts are thinner than their spacing; soil in front is lower than the wall; the backfill slope, up or down, is flatter than the design friction angle and wall friction does not exceed it.
 - Pile: layer thicknesses add up to the pile length; clay has cu and sand has a friction angle.
 - Wall with layers: only the last layer has no bottom depth; the foundation soil is entered separately; ground is level.
 - Sheet pile: prop is on the wall; a cantilever has no prop; water is above the excavation level.
