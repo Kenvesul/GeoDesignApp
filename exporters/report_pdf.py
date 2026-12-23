@@ -1,93 +1,32 @@
-"""
-report_pdf.py -- PDF calculation sheet for slope stability analysis (Milestone M5).
-
-Produces a single-page stamped PDF calculation sheet covering:
-    1. Project / job header block.
-    2. Soil and geometry input table.
-    3. EC7 DA1 verification: Combination 1 and 2 FoS results.
-    4. Slice summary table (alpha, weight, FoS contribution).
-    5. Pass / Fail verdict stamp.
-    6. Embedded slope cross-section figure (from plot_slope.py).
-
-Uses reportlab (>=4.0) which is the only external dependency in exporters/.
-Core/ and models/ remain dependency-free.
-
-Reference:
-    Eurocode 7 -- EN 1997-1:2004, Section 11 (slope stability).
-    Craig's Soil Mechanics, 9th ed., Chapter 9.
-
-Units:
-    All spatial values in metres (m), stresses in kPa, forces in kN/m.
-"""
-
-import io
-import os
-from pathlib import Path
-import math
-import tempfile
-from xml.sax.saxutils import escape
+"""PDF calculation sheets. exporters/report_content.py decides what they say."""
 from datetime import date
+from pathlib import Path
+from xml.sax.saxutils import escape
 
 import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.lib              import colors
-from reportlab.lib.pagesizes    import A4
-from reportlab.lib.units        import mm
-from reportlab.lib.styles       import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.enums        import TA_CENTER, TA_LEFT, TA_RIGHT
-from reportlab.platypus         import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
-    HRFlowable, Image, KeepTogether,
-)
-from reportlab.platypus.flowables import HRFlowable
+from reportlab.platypus import HRFlowable, Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from models.soil            import Soil
-from models.geometry        import SlopeGeometry
-from core.design_basis      import AI_LABEL
-from core.factors_of_safety import VerificationResult
-from core.search            import SearchResult
-from core.slicer            import Slice
-from exporters              import verdict
-from exporters.footing_rows import drainage_rows, footing_load_rows
-from exporters.sheet_pile_rows import is_cantilever, moment_level, support_rows, water_rows
-from exporters.text         import printable
-from exporters.verdict      import use_text
-from exporters.wall_rows    import ka_text, wall_input_rows
-from exporters.plot_slope   import plot_slope_stability
-
-
-# ============================================================
-#  Page layout constants
-# ============================================================
+from core.design_basis import AI_LABEL
+from exporters import report_content as content
+from exporters import verdict
+from exporters.figure import png
+from exporters.text import printable
 
 PAGE_W, PAGE_H = A4
-MARGIN         = 20 * mm
+MARGIN = 20 * mm
+INNER_W = PAGE_W - 2 * MARGIN
 
-
-def _ai_label(canvas, doc):
-    """Warning at the top of every page."""
-    canvas.saveState()
-    canvas.setFont("Helvetica-Bold", 8.5)
-    canvas.setFillColor(colors.HexColor("#B91C1C"))
-    canvas.drawCentredString(doc.pagesize[0]/2, doc.pagesize[1] - 11*mm, AI_LABEL)
-    canvas.restoreState()
-
-
-INNER_W        = PAGE_W - 2 * MARGIN
-
-# Colour palette
-_DARK_BLUE  = colors.HexColor("#1A3A5C")
-_MID_BLUE   = colors.HexColor("#2E6DA4")
+_DARK_BLUE = colors.HexColor("#1A3A5C")
+_MID_BLUE = colors.HexColor("#2E6DA4")
 _LIGHT_BLUE = colors.HexColor("#D6E8F7")
-_PASS_GREEN = colors.HexColor("#2CA02C")
-_FAIL_RED   = colors.HexColor("#D62728")
-_GREY       = colors.HexColor("#EEEEEE")
-_WHITE      = colors.white
-
+_GREY = colors.HexColor("#EEEEEE")
 
 # Matplotlib already distributes these fonts. Helvetica loses Greek symbols and Turkish letters.
 _FONT_PATH = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
@@ -96,1276 +35,161 @@ for _name in ("DejaVuSans", "DejaVuSans-Bold"):
 pdfmetrics.registerFontFamily("DejaVuSans", normal="DejaVuSans", bold="DejaVuSans-Bold")
 
 
+def _style(name, size, leading, bold=False, **options):
+    return ParagraphStyle(name, fontName="DejaVuSans-Bold" if bold else "DejaVuSans", fontSize=size, leading=leading, **options)
+
+
+_TITLE = _style("title", 13, 16, True, textColor=_DARK_BLUE, spaceAfter=2)
+_SUBTITLE = _style("subtitle", 9, 12, textColor=_MID_BLUE, spaceAfter=6)
+_PROJECT = _style("project", 13, 16, True, textColor=_MID_BLUE)
+_H2 = _style("h2", 10, 12, True, textColor=_DARK_BLUE, spaceBefore=8, spaceAfter=3, keepWithNext=1)
+_BODY = _style("body", 8, 11, spaceAfter=2)
+_CELL = _style("cell", 7.5, 9)
+_BOLD = _style("bold", 7.5, 9, True)
+_VERDICT = _style("verdict", 13, 18, True, alignment=TA_CENTER)
+
+
 def _plain(value, style):
     """Use one plain-text boundary for ReportLab's markup-aware paragraph parser."""
     return Paragraph(escape(printable(value)), style)
 
 
-def _result(passes, st, words=("PASS", "FAIL")):
-    """Table entry in the colour of the result. A TEXTCOLOR in the table style does not reach a paragraph."""
-    colour = colors.HexColor(verdict.COLOUR[verdict.PASS if passes else verdict.FAIL])
-    return _plain(words[not passes], ParagraphStyle("result", parent=st["cell_bold"], textColor=colour))
+def _coloured(text, status, style):
+    """Text in the colour of the result. A TEXTCOLOR in a table style does not reach a paragraph."""
+    return _plain(text, ParagraphStyle(status, parent=style, textColor=colors.HexColor(verdict.COLOUR[status])))
 
 
-def _figure(fig, dpi):
+def _cell(value, bold=False):
+    if isinstance(value, content.Check):
+        return _coloured(value.text, value.status, _BOLD)
+    return _plain(value, _BOLD if bold else _CELL)
+
+
+def _table(table: content.Table):
+    head, *rows = table.rows
+    cells = [[_cell(value, True) for value in head],
+             *([_cell(value, column == 0) for column, value in enumerate(row)] for row in rows)]
+    drawn = Table(cells, colWidths=[INNER_W * share for share in table.widths], repeatRows=1, spaceBefore=2, spaceAfter=4*mm)
+    drawn.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), _LIGHT_BLUE),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, _GREY]),
+        ("BOX", (0, 0), (-1, -1), 0.5, _DARK_BLUE),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    return drawn
+
+
+def _stamp(stamp: content.Stamp):
+    status = verdict.result_status(stamp.analysis)
+    rows = [[_coloured(stamp.prefix + verdict.SENTENCE[status], status, _VERDICT)], *([_plain(line, _BODY)] for line in stamp.lines)]
+    drawn = Table(rows, colWidths=[INNER_W], spaceAfter=3*mm)
+    drawn.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(verdict.BACKGROUND[status])),
+        ("BOX", (0, 0), (-1, -1), 1.5, colors.HexColor(verdict.COLOUR[status])),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    return drawn
+
+
+def _figure(figure, dpi=140):
     """Matplotlib figure at the largest size that fits the page. Height and width keep the same scale."""
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
-    plt.close(fig)
-    buf.seek(0)
-    picture = Image(buf)
+    picture = Image(png(figure, dpi))
     scale = min(INNER_W / picture.imageWidth, 0.6 * PAGE_H / picture.imageHeight)
     picture.drawWidth, picture.drawHeight = scale * picture.imageWidth, scale * picture.imageHeight
     return picture
 
 
-def _styles():
-    """Return a dict of named ParagraphStyles."""
-    base = getSampleStyleSheet()
-    base["Normal"].fontName = "DejaVuSans"
-    styles = {
-        "title": ParagraphStyle(
-            "title", parent=base["Title"],
-            fontSize=13, leading=16, textColor=_DARK_BLUE, spaceAfter=2,
-            fontName="DejaVuSans-Bold",
-        ),
-        "subtitle": ParagraphStyle(
-            "subtitle", parent=base["Normal"],
-            fontSize=9, textColor=_MID_BLUE, spaceAfter=6,
-        ),
-        "h2": ParagraphStyle(
-            "h2", parent=base["Heading2"],
-            fontSize=10, textColor=_DARK_BLUE, spaceBefore=8, spaceAfter=3,
-            fontName="DejaVuSans-Bold",
-        ),
-        "body": ParagraphStyle(
-            "body", parent=base["Normal"],
-            fontSize=8, leading=11,
-        ),
-        "mono": ParagraphStyle(
-            "mono", parent=base["Normal"],
-            fontSize=7.5, fontName="Courier", leading=10,
-        ),
-        "pass": ParagraphStyle(
-            "pass", parent=base["Normal"],
-            fontSize=13, leading=18, fontName="DejaVuSans-Bold",
-            textColor=_PASS_GREEN, alignment=TA_CENTER,
-        ),
-        "fail": ParagraphStyle(
-            "fail", parent=base["Normal"],
-            fontSize=13, leading=18, fontName="DejaVuSans-Bold",
-            textColor=_FAIL_RED, alignment=TA_CENTER,
-        ),
-        "cell": ParagraphStyle(
-            "cell", parent=base["Normal"],
-            fontSize=7.5, leading=9,
-        ),
-        "cell_bold": ParagraphStyle(
-            "cell_bold", parent=base["Normal"],
-            fontSize=7.5, leading=9, fontName="DejaVuSans-Bold",
-        ),
-    }
-    return styles
+def _today() -> str:
+    return date.today().strftime("%d %b %Y")
 
 
-def _header_table(project: str, job_ref: str, calc_by: str, checked_by: str, st,
-                  title: str = "Slope Stability", client: str = "") -> Table:
-    """Builds the project/job header block table."""
-    today = date.today().strftime("%d %b %Y")
-    data = [
-        [_plain("GeoDesignApp: " + title, st["title"]),
-         _plain(f"Ref: {job_ref}", st["body"]),
-         _plain(f"Date: {today}", st["body"])],
-        [_plain(f"Project: {project}", st["subtitle"]),
-         _plain(f"Calc by: {calc_by}", st["body"]),
-         _plain(f"Checked: {checked_by}", st["body"])],
-    ]
+def _heading(title, project="Untitled Project", job_ref="—", calc_by="—", checked_by="—", client=""):
+    """Project and job at the top of each calculation sheet."""
+    rows = [[_plain("GeoDesignApp: " + title, _TITLE), _plain(f"Ref: {job_ref}", _BODY), _plain(f"Date: {_today()}", _BODY)],
+            [_plain(f"Project: {project}", _SUBTITLE), _plain(f"Calc by: {calc_by}", _BODY),
+             _plain(f"Checked: {checked_by}", _BODY)]]
     if client:
-        data.append([_plain(f"Client / Site: {client}", st["body"]), "", ""])
-    col_w = [INNER_W * 0.55, INNER_W * 0.25, INNER_W * 0.20]
-    t = Table(data, colWidths=col_w)
-    t.setStyle(TableStyle([
-        ("BACKGROUND",  (0, 0), (-1, -1), _LIGHT_BLUE),
-        ("TEXTCOLOR",   (0, 0), (-1, 0), _DARK_BLUE),
+        rows.append([_plain(f"Client / Site: {client}", _BODY), "", ""])
+    drawn = Table(rows, colWidths=[INNER_W * 0.55, INNER_W * 0.25, INNER_W * 0.20], spaceAfter=4*mm)
+    drawn.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), _LIGHT_BLUE),
         *([("SPAN", (0, 2), (-1, 2))] if client else []),
-        ("BOX",         (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID",        (0, 0), (-1, -1), 0.3, _MID_BLUE),
-        ("VALIGN",      (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING",  (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING",(0, 0),(-1, -1), 4),
-    ]))
-    return t
-
-
-def _soil_geometry_table(
-    soil: Soil,
-    slope: SlopeGeometry,
-    result: SearchResult,
-    ru: float,
-    st,
-) -> Table:
-    """Builds the input parameters table."""
-    circle = result.critical_circle
-
-    def row(label, value, unit=""):
-        return [
-            _plain(label, st["cell_bold"]),
-            _plain(str(value), st["cell"]),
-            _plain(unit, st["cell"]),
-        ]
-
-    data = [
-        [_plain("Parameter", st["cell_bold"]),
-         _plain("Value", st["cell_bold"]),
-         _plain("Unit", st["cell_bold"])],
-        row("Soil name",           soil.name,               ""),
-        row("Unit weight γ",       f"{soil.gamma:.1f}",     "kN/m³"),
-        row("Friction angle φ'_k", f"{soil.phi_k:.1f}",     "°"),
-        row("Cohesion c'_k",       f"{soil.c_k:.1f}",       "kPa"),
-        row("Pore pressure ru",    f"{ru:.3f}",              "—"),
-        row("Critical cx",         f"{circle.cx:.3f}",      "m"),
-        row("Critical cy",         f"{circle.cy:.3f}",      "m"),
-        row("Critical radius R",   f"{circle.r:.3f}",  "m"),
-        row("Analysis method",     result.best_fos_result.method,""),
-    ]
-
-    col_w = [INNER_W * 0.45, INNER_W * 0.35, INNER_W * 0.20]
-    t = Table(data, colWidths=col_w)
-    t.setStyle(TableStyle([
-        ("BACKGROUND",  (0, 0), (-1, 0), _LIGHT_BLUE),
-        ("TEXTCOLOR",   (0, 0), (-1, 0), _DARK_BLUE),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
-        ("BOX",         (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID",        (0, 0), (-1, -1), 0.3, colors.grey),
-        ("VALIGN",      (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING",  (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING",(0, 0),(-1, -1), 3),
-    ]))
-    return t
-
-
-def _ec7_results_table(verification: VerificationResult, st) -> Table:
-    """Builds the EC7 DA1 verification results table."""
-    c1 = verification.comb1
-    c2 = verification.comb2
-
-    data = [
-        [_plain(h, st["cell_bold"]) for h in
-         ["Combination", "γ_φ", "φ'_d (°)", "c'_d (kPa)", "FoS_d", "Result"]],
-        [_plain("DA1-C1 (M1)", st["cell"]),
-         _plain(f"{c1.gamma_phi:.2f}", st["cell"]),
-         _plain(f"{c1.phi_d:.2f}", st["cell"]),
-         _plain(f"{c1.c_d:.2f}", st["cell"]),
-         _plain(f"{c1.fos_d:.4f}", st["cell_bold"]),
-         _result(c1.passes, st)],
-        [_plain("DA1-C2 (M2)", st["cell"]),
-         _plain(f"{c2.gamma_phi:.2f}", st["cell"]),
-         _plain(f"{c2.phi_d:.2f}", st["cell"]),
-         _plain(f"{c2.c_d:.2f}", st["cell"]),
-         _plain(f"{c2.fos_d:.4f}", st["cell_bold"]),
-         _result(c2.passes, st)],
-    ]
-
-    col_w = [INNER_W*0.22, INNER_W*0.10, INNER_W*0.14,
-             INNER_W*0.14, INNER_W*0.16, INNER_W*0.24]
-    t = Table(data, colWidths=col_w)
-
-    t.setStyle(TableStyle([
-        ("BACKGROUND",   (0, 0), (-1, 0), _LIGHT_BLUE),
-        ("TEXTCOLOR",    (0, 0), (-1, 0), _DARK_BLUE),
-        ("BACKGROUND",   (0, 1), (-1, 1), _GREY),
-        ("BACKGROUND",   (0, 2), (-1, 2), _WHITE),
-        ("BOX",          (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID",         (0, 0), (-1, -1), 0.3, colors.grey),
-        ("VALIGN",       (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING",   (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING",(0, 0), (-1, -1), 3),
-    ]))
-    return t
-
-
-def _slice_table(slices: list, st) -> Table:
-    """Builds a summary table of the first 12 slices (truncated if more)."""
-    MAX_ROWS = 12
-    shown = slices[:MAX_ROWS]
-
-    header = [_plain(h, st["cell_bold"]) for h in
-              ["Slice", "x_mid (m)", "b (m)", "α (°)", "W (kN/m)", "sin α", "cos α"]]
-
-    rows = [header]
-    for i, s in enumerate(shown):
-        rows.append([
-            _plain(str(i + 1), st["cell"]),
-            _plain(f"{s.x:.3f}", st["cell"]),
-            _plain(f"{s.b:.3f}", st["cell"]),
-            _plain(f"{math.degrees(s.alpha):.2f}", st["cell"]),
-            _plain(f"{s.weight:.2f}", st["cell"]),
-            _plain(f"{math.sin(s.alpha):.4f}", st["cell"]),
-            _plain(f"{math.cos(s.alpha):.4f}", st["cell"]),
-        ])
-
-    if len(slices) > MAX_ROWS:
-        rows.append([_plain(f"… {len(slices)-MAX_ROWS} more slices not shown",
-                               st["cell"])] + [""] * 6)
-
-    col_w = [INNER_W*0.08, INNER_W*0.14, INNER_W*0.10,
-             INNER_W*0.12, INNER_W*0.18, INNER_W*0.19, INNER_W*0.19]
-    t = Table(rows, colWidths=col_w)
-    if len(slices) > MAX_ROWS:
-        t.setStyle(TableStyle([("SPAN", (0, -1), (-1, -1))]))
-    t.setStyle(TableStyle([
-        ("BACKGROUND",    (0, 0), (-1, 0), _LIGHT_BLUE),
-        ("TEXTCOLOR",     (0, 0), (-1, 0), _DARK_BLUE),
-        ("ROWBACKGROUNDS",(0, 1), (-1, -1), [_WHITE, _GREY]),
-        ("BOX",           (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID",          (0, 0), (-1, -1), 0.3, colors.grey),
-        ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING",    (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-    ]))
-    return t
-
-
-def _verdict_look(analysis: dict):
-    """Return (text, paragraph style, background, line colour) for the result status."""
-    status = verdict.result_status(analysis)
-    line = colors.HexColor(verdict.COLOUR[status])
-    style = ParagraphStyle(f"verdict_{status}", parent=_styles()["pass"], textColor=line)
-    return verdict.SENTENCE[status], style, colors.HexColor(verdict.BACKGROUND[status]), line
-
-
-def _verdict_block(verification: VerificationResult, st) -> Table:
-    """Large PASS / FAIL / NOT ASSESSED stamp, the checks that are not met and the governing FoS."""
-    status, prefix, lines = verdict.slope_stamp(verification)
-    text, style, bg, line = _verdict_look(status)
-    data = [[_plain(prefix + text, style)]] + [[_plain(row, st["body"])] for row in lines]
-    t = Table(data, colWidths=[INNER_W])
-    t.setStyle(TableStyle([
-        ("BACKGROUND",    (0, 0), (-1, -1), bg),
-        ("BOX",           (0, 0), (-1, -1), 1.5, line),
-        ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
-        ("TOPPADDING",    (0, 0), (-1, -1), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-    ]))
-    return t
-
-
-# ============================================================
-#  Public API
-# ============================================================
-
-def _calculation_record(story, st, basis):
-    block = [Spacer(1, 3*mm), _plain("Calculation basis and checks", st["h2"])]
-    lines = (basis or {}).get("lines") or ["Calculation basis unavailable. Recalculate before review."]
-    for line in lines:
-        block.append(_plain(line, st["body"]))
-        block.append(Spacer(1, 1*mm))
-    story.append(KeepTogether(block))
-
-
-def generate_slope_report(
-    filepath        : str,
-    soil            : Soil,
-    slope           : SlopeGeometry,
-    search_result   : SearchResult,
-    verification    : VerificationResult,
-    slices          : list,
-    ru              : float = 0.0,
-    project         : str   = "Untitled Project",
-    job_ref         : str   = "—",
-    calc_by         : str   = "DesignApp",
-    checked_by      : str   = "—",
-    client      : str = "",
-    check_lines     : list[str] | None = None,
-    plot_context    : dict | None = None,
-    calculation_basis: dict | None = None,
-) -> None:
-    """
-    Generates a PDF calculation sheet for slope stability analysis.
-
-    Writes the PDF to ``filepath``.  The file is ready for stamping and issue.
-
-    :param filepath:      Output PDF file path.
-    :param soil:          Characteristic soil (Soil object).
-    :param slope:         SlopeGeometry defining the ground surface.
-    :param search_result: SearchResult from core/search.py (critical circle + FoS).
-    :param verification:  VerificationResult from core/factors_of_safety.py (DA1 gate).
-    :param slices:        List of Slice objects for the critical circle.
-    :param ru:            Pore pressure ratio (dimensionless).
-    :param project:       Project name for the header.
-    :param job_ref:       Job reference number.
-    :param calc_by:       Initials of the person who performed the calculation.
-    :param checked_by:    Initials of the checker.
-    :raises OSError:      If the output directory does not exist.
-    """
-    st = _styles()
-    doc = SimpleDocTemplate(
-        filepath,
-        pagesize=A4,
-        leftMargin=MARGIN, rightMargin=MARGIN,
-        topMargin=MARGIN,  bottomMargin=MARGIN,
-    )
-
-    story = []
-
-    # ── 1. Header ─────────────────────────────────────────────────────────
-    story.append(_header_table(project, job_ref, calc_by, checked_by, st, client=client))
-    story.append(Spacer(1, 4 * mm))
-
-    # ── 2. Input parameters ───────────────────────────────────────────────
-    story.append(_plain("1. Input Parameters", st["h2"]))
-    story.append(_soil_geometry_table(soil, slope, search_result, ru, st))
-    story.append(Spacer(1, 4 * mm))
-
-    # ── 3. EC7 DA1 verification ───────────────────────────────────────────
-    story.append(_plain("2. EC7 DA1 Verification (Slope Stability)", st["h2"]))
-    story.append(_ec7_results_table(verification, st))
-    story.append(Spacer(1, 1 * mm))
-    story.append(_plain(f"DA1 {getattr(verification, 'surfaces', 'circular')} numerical check only", st["body"]))
-    story.append(Spacer(1, 4 * mm))
-
-    # ── 4. Verdict ────────────────────────────────────────────────────────
-    story.append(_plain("3. Result", st["h2"]))
-    story.append(_verdict_block(verification, st))
-    story.append(Spacer(1, 2 * mm))
-    for line in check_lines or ["Educational calculation only. DA1 circular checks do not establish overall stability."]:
-        story.append(_plain(line, st["body"]))
-    story.append(Spacer(1, 4 * mm))
-
-    # ── 5. Slice table ────────────────────────────────────────────────────
-    story.append(_plain("4. Slice Summary (Critical Circle)", st["h2"]))
-    story.append(_slice_table(slices, st))
-    story.append(Spacer(1, 4 * mm))
-
-    # ── 6. Cross-section figure ───────────────────────────────────────────
-    story.append(_plain("5. Cross-Section", st["h2"]))
-
-    fig = plot_slope_stability(
-        slope, search_result,
-        title="Critical Slip Circle — Bishop Simplified",
-        ru=ru, **(plot_context or {}),
-    )
-    story.append(_figure(fig, 120))
-
-    # ── 7. Warnings ───────────────────────────────────────────────────────
-    if verification.warnings:
-        story.append(Spacer(1, 4 * mm))
-        story.append(_plain("Notes / Warnings", st["h2"]))
-        for w in verification.warnings:
-            story.append(_plain(f"• {w}", st["body"]))
-
-    _calculation_record(story, st, calculation_basis)
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
-
-
-# ============================================================
-#  Foundation bearing capacity report  (B-07)
-# ============================================================
-
-def generate_foundation_report(
-    filepath    : str,
-    analysis    : dict,
-    project     : str = "Untitled Project",
-    job_ref     : str = "—",
-    calc_by     : str = "DesignApp",
-    checked_by  : str = "—",
-    client      : str = "",
-) -> None:
-    """
-    PDF calculation sheet for EC7 DA1 foundation bearing capacity + settlement.
-
-    Sections:
-        1. Project header
-        2. Soil and foundation input table
-        3. EC7 DA1 ULS bearing capacity (Combination 1 & 2)
-        4. Settlement SLS (if computed)
-        5. Verdict stamp
-
-    :param filepath:  Output PDF file path.
-    :param analysis:  Result dict from api.run_foundation_analysis().
-    :param project:   Project name for the header block.
-    :param job_ref:   Job reference number.
-    :param calc_by:   Initials of the person who performed the analysis.
-    :param checked_by: Initials of the checker.
-
-    Reference: EC7 EN 1997-1:2004 §6, Annex D.
-    """
-    st  = _styles()
-    doc = SimpleDocTemplate(
-        filepath, pagesize=A4,
-        leftMargin=MARGIN, rightMargin=MARGIN,
-        topMargin=MARGIN,  bottomMargin=MARGIN,
-    )
-    story = []
-
-    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Foundation Bearing Capacity", client=client)
-    story += [hdr, Spacer(1, 5*mm)]
-
-    # ── 1. Input Parameters ─────────────────────────────────────────────────
-    story.append(_plain("1. Input Parameters", st["h2"]))
-    s   = analysis["soil"]
-    f   = analysis["foundation"]
-    def _row(lbl, val, unit=""):
-        return [_plain(lbl, st["cell_bold"]),
-                _plain(str(val), st["cell"]),
-                _plain(unit, st["cell"])]
-    inp_data = [
-        [_plain("Parameter", st["cell_bold"]),
-         _plain("Value",     st["cell_bold"]),
-         _plain("Unit",      st["cell_bold"])],
-        _row("Soil name",          s["name"]),
-        _row("Unit weight γ",      f"{s['gamma']:.1f}",  "kN/m³"),
-        _row("Friction angle φ'k", f"{s['phi_k']:.1f}",  "°"),
-        _row("Cohesion c'k",       f"{s['c_k']:.1f}",    "kPa"),
-        _row("Width B",            f"{f['B']:.2f}",       "m"),
-        _row("Length L",           f"{f['L']}" if f["L"] else "∞ (strip)", "m"),
-        _row("Embedment Df",       f"{f['Df']:.2f}",      "m"),
-        *(_row(*row) for row in footing_load_rows(analysis)),
-    ]
-    inp_t = Table(inp_data, colWidths=[INNER_W*0.50, INNER_W*0.30, INNER_W*0.20])
-    inp_t.setStyle(TableStyle([
-        ("BACKGROUND",     (0,0),(-1,0), _LIGHT_BLUE),
-        ("TEXTCOLOR",      (0,0),(-1,0), _DARK_BLUE),
-        ("ROWBACKGROUNDS", (0,1),(-1,-1), [_WHITE, _GREY]),
-        ("BOX",            (0,0),(-1,-1), 0.5, _DARK_BLUE),
-        ("GRID",           (0,0),(-1,-1), 0.3, colors.grey),
-        ("VALIGN",         (0,0),(-1,-1), "MIDDLE"),
-        ("TOPPADDING",     (0,0),(-1,-1), 3),
-        ("BOTTOMPADDING",  (0,0),(-1,-1), 3),
-    ]))
-    story += [inp_t, Spacer(1, 5*mm)]
-
-    # ── 2. EC7 DA1 Bearing Capacity ──────────────────────────────────────────
-    story.append(_plain("2. EC7 DA1 Bearing Capacity — GEO ULS  (Annex D)", st["h2"]))
-    force_unit = "kN" if f["L"] else "kN/m"
-    uls_header = [_plain(h, st["cell_bold"]) for h in
-                  ["Combination", "γ_G", "γ_Q", f"V_d ({force_unit})", f"R_d ({force_unit})",
-                   "Utilisation", "Result"]]
-    uls_rows = [uls_header]
-    for c in [analysis["comb1"], analysis["comb2"]]:
-        uls_rows.append([
-            _plain(c["label"],             st["cell"]),
-            _plain(f"{c['gG']:.2f}",       st["cell"]),
-            _plain(f"{c['gQ']:.2f}",       st["cell"]),
-            _plain(f"{c['Vd']:.1f}",       st["cell"]),
-            _plain(f"{c['Rd']:.1f}",       st["cell"]),
-            _plain(use_text(c['utilisation']), st["cell_bold"]),
-            _result(c.get("bearing_passes", c["passes"]), st),
-        ])
-    uls_t = Table(uls_rows, colWidths=[INNER_W*0.18, INNER_W*0.08, INNER_W*0.08,
-                                       INNER_W*0.14, INNER_W*0.14,
-                                       INNER_W*0.18, INNER_W*0.20])
-    uls_style = TableStyle([
-        ("BACKGROUND",   (0,0),(-1,0), _LIGHT_BLUE),
-        ("TEXTCOLOR",    (0,0),(-1,0), _DARK_BLUE),
-        ("BACKGROUND",   (0,1),(-1,1), _GREY),
-        ("BACKGROUND",   (0,2),(-1,2), _WHITE),
-        ("BOX",          (0,0),(-1,-1), 0.5, _DARK_BLUE),
-        ("GRID",         (0,0),(-1,-1), 0.3, colors.grey),
-        ("VALIGN",       (0,0),(-1,-1), "MIDDLE"),
-        ("TOPPADDING",   (0,0),(-1,-1), 3),
-        ("BOTTOMPADDING",(0,0),(-1,-1), 3),
-    ])
-    uls_t.setStyle(uls_style)
-    story += [uls_t, Spacer(1, 5*mm)]
-
-    if analysis["comb1"].get("Hd"):
-        story.append(_plain("Sliding — GEO ULS  (EC7 §6.5.3)", st["h2"]))
-        slide_rows = [[_plain(h, st["cell_bold"]) for h in
-                       ["Combination", "H_d (kN or kN/m)", "R_d sliding", "Utilisation", "Result"]]]
-        for c in [analysis["comb1"], analysis["comb2"]]:
-            slide_rows.append([
-                _plain(c["label"], st["cell"]),
-                _plain(f"{c['Hd']:.1f}", st["cell"]),
-                _plain(f"{c['R_slide']:.1f}", st["cell"]),
-                _plain(use_text(c['sliding_utilisation']), st["cell_bold"]),
-                _result(c["sliding_passes"], st),
-            ])
-        slide_t = Table(slide_rows, colWidths=[INNER_W * 0.20] * 5)
-        slide_t.setStyle(uls_style)
-        story += [slide_t, _plain(
-            "Vertical load taken as Gk only; base friction 2/3 of the design friction angle, "
-            "cohesion and passive resistance ignored (undrained: min(A' cu,d, 0.4 V)).",
-            st["body"]), Spacer(1, 5*mm)]
-
-    # ── 3. Settlement SLS ────────────────────────────────────────────────────
-    if analysis.get("s_total_mm") is not None:
-        story.append(_plain("3. Settlement Check — SLS  (EC7 §6.6)", st["h2"]))
-        sls        = verdict.settlement(analysis)
-        sls_str    = verdict.result_status(sls)
-        sls_colour = colors.HexColor(verdict.colour(sls))
-        s_c        = analysis.get("s_consolidation_mm")
-        sls_data = [
-            [_plain("Settlement Component", st["cell_bold"]),
-             _plain("Value (mm)", st["cell_bold"])],
-            [_plain("Immediate settlement s_i", st["cell"]),
-             _plain(f"{analysis.get('s_immediate_mm', '—')}", st["cell"])],
-            [_plain("Consolidation settlement s_c", st["cell"]),
-             _plain("Not calculated" if s_c is None else f"{s_c}", st["cell"])],
-            [_plain("Total settlement s_total", st["cell_bold"]),
-             _plain(f"{analysis['s_total_mm']:.1f}", st["cell_bold"])],
-            [_plain("SLS limit s_lim", st["cell"]),
-             _plain(f"{analysis['s_lim_mm']:.1f}", st["cell"])],
-            [_plain("SLS result", st["cell_bold"]),
-             _plain(sls_str, ParagraphStyle("sls", parent=st["cell_bold"], textColor=sls_colour))],
-        ]
-        if analysis.get("t_95_years") is not None:
-            sls_data += [[_plain(label, st["cell"]), _plain(f"{years:.1f} years", st["cell"])]
-                         for label, years in drainage_rows(analysis)]
-        sls_t = Table(sls_data, colWidths=[INNER_W*0.60, INNER_W*0.40])
-        sls_t.setStyle(TableStyle([
-            ("BACKGROUND",     (0,0),(-1,0), _LIGHT_BLUE),
-            ("TEXTCOLOR",      (0,0),(-1,0), _DARK_BLUE),
-            ("ROWBACKGROUNDS", (0,1),(-1,-1), [_WHITE, _GREY]),
-            ("BOX",            (0,0),(-1,-1), 0.5, _DARK_BLUE),
-            ("GRID",           (0,0),(-1,-1), 0.3, colors.grey),
-            ("VALIGN",         (0,0),(-1,-1), "MIDDLE"),
-            ("TOPPADDING",     (0,0),(-1,-1), 3),
-            ("BOTTOMPADDING",  (0,0),(-1,-1), 3),
-        ]))
-        story += [sls_t, Spacer(1, 5*mm)]
-
-    # ── 4. Verdict ───────────────────────────────────────────────────────────
-    story.append(_plain("4. Verdict", st["h2"]))
-    v_text, v_style, v_bg, v_line = _verdict_look(analysis)
-    v_data  = [[_plain(v_text, v_style)],
-               [_plain(f"ULS: {'PASS' if analysis.get('uls_passes') else 'FAIL'}"
-                           f"  |  SLS: {verdict.result_status(verdict.settlement(analysis))}",
-                           st["body"])]]
-    v_t = Table(v_data, colWidths=[INNER_W])
-    v_t.setStyle(TableStyle([
-        ("BACKGROUND",    (0,0),(-1,-1), v_bg),
-        ("BOX",           (0,0),(-1,-1), 1.5, v_line),
-        ("ALIGN",         (0,0),(-1,-1), "CENTER"),
-        ("TOPPADDING",    (0,0),(-1,-1), 8),
-        ("BOTTOMPADDING", (0,0),(-1,-1), 8),
-    ]))
-    story += [v_t]
-
-    # ── Warnings ─────────────────────────────────────────────────────────────
-    _calculation_record(story, st, analysis.get("calculation_basis"))
-    if analysis.get("warnings"):
-        story += [Spacer(1, 5*mm),
-                  _plain("Notes / Warnings", st["h2"])]
-        for w in analysis["warnings"]:
-            story.append(_plain(f"• {w}", st["body"]))
-
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
-
-
-# ============================================================
-#  Retaining wall report  (B-07)
-# ============================================================
-
-def generate_wall_report(
-    filepath    : str,
-    analysis    : dict,
-    project     : str = "Untitled Project",
-    job_ref     : str = "—",
-    calc_by     : str = "DesignApp",
-    checked_by  : str = "—",
-    client      : str = "",
-) -> None:
-    """
-    PDF calculation sheet for EC7 DA1 retaining wall ULS verification.
-
-    Sections:
-        1. Project header
-        2. Backfill / foundation soil + wall geometry
-        3. EC7 DA1 — sliding, overturning, bearing (Combination 1 & 2)
-        4. Base pressure distribution
-        5. Verdict stamp
-
-    :param filepath:  Output PDF file path.
-    :param analysis:  Result dict from api.run_wall_analysis().
-    :param project:   Project name for the header block.
-    :param job_ref:   Job reference number.
-    :param calc_by:   Initials of the person who performed the analysis.
-    :param checked_by: Initials of the checker.
-
-    Reference: EC7 EN 1997-1:2004 §9. Craig Ch.11. Bond & Harris Ch.14.
-    """
-    st  = _styles()
-    doc = SimpleDocTemplate(
-        filepath, pagesize=A4,
-        leftMargin=MARGIN, rightMargin=MARGIN,
-        topMargin=MARGIN,  bottomMargin=MARGIN,
-    )
-    story = []
-
-    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Retaining Wall", client=client)
-    story += [hdr, Spacer(1, 5*mm)]
-
-    # ── 1. Input Parameters ─────────────────────────────────────────────────
-    story.append(_plain("1. Input Parameters", st["h2"]))
-    def _row(lbl, val, unit=""):
-        return [_plain(lbl, st["cell_bold"]),
-                _plain(str(val), st["cell"]),
-                _plain(unit, st["cell"])]
-    inp_data = [
-        [_plain("Parameter", st["cell_bold"]),
-         _plain("Value",     st["cell_bold"]),
-         _plain("Unit",      st["cell_bold"])],
-        *(_row(*row) for row in wall_input_rows(analysis)),
-    ]
-    inp_t = Table(inp_data, colWidths=[INNER_W*0.50, INNER_W*0.30, INNER_W*0.20])
-    inp_t.setStyle(TableStyle([
-        ("BACKGROUND",     (0,0),(-1,0), _LIGHT_BLUE),
-        ("TEXTCOLOR",      (0,0),(-1,0), _DARK_BLUE),
-        ("ROWBACKGROUNDS", (0,1),(-1,-1), [_WHITE, _GREY]),
-        ("BOX",            (0,0),(-1,-1), 0.5, _DARK_BLUE),
-        ("GRID",           (0,0),(-1,-1), 0.3, colors.grey),
-        ("VALIGN",         (0,0),(-1,-1), "MIDDLE"),
-        ("TOPPADDING",     (0,0),(-1,-1), 3),
-        ("BOTTOMPADDING",  (0,0),(-1,-1), 3),
-    ]))
-    story += [inp_t, Spacer(1, 5*mm)]
-
-    # ── 2. EC7 DA1 Combination Table ─────────────────────────────────────────
-    story.append(_plain(
-        "2. EC7 DA1 ULS Verification — Sliding, Overturning & Bearing  (§9)",
-        st["h2"]))
-    da1_hdr = [_plain(h, st["cell_bold"]) for h in [
-        "Comb", "Ka", "Pa (kN/m)",
-        "Slide FoS_d", "Slide",
-        "Overt FoS_d", "Overt",
-        "Bear η", "Bear",
-        "Overall",
-    ]]
-    da1_rows = [da1_hdr]
-    for c in [analysis["comb1"], analysis["comb2"]]:
-        sl = c["sliding"];  ov = c["overturn"];  br = c["bearing"]
-        da1_rows.append([
-            _plain(c["label"],              st["cell"]),
-            _plain(ka_text(c),              st["cell"]),
-            _plain(f"{c['Pa']:.1f}",        st["cell"]),
-            _plain(f"{sl['fos_d']:.3f}",    st["cell_bold"]),
-            _result(sl["passes"], st, "✓✗"),
-            _plain(f"{ov['fos_d']:.3f}",    st["cell_bold"]),
-            _result(ov["passes"], st, "✓✗"),
-            _plain(use_text(br["utilisation"]), st["cell_bold"]),
-            _result(br["passes"], st, "✓✗"),
-            _result(c["passes"], st),
-        ])
-    cws = [INNER_W*w for w in [.10, .09, .10, .11, .09, .11, .09, .10, .09, .12]]
-    da1_t = Table(da1_rows, colWidths=cws)
-    style_cmds = [
-        ("BACKGROUND",   (0,0),(-1,0), _LIGHT_BLUE),
-        ("TEXTCOLOR",    (0,0),(-1,0), _DARK_BLUE),
-        ("BACKGROUND",   (0,1),(-1,1), _GREY),
-        ("BACKGROUND",   (0,2),(-1,2), _WHITE),
-        ("BOX",          (0,0),(-1,-1), 0.5, _DARK_BLUE),
-        ("GRID",         (0,0),(-1,-1), 0.3, colors.grey),
-        ("VALIGN",       (0,0),(-1,-1), "MIDDLE"),
-        ("TOPPADDING",   (0,0),(-1,-1), 3),
-        ("BOTTOMPADDING",(0,0),(-1,-1), 3),
-    ]
-    da1_t.setStyle(TableStyle(style_cmds))
-    story += [da1_t, Spacer(1, 5*mm)]
-    design = (analysis.get("stem") or {}).get("design") or {}
-    if design:
-        story += [_plain("Stem base, factored design actions: " + "  |  ".join(
-            f"{analysis[key]['label']}: M_Ed = {d['M_Ed']} kN·m/m, V_Ed = {d['V_Ed']} kN/m"
-            for key, d in design.items()), st["body"]), Spacer(1, 4*mm)]
-
-    # ── 3. Verdict ───────────────────────────────────────────────────────────
-    story.append(_plain("3. Verdict", st["h2"]))
-    v_text, v_style, v_bg, v_line = _verdict_look(analysis)
-    gov     = max((analysis["comb1"], analysis["comb2"]), key=lambda c: max(
-        1.0 / max(c["sliding"]["fos_d"], 1e-9), c["bearing"]["utilisation"]))
-    detail  = (f"Governing combination: {gov['label']}  |  "
-               f"Sliding FoS_d = {gov['sliding']['fos_d']:.3f}  |  "
-               f"Bearing η = {use_text(gov['bearing']['utilisation'])}")
-    v_data  = [[_plain(v_text, v_style)],
-               [_plain(detail, st["body"])]]
-    v_t = Table(v_data, colWidths=[INNER_W])
-    v_t.setStyle(TableStyle([
-        ("BACKGROUND",    (0,0),(-1,-1), v_bg),
-        ("BOX",           (0,0),(-1,-1), 1.5, v_line),
-        ("ALIGN",         (0,0),(-1,-1), "CENTER"),
-        ("TOPPADDING",    (0,0),(-1,-1), 8),
-        ("BOTTOMPADDING", (0,0),(-1,-1), 8),
-    ]))
-    story += [v_t]
-
-    _calculation_record(story, st, analysis.get("calculation_basis"))
-    if analysis.get("warnings"):
-        story += [Spacer(1, 5*mm),
-                  _plain("Notes / Warnings", st["h2"])]
-        for w in analysis["warnings"]:
-            story.append(_plain(f"• {w}", st["body"]))
-
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
-
-
-def generate_sheet_pile_report(
-    filepath    : str,
-    analysis    : dict,
-    project     : str = "Untitled Project",
-    job_ref     : str = "—",
-    calc_by     : str = "DesignApp",
-    checked_by  : str = "—",
-    client      : str = "",
-) -> None:
-    """
-    Standalone PDF calculation sheet for sheet pile analysis.
-    """
-    st = _styles()
-    today = date.today().strftime("%d %b %Y")
-    _generate_sheet_pile_section(
-        filepath, analysis, project, job_ref, calc_by, checked_by, st, today, client
-    )
-
-
-def generate_pile_report(
-    filepath    : str,
-    analysis    : dict,
-    project     : str = "Untitled Project",
-    job_ref     : str = "—",
-    calc_by     : str = "DesignApp",
-    checked_by  : str = "—",
-    client      : str = "",
-) -> None:
-    """
-    Stamped A4 PDF calculation sheet for EC7 §7 axial pile capacity (DA1).
-    """
-    st = _styles()
-    doc = SimpleDocTemplate(
-        filepath, pagesize=A4,
-        leftMargin=MARGIN, rightMargin=MARGIN,
-        topMargin=MARGIN, bottomMargin=MARGIN,
-    )
-    story: list = []
-
-    story.append(_header_table(project, job_ref, calc_by, checked_by, st, "Axial Pile Capacity", client=client))
-    story.append(Spacer(1, 4 * mm))
-    story.append(_plain("Axial Pile Capacity — EC7 §7 DA1 Verification", st["title"]))
-    story.append(HRFlowable(width=INNER_W, thickness=1.0, color=_DARK_BLUE))
-    story.append(Spacer(1, 3 * mm))
-
-    pile = analysis.get("pile", {})
-    p_rows = [
-        [_plain("Parameter", st["cell_bold"]),
-         _plain("Value", st["cell_bold"]),
-         _plain("Unit", st["cell_bold"])],
-        [_plain("Pile type / Material", st["cell"]),
-         _plain(f"{pile.get('pile_type', '—')} / {pile.get('material', '—')}", st["cell"]),
-         _plain("—", st["cell"])],
-        [_plain("Diameter D / Length L", st["cell"]),
-         _plain(f"{pile.get('diameter', '—')} / {pile.get('length', '—')}", st["cell"]),
-         _plain("m", st["cell"])],
-        [_plain("Base area A_b / Perimeter p", st["cell"]),
-         _plain(f"{pile.get('area_base', '—')} / {pile.get('perimeter', '—')}", st["cell"]),
-         _plain("m² / m", st["cell"])],
-        [_plain("Self-weight / Slenderness L/D", st["cell"]),
-         _plain(f"{pile.get('self_weight', '—')} kN / {pile.get('slenderness', '—')}", st["cell"]),
-         _plain("—", st["cell"])],
-        [_plain("Groundwater depth z_w", st["cell"]),
-         _plain("none entered" if analysis.get("z_w") is None else f"{analysis['z_w']}", st["cell"]),
-         _plain("m", st["cell"])],
-        [_plain("Model factor on resistance", st["cell"]),
-         _plain("not given (1.0 used)" if analysis.get("model_factor") is None else f"{analysis['model_factor']}", st["cell"]),
-         _plain("—", st["cell"])],
-        [_plain("Characteristic R_b,k / R_s,k / R_c,k", st["cell_bold"]),
-         _plain(
-             f"{analysis.get('R_b_k', '—')} / {analysis.get('R_s_k', '—')} / {analysis.get('R_c_k', '—')}",
-             st["cell_bold"],
-         ),
-         _plain("kN", st["cell"])],
-    ]
-    p_tbl = Table(p_rows, colWidths=[INNER_W * 0.48, INNER_W * 0.36, INNER_W * 0.16])
-    p_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), _LIGHT_BLUE),
-        ("TEXTCOLOR", (0, 0), (-1, 0), _DARK_BLUE),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
         ("BOX", (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("GRID", (0, 0), (-1, -1), 0.3, _MID_BLUE),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
-    story += [p_tbl, Spacer(1, 3 * mm)]
-
-    # Layer shaft breakdown
-    layers = analysis.get("layer_results", [])
-    if layers:
-        story.append(_plain("Soil Strata & Shaft Resistance Breakdown", st["h2"]))
-        l_rows = [[
-            _plain(h, st["cell_bold"])
-            for h in ["Layer", "Type", "Depth (m)", "σ'_v,mid (kPa)", "q_s,k (kPa)", "A_s (m²)", "R_s,k (kN)"]
-        ]]
-        for lr in layers:
-            l_rows.append([
-                _plain(str(lr.get("label", "—")), st["cell"]),
-                _plain(str(lr.get("soil_type", "—")), st["cell"]),
-                _plain(f"{lr.get('z_top', 0):.1f}–{lr.get('z_bot', 0):.1f}", st["cell"]),
-                _plain(f"{lr.get('sigma_v_mid', 0):.1f}", st["cell"]),
-                _plain(f"{lr.get('q_s_k', 0):.2f}", st["cell"]),
-                _plain(f"{lr.get('A_s', 0):.2f}", st["cell"]),
-                _plain(f"{lr.get('R_s_k', 0):.1f}", st["cell"]),
-            ])
-        l_tbl = Table(
-            l_rows,
-            colWidths=[INNER_W * w for w in (0.20, 0.10, 0.14, 0.15, 0.14, 0.13, 0.14)],
-        )
-        l_tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), _LIGHT_BLUE),
-            ("TEXTCOLOR", (0, 0), (-1, 0), _DARK_BLUE),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
-            ("BOX", (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-            ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
-            ("TOPPADDING", (0, 0), (-1, -1), 2.5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
-        ]))
-        story += [l_tbl, Spacer(1, 3 * mm)]
-
-    # DA1 combinations table
-    story.append(_plain("EC7 Design Approach 1 (DA1) ULS Checks", st["h2"]))
-    c_rows = [[
-        _plain(h, st["cell_bold"])
-        for h in ["Comb", "γ_b / γ_s", "F_c,d (kN)", "R_b,d (kN)", "R_s,d (kN)", "R_c,d (kN)", "η", "Status"]
-    ]]
-    for key in ("comb1", "comb2"):
-        c = analysis.get(key, {})
-        c_pass = bool(c.get("passes", False))
-        c_rows.append([
-            _plain(str(c.get("label", key.upper())), st["cell_bold"]),
-            _plain(f"{c.get('gamma_b', '—')} / {c.get('gamma_s', '—')}", st["cell"]),
-            _plain(f"{c.get('F_c_d', '—')}", st["cell"]),
-            _plain(f"{c.get('R_b_d', '—')}", st["cell"]),
-            _plain(f"{c.get('R_s_d', '—')}", st["cell"]),
-            _plain(f"{c.get('R_c_d', '—')}", st["cell"]),
-            _plain(f"{c.get('utilisation', '—')}", st["cell"]),
-            _result(c_pass, st),
-        ])
-    c_tbl = Table(
-        c_rows,
-        colWidths=[INNER_W * w for w in (0.13, 0.13, 0.13, 0.13, 0.13, 0.13, 0.11, 0.11)],
-    )
-    c_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), _LIGHT_BLUE),
-        ("TEXTCOLOR", (0, 0), (-1, 0), _DARK_BLUE),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
-        ("BOX", (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-    ]))
-    story += [c_tbl, Spacer(1, 3 * mm)]
-
-    # Embedded pile figure
-    try:
-        from exporters.plot_pile import plot_pile_capacity
-        fig = plot_pile_capacity(analysis)
-        story.append(_figure(fig, 140))
-        story.append(Spacer(1, 3 * mm))
-    except Exception:
-        pass
-
-    v_text, v_style, v_bg, v_line = _verdict_look(analysis)
-    v_t = Table([[_plain(v_text, v_style)]], colWidths=[INNER_W])
-    v_t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), v_bg),
-        ("BOX", (0, 0), (-1, -1), 1.5, v_line),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-    ]))
-    story.append(v_t)
-
-    _calculation_record(story, st, analysis.get("calculation_basis"))
-    if analysis.get("warnings"):
-        story.append(Spacer(1, 2 * mm))
-        story.append(_plain("Notes / Warnings", st["h2"]))
-        for w in analysis["warnings"]:
-            story.append(_plain(f"• {w}", st["body"]))
-
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
+    return drawn
 
 
-# ============================================================
-#  Unified project report  (Sprint 12)
-# ============================================================
+def _sheet(analysis, header) -> list:
+    """One calculation sheet as ReportLab parts."""
+    parts = [_heading(content.title(analysis), **header)]
+    for block in content.blocks(analysis):
+        if isinstance(block, content.Picture):
+            try:
+                parts += [_figure(block.draw(analysis)), Spacer(1, 3*mm)]
+            except Exception as exc:        # the numbers are still worth printing, but the gap must show
+                parts.append(_plain(f"Drawing not available: {exc}", _BODY))
+        else:
+            parts.append({content.Heading: lambda b: _plain(b.text, _H2), content.Text: lambda b: _plain(b.text, _BODY),
+                          content.Table: _table, content.Stamp: _stamp}[type(block)](block))
+    return parts
 
-def generate_project_report(
-    analyses  : list,
-    out_path  : str,
-    project   : str = "DesignApp Project",
-    job_ref   : str = "—",
-    calc_by   : str = "DesignApp",
-    checked_by: str = "—",
-    client      : str = "",
-) -> None:
-    """
-    Unified multi-section PDF combining every completed analysis.
 
-    Structure
-    ---------
-    Page 1:  Cover page — project title, job ref, date, engineer stamps,
-             summary table (analysis type, key result, PASS/FAIL).
-    Page 2+: One calculation section per analysis, in order:
-             slope → foundation → retaining wall → sheet pile.
-             Each section opens with a divider page showing the section title,
-             followed by the full individual calculation sheet.
+def _page(canvas, doc):
+    """Warning at the top and number at the bottom of every page."""
+    canvas.saveState()
+    canvas.setFont("Helvetica-Bold", 8.5)
+    canvas.setFillColor(colors.HexColor(verdict.COLOUR[verdict.FAIL]))
+    canvas.drawCentredString(PAGE_W/2, PAGE_H - 11*mm, AI_LABEL)
+    canvas.setFont("Helvetica", 8)
+    canvas.setFillColor(colors.black)
+    canvas.drawCentredString(PAGE_W/2, 11*mm, f"Page {canvas.getPageNumber()}")
+    canvas.restoreState()
 
-    Section routing
-    ---------------
-    Each dict in `analyses` must contain the key ``analysis_type``:
-        'slope'       → generate_slope_report()  (requires extra rebuild)
-        'foundation'  → generate_foundation_report()
-        'wall'        → generate_wall_report()
-        'sheet_pile'  → inline sheet-pile section (no separate generator yet)
-    Unknown types are included as a minimal text section.
 
-    Page numbers
-    ------------
-    Sequential Arabic numerals starting at 1, centred in the footer,
-    via ReportLab's onPage callback.
+def _write(path, parts, project):
+    SimpleDocTemplate(str(path), pagesize=A4, leftMargin=MARGIN, rightMargin=MARGIN, topMargin=MARGIN, bottomMargin=MARGIN,
+                      title=printable(project)).build(parts, onFirstPage=_page, onLaterPages=_page)
 
-    :param analyses:   List of result dicts from any run_*_analysis().
-    :param out_path:   Output PDF path.
-    :param project:    Project name for header/cover.
-    :param job_ref:    Job reference.
-    :param calc_by:    Initials of engineer.
-    :param checked_by: Initials of checker.
-    :param client:     Client or site, on the cover and in each header.
 
-    References
-    ----------
-    EC7 EN 1997-1:2004, §11 (calculation sheet requirements).
-    """
-    import tempfile, os
-    st    = _styles()
-    today = date.today().strftime("%d %b %Y")
+def write_report(path, analysis: dict, **header) -> None:
+    """Calculation sheet for one result. header: project, job_ref, calc_by, checked_by, client."""
+    _write(path, _sheet(analysis, header), header.get("project", ""))
 
-    # ── Helpers ───────────────────────────────────────────────────────────────
 
-    def _section_divider(story: list, section_title: str, section_num: int) -> None:
-        """Insert a bold section divider paragraph."""
-        story += [
-            Spacer(1, 6 * mm),
-            HRFlowable(width=INNER_W, thickness=1.5, color=_DARK_BLUE),
-            Spacer(1, 3 * mm),
-        ]
-        story.append(_plain(
-            f"Section {section_num} — {section_title}", st["title"]
-        ))
-        story += [Spacer(1, 3 * mm),
-                  HRFlowable(width=INNER_W, thickness=0.5, color=_MID_BLUE),
-                  Spacer(1, 4 * mm)]
-
-    def _analysis_label(a: dict) -> str:
-        at = a.get("analysis_type", "unknown")
-        return {
-            "slope":       "Slope Stability",
-            "foundation":  "Foundation Bearing Capacity",
-            "wall":        "Retaining Wall",
-            "pile":        "Axial Pile Capacity",
-            "sheet_pile":  "Sheet Pile",
-        }.get(at, at.replace("_", " ").title())
-
-    def _key_result(a: dict) -> str:
-        at = a.get("analysis_type", "")
-        if at == "slope":
-            fos = (a.get("comb2") or {}).get("fos_d") or (a.get("comb1") or {}).get("fos_d")
-            return f"FoS_d = {fos:.3f}" if fos else "—"
-        if at == "foundation":
-            util = (a.get("comb2") or {}).get("utilisation")
-            return f"η = {use_text(util)}" if util is not None else "—"
-        if at == "wall":
-            sl = ((a.get("comb2") or {}).get("sliding") or {}).get("fos_d")
-            return f"Sliding FoS_d = {sl:.3f}" if sl is not None else "—"
-        if at == "pile":
-            gov_k = "comb2" if a.get("governing") == "DA1-C2" else "comb1"
-            util = (a.get(gov_k) or {}).get("utilisation")
-            return f"R_c,k = {a.get('R_c_k', 0):.0f} kN, η = {util:.3f}" if util is not None else "—"
-        if at == "sheet_pile":
-            d = a.get("d_design")
-            return f"d_design = {d:.3f} m" if d is not None else "—"
-        return "—"
-
-    # ── Build individual PDFs in temp files ───────────────────────────────────
-    section_files: list[tuple[str, str]] = []   # (label, tmp_path)
-
-    for a in analyses:
-        at  = a.get("analysis_type", "unknown")
-        lbl = _analysis_label(a)
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tf:
-            tmp = tf.name
+def write_project_report(path, analyses: list, **header) -> None:
+    """Cover with a summary, then one calculation sheet per result. Nothing is written if a sheet fails."""
+    project = header.get("project") or "Untitled Project"
+    summary, sheets = [], []
+    for number, analysis in enumerate(analyses, 1):
+        name = content.title(analysis)
+        status = verdict.result_status(analysis)
+        result = "See separate checks" if analysis["analysis_type"] == "slope" and status == verdict.PASS else \
+            content.Check(status, status)
         try:
-            if at == "slope":
-                # Slope requires rebuilding model objects — delegate to api
-                from api import export_pdf as _export_slope_pdf
-                _export_slope_pdf(a, tmp, project=project, job_ref=job_ref,
-                                  calc_by=calc_by, checked_by=checked_by,
-                                     client=client)
-            elif at == "foundation":
-                generate_foundation_report(tmp, a, project=project,
-                                           job_ref=job_ref, calc_by=calc_by,
-                                           checked_by=checked_by,
-                                     client=client)
-            elif at == "wall":
-                generate_wall_report(tmp, a, project=project, job_ref=job_ref,
-                                     calc_by=calc_by, checked_by=checked_by,
-                                     client=client)
-            elif at == "pile":
-                generate_pile_report(tmp, a, project=project, job_ref=job_ref,
-                                     calc_by=calc_by, checked_by=checked_by,
-                                     client=client)
-            elif at == "sheet_pile":
-                _generate_sheet_pile_section(tmp, a, project, job_ref,
-                                             calc_by, checked_by, st, today, client)
-            else:
-                _generate_unknown_section(tmp, a, lbl, st, today)
-            section_files.append((lbl, tmp))
+            summary.append((str(number), name, content.key_result(analysis), result))
+            sheets += [PageBreak(), *_sheet(analysis, header)]
         except Exception as exc:
-            # Write an error page rather than failing the whole report
-            _generate_error_section(tmp, lbl, str(exc), st, today)
-            section_files.append((lbl, tmp))
-
-    # ── Assemble cover + TOC + all sections ──────────────────────────────────
-    story: list = []
-
-    # Cover page
-    story += [
-        Spacer(1, 20 * mm),
-        _plain("GEOTECHNICAL CALCULATION REPORT", st["title"]),
-        HRFlowable(width=INNER_W, thickness=2, color=_DARK_BLUE),
-        Spacer(1, 8 * mm),
-        _plain(project, ParagraphStyle(
-            "cover_proj", parent=getSampleStyleSheet()["Normal"],
-            fontSize=13, textColor=_MID_BLUE, fontName="DejaVuSans-Bold",
-        )),
-        Spacer(1, 4 * mm),
+            raise ValueError(f'The part "{name}" could not be written, so no report was saved. '
+                             f"Run that analysis again. ({type(exc).__name__}: {exc})") from exc
+    parts = [
+        Spacer(1, 20*mm), _plain("GEOTECHNICAL CALCULATION REPORT", _TITLE), HRFlowable(width=INNER_W, thickness=2, color=_DARK_BLUE),
+        Spacer(1, 8*mm), _plain(project, _PROJECT), Spacer(1, 4*mm),
+        _table(content.Table((.3, .7), [
+            ("Job reference:", header.get("job_ref") or "—"), ("Client / Site:", header.get("client") or "—"), ("Date:", _today()),
+            ("Prepared by:", header.get("calc_by") or "—"), ("Checked by:", header.get("checked_by") or "—"),
+            ("Analyses:", str(len(analyses)))])),
+        _plain("Analysis Summary", _H2),
+        _table(content.Table((.06, .36, .34, .24), [("#", "Analysis Type", "Key Result", "Status"), *summary])),
+        _plain("Numerical checks only, not design approval. Review the recorded basis, factors and warnings "
+               "in each section. A project factor set does not certify national compliance. "
+               "A slope seismic screen is not a TBDY 2018 approval.", _BODY),
     ]
-    meta_data = [
-        ["Job reference:", job_ref or "—"],
-        ["Client / Site:", client or "—"],
-        ["Date:",          today],
-        ["Prepared by:",   calc_by or "—"],
-        ["Checked by:",    checked_by or "—"],
-        ["Analyses:",      str(len(analyses))],
-    ]
-    meta_data = [[label, _plain(value, st["body"])] for label, value in meta_data]
-    meta_t = Table(meta_data, colWidths=[INNER_W * 0.30, INNER_W * 0.70])
-    meta_t.setStyle(TableStyle([
-        ("BACKGROUND",   (0, 0), (0, -1), _LIGHT_BLUE),
-        ("FONTNAME",     (0, 0), (-1, -1), "DejaVuSans"),
-        ("FONTNAME",     (0, 0), (0, -1), "DejaVuSans-Bold"),
-        ("FONTSIZE",     (0, 0), (-1, -1), 9),
-        ("BOX",          (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID",         (0, 0), (-1, -1), 0.3, colors.grey),
-        ("VALIGN",       (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING",   (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING",(0, 0), (-1, -1), 4),
-    ]))
-    story += [meta_t, Spacer(1, 10 * mm)]
-
-    # Summary table on cover
-    story.append(_plain("Analysis Summary", st["h2"]))
-    sum_hdr = [_plain(h, st["cell_bold"]) for h in
-               ["#", "Analysis Type", "Key Result", "Status"]]
-    sum_rows = [sum_hdr]
-    for i, a in enumerate(analyses, 1):
-        status = verdict.result_status(a)
-        s_col  = colors.HexColor(verdict.COLOUR[status])
-        if a.get("analysis_type") == "slope" and status == verdict.PASS:
-            status = "See separate checks"
-            s_col = _DARK_BLUE
-        sum_rows.append([
-            _plain(str(i),            st["cell"]),
-            _plain(_analysis_label(a), st["cell"]),
-            _plain(_key_result(a),     st["cell"]),
-            _plain(status,             ParagraphStyle(
-                f"s{i}", parent=st["cell_bold"], textColor=s_col,
-            )),
-        ])
-    sum_t = Table(sum_rows, colWidths=[INNER_W * 0.06, INNER_W * 0.36,
-                                       INNER_W * 0.34, INNER_W * 0.24])
-    sum_t.setStyle(TableStyle([
-        ("BACKGROUND",     (0, 0), (-1, 0), _LIGHT_BLUE),
-        ("TEXTCOLOR",      (0, 0), (-1, 0), _DARK_BLUE),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [_WHITE, _GREY]),
-        ("BOX",            (0, 0), (-1, -1), 0.5, _DARK_BLUE),
-        ("GRID",           (0, 0), (-1, -1), 0.3, colors.grey),
-        ("VALIGN",         (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING",     (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING",  (0, 0), (-1, -1), 3),
-    ]))
-    story += [sum_t, Spacer(1, 8 * mm)]
-
-    story.append(_plain(
-        "Numerical checks only, not design approval. Review the recorded basis, factors and warnings "
-        "in each section. A project factor set does not certify national compliance. "
-        "A slope seismic screen is not a TBDY 2018 approval.",
-        st["body"],
-    ))
-
-    # ── Render cover to a temp PDF ────────────────────────────────────────────
-    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tf:
-        cover_path = tf.name
-
-    # Page-number callback
-    class _PageNumCanvas:
-        """Minimal onPage canvas shim — page numbers in footer."""
-        pass  # ReportLab SimpleDocTemplate handles via canvasmaker
-
-    doc = SimpleDocTemplate(
-        cover_path, pagesize=A4,
-        leftMargin=MARGIN, rightMargin=MARGIN,
-        topMargin=MARGIN, bottomMargin=MARGIN + 8 * mm,
-    )
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
-
-    # ── Merge PDFs ────────────────────────────────────────────────────────────
-    try:
-        import pypdf
-        writer = pypdf.PdfWriter()
-
-        for src in [cover_path] + [p for _, p in section_files]:
-            if os.path.exists(src) and os.path.getsize(src) > 100:
-                reader = pypdf.PdfReader(src)
-                for page in reader.pages:
-                    writer.add_page(page)
-
-        # Sequential page numbers via /Contents manipulation is complex;
-        # write as-is (cover already has its own pages, sections theirs).
-        with open(out_path, "wb") as out_f:
-            writer.write(out_f)
-
-    except ImportError as _pypdf_err:
-        # B-13 FIX: fail loudly rather than silently producing a cover-only PDF.
-        # pypdf is a hard dependency for generate_project_report(); without it
-        # the caller would receive a truncated document with no warning.
-        raise ImportError(
-            "generate_project_report() requires 'pypdf'. "
-            "Install it with:  pip install pypdf  |  "
-            f"Original error: {_pypdf_err}"
-        ) from _pypdf_err
-
-    # ── Cleanup temp files ────────────────────────────────────────────────────
-    for tmp in [cover_path] + [p for _, p in section_files]:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-
-
-def _generate_sheet_pile_section(
-    out_path: str, a: dict,
-    project: str, job_ref: str, calc_by: str, checked_by: str,
-    st: dict, today: str, client: str = "",
-) -> None:
-    """
-    Minimal one-page PDF for a sheet pile analysis result.
-
-    Used by generate_project_report() when analysis_type == 'sheet_pile'.
-    A full standalone report will be added in Sprint 13.
-
-    Reference: EC7 §9.7.4; Blum (1931).
-    """
-    doc = SimpleDocTemplate(
-        out_path, pagesize=A4,
-        leftMargin=MARGIN, rightMargin=MARGIN,
-        topMargin=MARGIN, bottomMargin=MARGIN,
-    )
-    story = []
-
-    hdr = _header_table(project, job_ref, calc_by, checked_by, st, "Sheet Pile", client=client)
-    story += [hdr, Spacer(1, 5*mm)]
-    story.append(_plain(f"{'Cantilever' if is_cantilever(a) else 'Free-Earth Support'} — EC7 DA1 Results", st["h2"]))
-
-    w   = a.get("wall", {})
-    def _row(lbl, val, unit=""):
-        return [_plain(lbl, st["cell_bold"]),
-                _plain(str(val), st["cell"]),
-                _plain(unit, st["cell"])]
-
-    rows = [
-        [_plain("Parameter", st["cell_bold"]),
-         _plain("Value",     st["cell_bold"]),
-         _plain("Unit",      st["cell_bold"])],
-        _row("Retained height h",        f"{w.get('h_retained','—'):.2f}" if isinstance(w.get('h_retained'), float) else str(w.get('h_retained','—')), "m"),
-        _row("Design embedment d_design", f"{a.get('d_design','—'):.4f}" if isinstance(a.get('d_design'), float) else str(a.get('d_design','—')), "m"),
-        _row("  including over-dig allowance", f"{w.get('overdig', 0):.2f}", "m"),
-        *(_row(*r) for r in water_rows(a)),
-        _row("γ_G / γ_Q / γ_φ  C1; C2", "; ".join(
-            f"{c.get('gamma_G', '—')} / {c.get('gamma_Q', '—')} / {c.get('gamma_phi', '—')}"
-            for c in (a.get("comb1", {}), a.get("comb2", {})))),
-        *(_row(*r) for r in support_rows(a)),
-        _row("Max bending moment M_max",  f"{a.get('M_max_design','—'):.3f}" if isinstance(a.get('M_max_design'), float) else str(a.get('M_max_design','—')), "kN·m/m"),
-        _row(f"Depth of M_max below {moment_level(a)}", f"{a.get('z_Mmax_design','—'):.4f}" if isinstance(a.get('z_Mmax_design'), float) else str(a.get('z_Mmax_design','—')), "m"),
-        _row("Depth set by",              a.get("governing_combination") or a.get("governing","—")),
-        _row("Ka_k / Kp_k",              f"{a.get('Ka_k','—'):.4f} / {a.get('Kp_k','—'):.4f}" if isinstance(a.get('Ka_k'), float) else "—"),
-    ]
-    tbl = Table(rows, colWidths=[INNER_W*0.50, INNER_W*0.30, INNER_W*0.20])
-    tbl.setStyle(TableStyle([
-        ("BACKGROUND",     (0,0),(-1,0), _LIGHT_BLUE),
-        ("TEXTCOLOR",      (0,0),(-1,0), _DARK_BLUE),
-        ("ROWBACKGROUNDS", (0,1),(-1,-1), [_WHITE, _GREY]),
-        ("BOX",            (0,0),(-1,-1), 0.5, _DARK_BLUE),
-        ("GRID",           (0,0),(-1,-1), 0.3, colors.grey),
-        ("VALIGN",         (0,0),(-1,-1), "MIDDLE"),
-        ("TOPPADDING",     (0,0),(-1,-1), 3),
-        ("BOTTOMPADDING",  (0,0),(-1,-1), 3),
-    ]))
-    story += [tbl, Spacer(1, 4*mm)]
-
-    # Embedded sheet pile figure
-    try:
-        from exporters.plot_sheet_pile import plot_sheet_pile
-        fig = plot_sheet_pile(a)
-        story.append(_figure(fig, 140))
-        story.append(Spacer(1, 3 * mm))
-    except Exception:
-        pass
-
-    v_text, v_style, v_bg, v_line = _verdict_look(a)
-    v_t = Table([[_plain(v_text, v_style)]], colWidths=[INNER_W])
-    v_t.setStyle(TableStyle([
-        ("BACKGROUND",    (0,0),(-1,-1), v_bg),
-        ("BOX",           (0,0),(-1,-1), 1.5, v_line),
-        ("ALIGN",         (0,0),(-1,-1), "CENTER"),
-        ("TOPPADDING",    (0,0),(-1,-1), 8),
-        ("BOTTOMPADDING", (0,0),(-1,-1), 8),
-    ]))
-    story.append(v_t)
-    _calculation_record(story, st, a.get("calculation_basis"))
-    if a.get("warnings"):
-        story += [Spacer(1, 3*mm), _plain("Notes / Warnings", st["h2"])]
-        story += [_plain(f"• {w}", st["body"]) for w in a["warnings"]]
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
-
-
-def _generate_unknown_section(
-    out_path: str, a: dict, label: str, st: dict, today: str
-) -> None:
-    """Fallback one-page section for unrecognised analysis_type."""
-    doc = SimpleDocTemplate(out_path, pagesize=A4,
-                            leftMargin=MARGIN, rightMargin=MARGIN,
-                            topMargin=MARGIN, bottomMargin=MARGIN)
-    story = [
-        _plain(f"{label} — Analysis Results", st["h2"]),
-        Spacer(1, 5*mm),
-        _plain(f"Date: {today} | Type: {a.get('analysis_type','?')}", st["body"]),
-        Spacer(1, 3*mm),
-        _plain("Full calculation sheet not available for this analysis type.",
-                  st["body"]),
-    ]
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
-
-
-def _generate_error_section(
-    out_path: str, label: str, error_msg: str, st: dict, today: str
-) -> None:
-    """One-page error section when a section render fails."""
-    doc = SimpleDocTemplate(out_path, pagesize=A4,
-                            leftMargin=MARGIN, rightMargin=MARGIN,
-                            topMargin=MARGIN, bottomMargin=MARGIN)
-    story = [
-        _plain(f"{label} — Render Error", st["h2"]),
-        Spacer(1, 5*mm),
-        _plain(f"Date: {today}", st["body"]),
-        Spacer(1, 3*mm),
-        _plain(f"Error: {error_msg}", st["mono"]),
-    ]
-    doc.build(story, onFirstPage=_ai_label, onLaterPages=_ai_label)
+    _write(path, parts + sheets, project)

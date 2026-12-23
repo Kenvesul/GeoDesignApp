@@ -1,5 +1,3 @@
-import os
-import tempfile
 
 import pytest
 
@@ -70,16 +68,16 @@ def test_dashboard_updates_analysis_card():
 def test_slope_page_build_payload_includes_search_zone():
     _qapp()
     page = SlopePage()
-    page.xc_min_field.setText("0.0")
-    page.xc_max_field.setText("9.0")
-    page.yc_min_field.setText("4.5")
-    page.yc_max_field.setText("9.0")
-    page.r_min_field.setText("2.0")
-    page.r_max_field.setText("10.0")
-    page.n_cx_field.setText("16")
-    page.n_cy_field.setText("14")
-    page.n_r_field.setText("7")
-    page.num_slices_field.setText("24")
+    page.fields["xc_min"].setText("0.0")
+    page.fields["xc_max"].setText("9.0")
+    page.fields["yc_min"].setText("4.5")
+    page.fields["yc_max"].setText("9.0")
+    page.fields["r_min"].setText("2.0")
+    page.fields["r_max"].setText("10.0")
+    page.fields["n_cx"].setText("16")
+    page.fields["n_cy"].setText("14")
+    page.fields["n_r"].setText("7")
+    page.fields["num_slices"].setText("24")
 
     payload = page._build_payload()
 
@@ -115,17 +113,17 @@ def test_slope_page_surfaces_boundary_warning():
     })
 
     assert "near the search boundary" in page.warning_label.text()
-    assert "1.65" in page.crosscheck_label.text()
+    assert "1.65" in page.values["crosscheck"].text()
 
 
 def test_slope_page_layered_phreatic_and_tbdy2018_payload():
     _qapp()
     page = SlopePage()
-    page.soil_model_combo.setCurrentIndex(1)  # layered
-    page.water_mode_combo.setCurrentIndex(1)  # phreatic
-    page.surcharge_field.setText("25.0")
-    page.seismic_grp.setChecked(True)
-    page.kh_field.setText("0.12")
+    page.choices["soil_model"].setCurrentIndex(1)  # layered
+    page.choices["water_mode"].setCurrentIndex(1)  # phreatic
+    page.fields["surcharge_kpa"].setText("25.0")
+    page.flags["tbdy2018_enabled"].setChecked(True)
+    page.fields["kh"].setText("0.12")
 
     payload = page._build_payload()
     assert "stratigraphy" in payload and len(payload["stratigraphy"]) >= 2
@@ -138,10 +136,10 @@ def test_slope_page_layered_phreatic_and_tbdy2018_payload():
 def test_slope_page_crack_and_noncircular_check():
     page = SlopePage()
     assert page._build_payload()["noncircular"] is False and "crack_depth" not in page._build_payload()
-    page.crack_depth_field.setText("1.2")
-    page.crack_water_field.setText("0.5")
-    page.c_field.setText("5")
-    page.noncircular_check.setChecked(True)
+    page.fields["crack_depth"].setText("1.2")
+    page.fields["crack_water"].setText("0.5")
+    page.fields["c_k"].setText("5")
+    page.flags["noncircular"].setChecked(True)
     payload = page._build_payload()
     assert (payload["crack_depth"], payload["crack_water"], payload["noncircular"]) == (1.2, .5, True)
 
@@ -150,14 +148,14 @@ def test_slope_page_crack_and_noncircular_check():
     assert copy._build_payload() == payload
     result = page._run_request(payload)
     page._on_result(dict(result))
-    assert f"non-circ={result['methods']['noncircular_spencer']['fos']}" in page.fos_label.text()
-    assert page.method_label.text() == "Spencer, non-circular"
-    page.noncircular_check.setChecked(False)
+    assert f"non-circ={result['methods']['noncircular_spencer']['fos']}" in page.values["fos"].text()
+    assert page.values["method"].text() == "Spencer, non-circular"
+    page.flags["noncircular"].setChecked(False)
     assert page.last_result is None                   # a changed input clears the old result
 
     old = {key: value for key, value in page.export_state().items() if key not in ("crack_depth", "noncircular")}
     copy.load_state(old)
-    assert not copy.noncircular_check.isChecked() and copy.crack_depth_field.text() == ""
+    assert not copy.flags["noncircular"].isChecked() and copy.fields["crack_depth"].text() == ""
 
 
 def test_pile_page_is_functional_end_to_end():
@@ -181,8 +179,8 @@ def test_pile_page_is_functional_end_to_end():
 def test_foundation_page_consolidation_and_run():
     _qapp()
     page = FoundationPage()
-    page.l_field.setText("3.0")
-    page.consol_grp.setChecked(True)
+    page.fields["L"].setText("3.0")
+    page.flags["consol_enabled"].setChecked(True)
     payload = page._build_payload()
     assert payload["L"] == 3.0
     assert payload["Cc"] == 0.25
@@ -191,7 +189,7 @@ def test_foundation_page_consolidation_and_run():
     assert result["ok"] is True
     page._on_result(result)
     assert result["s_consolidation_mm"] is not None
-    assert "mm" in page.settlement_label.text()
+    assert "mm" in page.values["settlement"].text()
 
 
 def test_wall_page_counterfort_and_equ_display():
@@ -201,14 +199,14 @@ def test_wall_page_counterfort_and_equ_display():
     result = page._run_request(payload)
     assert result["ok"] is True
     page._on_result(result)
-    assert "FoS=" in page.equ_label.text()
-    assert "M_Ed=" in page.stem_label.text() and "Unfactored: M=" in page.stem_label.toolTip()
+    assert "FoS=" in page.values["equ"].text()
+    assert "M_Ed=" in page.values["stem"].text() and "Unfactored: M=" in page.values["stem"].toolTip()
 
 
 def test_sheet_pile_page_craig_ex_12_1_calibration():
     _qapp()
     page = SheetPilePage()
-    page.overdig_field.setText("0")   # the textbook example has no over-dig
+    page.fields["overdig"].setText("0")   # the textbook example has no over-dig
     payload = page._build_payload()
     result = page._run_request(payload)
     assert result["ok"] is True
@@ -216,7 +214,7 @@ def test_sheet_pile_page_craig_ex_12_1_calibration():
     assert abs(result["T_design"] - 54.780) < 0.02
     assert result.get("plot_png", b"")[:8] == b"\x89PNG\r\n\x1a\n"
     page._on_result(result)
-    assert "2.1363" in page.d_label.text()
+    assert "2.1363" in page.values["depth"].text()
 
 
 def test_main_window_project_state_roundtrip_and_sample_loader():
@@ -228,11 +226,11 @@ def test_main_window_project_state_roundtrip_and_sample_loader():
     assert state["schema"] == "geodesignapp-project-v1"
     assert state["metadata"]["job_ref"] == "EC7-DEMO-01"
     assert set(state["modules"].keys()) == {"Slope", "Foundation", "Wall", "Pile", "Sheet Pile"}
-    assert window.slope_page.job_ref_field.text() == "EC7-DEMO-01"
+    assert window.slope_page._meta()["job_ref"] == "EC7-DEMO-01"
 
     # Modify and reload from exported snapshot
     window.new_project()
     assert window.dashboard_page.job_ref_edit.text() == ""
     window.load_project_state(state)
     assert window.dashboard_page.job_ref_edit.text() == "EC7-DEMO-01"
-    assert window.pile_page.diameter_field.text() == "0.6"
+    assert window.pile_page.fields["diameter"].text() == "0.6"

@@ -3,11 +3,6 @@ tests/test_slicer.py
 
 Integration test for the slice geometry engine.
 Reference geometry is manually verified against textbook values.
-
-Run from the DesignApp root:
-    python -m pytest tests/
-  or:
-    python tests/test_slicer.py
 """
 import sys
 import os
@@ -77,16 +72,6 @@ def test_slicer_geometry():
         assert math.isclose(math.sin(s.alpha), (circle.cx-s.x)/circle.r, abs_tol=1e-12)
 
     # ---- Report -----------------------------------------------------------
-    print(f"\n{'─'*55}")
-    print(f"  Slicer Test  ({len(slices)} valid slices from {num_slices} requested)")
-    print(f"{'─'*55}")
-    print(f"  {'x (m)':>7}  {'h (m)':>6}  {'W (kN)':>8}  {'α (°)':>7}")
-    print(f"{'─'*55}")
-    for s in slices:
-        print(f"  {s.x:7.2f}  {s.height:6.3f}  {s.weight:8.2f}  {math.degrees(s.alpha):7.2f}")
-    print(f"{'─'*55}")
-    print(f"  Total weight: {total_weight:.2f} kN/m")
-    print(f"\n✅  All assertions passed.\n")
 
 
 def test_layered_slice_weight_is_integrated_through_layers():
@@ -137,7 +122,3 @@ def test_finite_surcharge_only_loads_slices_inside_footprint():
             assert math.isclose(s.weight_surcharge, 10.0 * s.b, rel_tol=1e-9)
         else:
             assert s.weight_surcharge == 0.0
-
-
-if __name__ == "__main__":
-    test_slicer_geometry()

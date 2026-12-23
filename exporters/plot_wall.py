@@ -21,13 +21,12 @@ Units: metres (m), kPa, kN/m.
 """
 
 import math
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.patches import Polygon
 
 from exporters import verdict
+from exporters.figure import Figure, subplots
+from exporters.report_content import governing_wall
 from exporters.verdict import use_text
 
 # ── Colour constants ──────────────────────────────────────────────────────────
@@ -42,11 +41,11 @@ _C_ARROW     = "#1A3A5C"    # dark blue — force arrow
 _ALPHA_FILL  = 0.55
 
 
-def plot_retaining_wall(\
+def plot_retaining_wall(
     analysis: dict,
-    title: str = "Retaining Wall — EC7 DA1",
+    title: str = "Retaining Wall",
     figsize: tuple = (10, 8),
-) -> plt.Figure:
+) -> Figure:
     """
     Cross-section plot of a retaining wall with earth pressure diagram.
 
@@ -66,7 +65,7 @@ def plot_retaining_wall(\
     t_bot   = float(w.get("t_stem_base", 0.35))
     t_top   = float(w.get("t_stem_top", 0.25))
     layers  = analysis.get("backfill_layers") or []
-    gov     = analysis.get("comb2", analysis.get("comb1", {}))
+    gov     = governing_wall(analysis)
 
     # ── Coordinate system ─────────────────────────────────────────────────────
     # y=0 at top of base slab; y increases upward; wall stem goes from 0 to H.
@@ -84,7 +83,7 @@ def plot_retaining_wall(\
     depth_fnd = max(0.6, t_base + 0.3)
 
     # ── Figure ────────────────────────────────────────────────────────────────
-    fig, ax = plt.subplots(figsize=figsize)
+    fig, ax = subplots(figsize)
     ax.set_title(title, fontsize=11, fontweight="bold", color="#1A3A5C", pad=10)
 
     # ── Foundation soil ───────────────────────────────────────────────────────
@@ -233,16 +232,3 @@ def plot_retaining_wall(\
 
     fig.tight_layout()
     return fig
-
-
-def save_wall_plot(analysis: dict, filepath: str, **kwargs) -> None:
-    """
-    Save the retaining wall cross-section plot to a file.
-
-    :param analysis: Result dict from api.run_wall_analysis().
-    :param filepath: Output file path (PNG, PDF, SVG — any matplotlib format).
-    :param kwargs:   Forwarded to plot_retaining_wall().
-    """
-    fig = plot_retaining_wall(analysis, **kwargs)
-    fig.savefig(filepath, dpi=150, bbox_inches="tight")
-    plt.close(fig)

@@ -14,12 +14,10 @@ References:
 
 from __future__ import annotations
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
 from exporters import verdict
+from exporters.figure import Figure, subplots
 
 
 _C_CLAY = ["#C49A6C", "#B08558", "#9B7349"]
@@ -32,23 +30,24 @@ _C_BASE = "#D97706"
 
 def plot_pile_capacity(
     analysis: dict,
-    title: str = "Axial Pile Capacity — EC7 §7 DA1",
+    title: str = "",
     figsize: tuple = (10, 6.2),
-) -> plt.Figure:
+) -> Figure:
     """Render a two-panel pile soil profile + shaft/base capacity figure."""
     pile = analysis.get("pile", {})
     layers = analysis.get("layer_results", [])
     diameter = float(pile.get("diameter", 0.5))
     length = float(pile.get("length", 10.0))
     pile_type = str(pile.get("pile_type", "driven"))
+    shown = pile_type if pile_type == "CFA" else pile_type.capitalize()
     material = str(pile.get("material", "concrete"))
     gov_key = "comb2" if analysis.get("governing") == "DA1-C2" else "comb1"
     gov = analysis.get(gov_key, analysis.get("comb2", {}))
 
-    fig, (ax_prof, ax_res) = plt.subplots(
-        1, 2, figsize=figsize, gridspec_kw={"width_ratios": [1.15, 1.0]},
+    fig, (ax_prof, ax_res) = subplots(
+        figsize, 2, gridspec_kw={"width_ratios": [1.15, 1.0]},
     )
-    fig.suptitle(title, fontsize=11.5, fontweight="bold", color="#1A3A5C", y=0.98)
+    fig.suptitle(title or f"Axial Pile Capacity (EC7 §7) — {shown} D={diameter}m L={length}m", fontsize=11.5, fontweight="bold", color="#1A3A5C", y=0.98)
 
     # ── Left panel: soil stratigraphy + pile schematic ───────────────────────
     x_half = max(2.2, diameter * 3.5)
@@ -127,7 +126,7 @@ def plot_pile_capacity(
 
     # Dimensions D and L
     ax_prof.text(
-        0.0, 0.5 * length, f"{pile_type.title()}\nD={diameter:.2f}m\nL={length:.1f}m",
+        0.0, 0.5 * length, f"{shown}\nD={diameter:.2f}m\nL={length:.1f}m",
         ha="center", va="center", fontsize=7.2, fontweight="bold", color="white", zorder=6,
     )
 
@@ -191,10 +190,3 @@ def plot_pile_capacity(
 
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     return fig
-
-
-def save_pile_plot(analysis: dict, filepath: str, dpi: int = 150, **kwargs) -> None:
-    """Render and save pile capacity figure to disk."""
-    fig = plot_pile_capacity(analysis, **kwargs)
-    fig.savefig(filepath, dpi=dpi, bbox_inches="tight")
-    plt.close(fig)

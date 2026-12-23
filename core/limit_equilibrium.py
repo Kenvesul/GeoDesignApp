@@ -45,17 +45,6 @@ _MIN_DRIVING_WEIGHT_RATIO = 1e-3
 # ============================================================
 
 @dataclass
-class SliceResult:
-    """Per-slice intermediate values; useful for debugging and reporting."""
-    x: float            # Slice midpoint (m)
-    alpha_deg: float    # Base inclination α (degrees)
-    weight: float       # Slice weight W (kN/m)
-    pore_pressure: float  # Pore pressure u at base (kPa)
-    numerator: float    # Resistance contribution (kN/m)
-    denominator: float  # Driving contribution (kN/m)
-
-
-@dataclass
 class FoSResult:
     """
     Complete output from a limit-equilibrium analysis.
@@ -69,9 +58,7 @@ class FoSResult:
     sum_resist    : Σ resisting forces / moments (kN/m or kN·m/m)
     sum_driving   : Σ driving forces / moments  (kN/m or kN·m/m)
     ru            : Pore pressure ratio used
-    slice_results : Per-slice breakdown (list[SliceResult])
-    ec7_stable    : True if FoS ≥ 1.00 (no collapse)
-    ec7_pass      : Legacy 1.25 comparison, not a code verdict or an app threshold
+    slice_data    : Per-slice breakdown (list of dicts)
     warning       : Non-empty string if convergence or geometry issues were detected
     """
     method:        str
@@ -81,19 +68,12 @@ class FoSResult:
     sum_resist:    float
     sum_driving:   float
     ru:            float
-    slice_results: list[SliceResult] = field(default_factory=list)
     slice_data:    list[dict] = field(default_factory=list)
-    ec7_stable:    bool = False
-    ec7_pass:      bool = False
     warning:       str  = ""
     tensile_slices: list[int] = field(default_factory=list)
     theta_deg: float | None = None
     force_residual: float | None = None
     moment_residual: float | None = None
-
-    def __post_init__(self):
-        self.ec7_stable = self.converged and self.fos >= 1.00
-        self.ec7_pass   = self.converged and self.fos >= 1.25
 
     def summary(self) -> str:
         """Returns a human-readable summary string."""
@@ -139,7 +119,7 @@ def _resolve_u_vals(slices, ru: float) -> list[float]:
     """
     Resolve the per-slice pore pressure list.
 
-    Priority (Sprint 9):
+    Priority:
       1. If ``slice.u`` is not None (set by create_slices from a PhreaticSurface),
          use the direct pore pressure value (kPa) — spatially variable.
       2. Otherwise apply the scalar ``ru`` approximation:
@@ -221,7 +201,7 @@ def ordinary_method(
     :param slices:  List of Slice objects from core.slicer.create_slices().
     :param ru:      Pore pressure ratio rᵤ (0 = drained, default 0.0).
                     Ignored for slices whose ``.u`` attribute is set directly
-                    by a PhreaticSurface (Sprint 9 — Bishop & Morgenstern 1960).
+                    by a PhreaticSurface (Bishop & Morgenstern 1960).
     :return:        FoSResult with method = 'Ordinary'.
     :raises ValueError: If slices list is empty or denominator ≤ 0.
     """
@@ -237,7 +217,6 @@ def ordinary_method(
     sum_resist  = 0.0
     sum_driving = 0.0
     total_weight = 0.0
-    slice_results: list[SliceResult] = []
     slice_data: list[dict] = []
 
     u_vals = _resolve_u_vals(slices, ru)
@@ -274,14 +253,6 @@ def ordinary_method(
         sum_driving += driving
         total_weight += abs(s.weight)
 
-        slice_results.append(SliceResult(
-            x             = s.x,
-            alpha_deg     = math.degrees(s.alpha),
-            weight        = s.weight,
-            pore_pressure = u,
-            numerator     = resist,
-            denominator   = driving,
-        ))
         slice_data.append(_slice_data_entry(s, u, resist, driving))
 
     _validate_driving_sum(sum_driving, total_weight, "Σ(W·sinα)")
@@ -296,7 +267,6 @@ def ordinary_method(
         sum_resist    = sum_resist,
         sum_driving   = sum_driving,
         ru            = ru,
-        slice_results = slice_results,
         slice_data    = slice_data,
     )
 
@@ -380,22 +350,21 @@ def bishop_simplified(slices, ru=0.0, max_iter=200, tol=1e-6, kh=0.0, kv=0.0) ->
         else:
             hi = fos
 
-    results, data, tensile = [], [], []
+    data, tensile, resisting = [], [], 0.0
     for s, (vertical, _, d, u, _), (a, offset) in zip(slices, actions, terms):
         resistance = fos * a / (fos + offset)
         # Vertical equilibrium: N' cos(alpha) = V - u*b - T sin(alpha).
         effective = (vertical - u*s.b - resistance/fos*math.sin(s.alpha)) / math.cos(s.alpha)
         if effective < -1e-8:
-            tensile.append(len(results) + 1)
-        results.append(SliceResult(s.x, math.degrees(s.alpha), s.weight, u, resistance, d))
+            tensile.append(len(data) + 1)
+        resisting += resistance
         data.append(_slice_data_entry(s, u, resistance, d))
     label = "Bishop's Simplified"
     if kh or kv:
         label += f" (seismic kh={kh:.3f}, kv={kv:.3f})"
     return FoSResult(
         method=label, fos=fos, converged=converged, iterations=iteration,
-        sum_resist=sum(r.numerator for r in results), sum_driving=drive, ru=ru,
-        slice_results=results, slice_data=data,
+        sum_resist=resisting, sum_driving=drive, ru=ru, slice_data=data,
         tensile_slices=tensile,
         warning=(f"Bishop not converged; residual={error:.6g}" if not converged else
                  "Bishop: tensile effective normal force; review contact." if tensile else ""),
@@ -487,20 +456,18 @@ def spencer_method(slices, ru=0.0, max_iter=100, tol=1e-7, theta_tol=1e-7,
     if (residual is None or not all(map(math.isfinite, residual))
             or abs(residual[0]) > theta_tol or abs(residual[1]) > tol):
         raise ValueError("Spencer force and moment residuals did not converge.")
-    results, data = [], []
-    tension = False
+    data, resisting, tension = [], 0.0, False
     for s, (_, _, driving, u, _), (normal, shear) in zip(slices, actions, detail):
         resistance = f*shear
         effective = normal-u*s.b/math.cos(s.alpha)
         tension |= effective < -1e-8
-        results.append(SliceResult(s.x, math.degrees(s.alpha), s.weight, u, resistance, driving))
+        resisting += resistance
         row = _slice_data_entry(s, u, resistance, driving)
         row.update(normal=normal, shear=shear, normal_effective=effective)
         data.append(row)
     return FoSResult(
         method="Spencer", fos=f, converged=True, iterations=iteration,
-        sum_resist=sum(r.numerator for r in results), sum_driving=drive, ru=ru,
-        slice_results=results, slice_data=data, theta_deg=math.degrees(math.atan(lam)),
+        sum_resist=resisting, sum_driving=drive, ru=ru, slice_data=data, theta_deg=math.degrees(math.atan(lam)),
         force_residual=residual[0], moment_residual=residual[1],
         warning="Spencer: tensile effective normal force; review contact." if tension else "",
     )

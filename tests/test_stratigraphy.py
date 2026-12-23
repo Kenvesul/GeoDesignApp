@@ -25,13 +25,9 @@ Textbook fixture (hand-verifiable):
 Reference:
     Craig's Soil Mechanics, 9th ed., Chapter 9 and 11 (layered profiles).
     Eurocode 7 – EN 1997-1:2004, Section 3 (Geotechnical data, layered ground).
-
-Run from the DesignApp root:
-    python -m pytest tests/
-  or:
-    python tests/test_stratigraphy.py
 """
-import sys, os, math
+import pytest
+import sys, os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
@@ -57,8 +53,7 @@ LAYERS_3 = [
 
 STRAT_3 = Stratigraphy(LAYERS_3)
 
-# Single-layer convenience
-STRAT_1 = Stratigraphy.single_layer(SAND)
+STRAT_1 = Stratigraphy([SoilLayer(SAND, float("inf"))])
 
 
 # ---------------------------------------------------------------------------
@@ -67,16 +62,9 @@ STRAT_1 = Stratigraphy.single_layer(SAND)
 
 def test_construction_and_layer_count():
     """Stratigraphy must store exactly the layers provided."""
-    print("\n" + "="*60)
-    print("  TEST 1 – Construction and Layer Count")
-    print("="*60)
 
     assert STRAT_3.n_layers == 3, f"FAIL: expected 3 layers, got {STRAT_3.n_layers}"
     assert STRAT_1.n_layers == 1, f"FAIL: expected 1 layer, got {STRAT_1.n_layers}"
-    print(f"  3-layer strat: n_layers = {STRAT_3.n_layers}  OK")
-    print(f"  1-layer strat: n_layers = {STRAT_1.n_layers}  OK")
-    print(repr(STRAT_3))
-    print("\n  PASS  test_construction_and_layer_count")
 
 
 # ---------------------------------------------------------------------------
@@ -108,23 +96,13 @@ def test_depth_queries_correct_soil():
         (100.0, CLAY,  "deep Clay (infinite layer)"),
     ]
 
-    print("\n" + "="*60)
-    print("  TEST 2 – Depth Query: Correct Soil Returned")
-    print("="*60)
-    print(f"  {'z (m)':>6}  {'Expected':>10}  {'Got':>10}  Result")
-    print("  " + "-"*50)
-
     for z, expected_soil, note in cases:
         got = STRAT_3.get_soil_at_depth(z)
         ok  = got is expected_soil
-        flag = "PASS" if ok else "FAIL"
-        print(f"  {z:6.2f}  {expected_soil.name:>10}  {got.name:>10}  {flag}  ({note})")
         assert ok, (
             f"FAIL at z={z}: expected soil '{expected_soil.name}', "
             f"got '{got.name}'"
         )
-
-    print("\n  PASS  test_depth_queries_correct_soil")
 
 
 # ---------------------------------------------------------------------------
@@ -139,41 +117,11 @@ def test_layer_boundaries():
     expected = [0.0, 2.0, 7.0]
     got = STRAT_3.layer_boundaries()
 
-    print("\n" + "="*60)
-    print("  TEST 3 – Layer Boundaries")
-    print("="*60)
-    print(f"  Expected : {expected}")
-    print(f"  Got      : {got}")
-
     assert got == expected, f"FAIL: layer_boundaries() = {got}, expected {expected}"
 
     # Single-layer stratigraphy: only [0.0]
     assert STRAT_1.layer_boundaries() == [0.0], \
         f"FAIL: single-layer boundaries should be [0.0], got {STRAT_1.layer_boundaries()}"
-    print(f"  Single-layer boundaries: {STRAT_1.layer_boundaries()}  OK")
-
-    print("\n  PASS  test_layer_boundaries")
-
-
-# ---------------------------------------------------------------------------
-#  Test 4 – single_layer convenience constructor
-# ---------------------------------------------------------------------------
-
-def test_single_layer_constructor():
-    """Stratigraphy.single_layer() must cover all depths with the given soil."""
-    strat = Stratigraphy.single_layer(CLAY)
-
-    print("\n" + "="*60)
-    print("  TEST 4 – single_layer() Constructor")
-    print("="*60)
-
-    for z in [0.0, 1.0, 10.0, 100.0, 1000.0]:
-        soil = strat.get_soil_at_depth(z)
-        assert soil is CLAY, f"FAIL: expected CLAY at z={z}, got {soil.name}"
-        print(f"  z={z:7.1f}  -> {soil.name}  OK")
-
-    assert strat.n_layers == 1, "FAIL: should be 1 layer"
-    print("\n  PASS  test_single_layer_constructor")
 
 
 # ---------------------------------------------------------------------------
@@ -186,24 +134,18 @@ def test_unit_weight_increases_with_depth():
     For the 3-layer fixture, unit weights are 17, 19, 20 (increasing downward).
     Querying at the mid-depth of each layer must return increasing gamma values.
     """
-    print("\n" + "="*60)
-    print("  TEST 5 – Unit Weight Profile (Monotonically Increasing)")
-    print("="*60)
 
     mid_depths = [1.0, 4.5, 50.0]   # mid of Fill, Sand, Clay
     gammas = [STRAT_3.get_soil_at_depth(z).gamma for z in mid_depths]
 
-    print(f"  {'z (m)':>6}  {'Soil':>10}  {'gamma':>8}")
     for z, g in zip(mid_depths, gammas):
         soil = STRAT_3.get_soil_at_depth(z)
-        print(f"  {z:6.1f}  {soil.name:>10}  {g:8.1f}")
 
     for i in range(len(gammas) - 1):
         assert gammas[i] < gammas[i + 1], (
             f"FAIL: gamma at z={mid_depths[i]} ({gammas[i]}) should be < "
             f"gamma at z={mid_depths[i+1]} ({gammas[i+1]})"
         )
-    print("\n  PASS  test_unit_weight_increases_with_depth")
 
 
 # ---------------------------------------------------------------------------
@@ -221,9 +163,6 @@ def test_effective_stress_layered_profile():
         sigma_v at z=7.0 : 34.0 + 19.0 * 5.0         = 129.0 kPa
         sigma_v at z=12.0: 129.0 + 20.0 * 5.0        = 229.0 kPa
     """
-    print("\n" + "="*60)
-    print("  TEST 6 – Effective Stress Integration (Layered)")
-    print("="*60)
 
     def total_stress(strat, z_target):
         """Simple Euler integration of gamma*dz through the profile."""
@@ -242,15 +181,11 @@ def test_effective_stress_layered_profile():
         (12.0, 229.0, "5m into Clay"),
     ]
 
-    print(f"  {'z (m)':>6}  {'Expected sigma_v (kPa)':>24}  {'Computed':>10}  {'Err%':>7}  Note")
     for z, expected, note in checks:
         computed = total_stress(STRAT_3, z)
         err_pct  = 100.0 * abs(computed - expected) / expected
         flag = "PASS" if err_pct < 1.0 else "FAIL"
-        print(f"  {z:6.1f}  {expected:>24.1f}  {computed:>10.2f}  {err_pct:>6.3f}%  {note}  {flag}")
         assert err_pct < 1.0, f"FAIL: sigma_v({z}) = {computed:.2f}, expected {expected:.1f}"
-
-    print("\n  PASS  test_effective_stress_layered_profile")
 
 
 # ---------------------------------------------------------------------------
@@ -259,53 +194,33 @@ def test_effective_stress_layered_profile():
 
 def test_invalid_construction_raises():
     """Malformed layer stacks must raise ValueError with a clear message."""
-    print("\n" + "="*60)
-    print("  TEST 7 – Invalid Construction Raises ValueError")
-    print("="*60)
 
     # Empty layer list
-    try:
+    with pytest.raises(ValueError):
         Stratigraphy([])
-        assert False, "FAIL: should raise for empty list"
-    except ValueError as e:
-        print(f"  PASS  empty list: {e}")
 
     # Last layer does not extend to infinity
-    try:
+    with pytest.raises(ValueError):
         Stratigraphy([
             SoilLayer(FILL, 2.0),
             SoilLayer(SAND, 5.0),   # finite — missing infinite base
         ])
-        assert False, "FAIL: should raise when last layer is not infinite"
-    except ValueError as e:
-        print(f"  PASS  no infinite base: {e}")
 
     # Layers not in ascending order
-    try:
+    with pytest.raises(ValueError):
         Stratigraphy([
             SoilLayer(FILL, 5.0),
             SoilLayer(SAND, 3.0),   # depth_bottom < previous
             SoilLayer(CLAY, float("inf")),
         ])
-        assert False, "FAIL: should raise for non-ascending boundaries"
-    except ValueError as e:
-        print(f"  PASS  non-ascending: {e}")
 
     # SoilLayer with depth_bottom = 0
-    try:
+    with pytest.raises(ValueError):
         SoilLayer(FILL, depth_bottom=0.0)
-        assert False, "FAIL: should raise for depth_bottom=0"
-    except ValueError as e:
-        print(f"  PASS  depth_bottom=0: {e}")
 
     # Negative depth query
-    try:
+    with pytest.raises(ValueError):
         STRAT_3.get_soil_at_depth(-1.0)
-        assert False, "FAIL: should raise for z < 0"
-    except ValueError as e:
-        print(f"  PASS  z<0: {e}")
-
-    print("\n  PASS  test_invalid_construction_raises")
 
 
 # ---------------------------------------------------------------------------
@@ -323,28 +238,3 @@ def test_layers_property_is_copy():
         f"FAIL: internal state mutated — n_layers changed from "
         f"{original_count} to {STRAT_3.n_layers}"
     )
-
-    print("\n" + "="*60)
-    print("  TEST 8 – layers Property Returns a Safe Copy")
-    print("="*60)
-    print(f"  Original n_layers = {original_count}, after mutating copy = {STRAT_3.n_layers}")
-    print("\n  PASS  test_layers_property_is_copy")
-
-
-# ---------------------------------------------------------------------------
-#  Runner
-# ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    test_construction_and_layer_count()
-    test_depth_queries_correct_soil()
-    test_layer_boundaries()
-    test_single_layer_constructor()
-    test_unit_weight_increases_with_depth()
-    test_effective_stress_layered_profile()
-    test_invalid_construction_raises()
-    test_layers_property_is_copy()
-
-    print("\n" + "="*60)
-    print("  ALL stratigraphy tests passed.")
-    print("="*60 + "\n")

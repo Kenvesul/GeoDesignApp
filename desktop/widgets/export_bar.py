@@ -1,45 +1,24 @@
-from __future__ import annotations
-
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
 
 class ExportBar(QWidget):
-    """Button row for PDF/DOCX/PNG (and optional extra) export actions."""
+    """Buttons that save the current result. extra: the label and action of one more button."""
 
-    def __init__(self, show_png: bool = True, extra_label: str | None = None):
+    def __init__(self, on_pdf, on_docx, on_png, extra: tuple | None = None):
         super().__init__()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
-
-        self.pdf_button = QPushButton("Export PDF")
-        self.docx_button = QPushButton("Export DOCX")
-        self.png_button = QPushButton("Export PNG")
-        self.extra_button = QPushButton(extra_label) if extra_label else None
-
-        layout.addWidget(self.pdf_button)
-        layout.addWidget(self.docx_button)
-        if show_png:
-            layout.addWidget(self.png_button)
-        else:
-            self.png_button.hide()
-        if self.extra_button is not None:
-            layout.addWidget(self.extra_button)
+        self.buttons = []
+        for label, action in [("Export PDF", on_pdf), ("Export DOCX", on_docx), ("Export PNG", on_png),
+                              *([extra] if extra else [])]:
+            button = QPushButton(label)
+            button.clicked.connect(lambda _checked=False, action=action: action())
+            layout.addWidget(button)
+            self.buttons.append(button)
+        self.pdf_button, self.docx_button, self.png_button = self.buttons[:3]
         layout.addStretch(1)
 
-    def set_handlers(self, *, on_pdf=None, on_docx=None, on_png=None, on_extra=None) -> None:
-        if on_pdf is not None:
-            self.pdf_button.clicked.connect(on_pdf)
-        if on_docx is not None:
-            self.docx_button.clicked.connect(on_docx)
-        if on_png is not None:
-            self.png_button.clicked.connect(on_png)
-        if on_extra is not None and self.extra_button is not None:
-            self.extra_button.clicked.connect(on_extra)
-
     def set_enabled_state(self, enabled: bool) -> None:
-        self.pdf_button.setEnabled(enabled)
-        self.docx_button.setEnabled(enabled)
-        self.png_button.setEnabled(enabled)
-        if self.extra_button is not None:
-            self.extra_button.setEnabled(enabled)
+        for button in self.buttons:
+            button.setEnabled(enabled)

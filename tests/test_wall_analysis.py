@@ -40,13 +40,9 @@ Reference:
     Craig's Soil Mechanics, 9th ed., Chapter 11 (Retaining walls).
     Eurocode 7 - EN 1997-1:2004, Section 9, Tables A.3/A.4.
     Das, B.M. (2019). Principles of Geotechnical Engineering, Chapter 11.
-
-Run from the DesignApp root:
-    python -m pytest tests/
-  or:
-    python tests/test_wall_analysis.py
 """
-import sys, os, math
+import pytest
+import sys, os
 
 ROOT = os.path.abspath(os.path.dirname(__file__))
 if ROOT not in sys.path:
@@ -60,7 +56,6 @@ from core.wall_analysis   import (
     WallResult, WallCombinationResult,
     SlidingResult, OverturningResult, WallBearingCheck,
 )
-from core.rankine_coulomb import ka_rankine
 
 
 # ---------------------------------------------------------------------------
@@ -100,11 +95,6 @@ def test_analyse_returns_valid_result():
     """analyse_wall_da1 must return a fully populated WallResult."""
     result = analyse_wall_da1(WALL, SOIL_SAND, SOIL_SAND)
 
-    print("\n" + "="*70)
-    print("  TEST 1 - Smoke Test")
-    print("="*70)
-    print(result.summary())
-
     assert isinstance(result, WallResult)
     assert isinstance(result.comb1, WallCombinationResult)
     assert isinstance(result.comb2, WallCombinationResult)
@@ -117,8 +107,6 @@ def test_analyse_returns_valid_result():
     assert result.comb1.sliding.fos_d > 0
     assert result.comb2.sliding.fos_d > 0
     assert result.comb1.overturn.fos_d > 0
-
-    print("\n  PASS  test_analyse_returns_valid_result")
 
 
 # ---------------------------------------------------------------------------
@@ -134,12 +122,6 @@ def test_textbook_reference_values():
     c1 = result.comb1
     c2 = result.comb2
 
-    print("\n" + "="*70)
-    print("  TEST 2 - Textbook Reference Validation")
-    print("="*70)
-    print(f"  {'Quantity':<30}  {'Expected':>10}  {'Computed':>10}  {'Err%':>7}")
-    print("  " + "-"*60)
-
     checks = [
         ("Ka  (C1, Rankine phi=30)",    0.3333,  c1.ka,                 TOL_PCT),
         ("Pa_char C1 (kN/m)",           94.08,   c1.Pa,                 TOL_PCT),
@@ -152,15 +134,12 @@ def test_textbook_reference_values():
     for label, expected, computed, tol in checks:
         err = _pct(computed, expected)
         ok  = "PASS" if err <= tol else "FAIL"
-        print(f"  {ok}  {label:<30}  {expected:>10.3f}  {computed:>10.3f}  {err:>6.2f}%")
         assert err <= tol, \
             f"FAIL: {label} = {computed:.4f}, expected {expected:.4f} (err {err:.2f}%)"
 
     assert result.governing.label == "DA1-C2", \
         f"FAIL: expected DA1-C2 to govern, got {result.governing.label}"
     assert result.passes, "FAIL: this adequately sized wall should PASS"
-    print(f"  PASS  Governing = {result.governing.label}  Overall = PASS")
-    print("\n  PASS  test_textbook_reference_values")
 
 
 # ---------------------------------------------------------------------------
@@ -172,16 +151,8 @@ def test_stronger_foundation_increases_sliding_fos():
     r_weak   = analyse_wall_da1(WALL, SOIL_SAND, SOIL_WEAK)
     r_strong = analyse_wall_da1(WALL, SOIL_SAND, SOIL_STRONG)
 
-    print("\n" + "="*70)
-    print("  TEST 3 - Foundation Strength Monotonicity (Sliding)")
-    print("="*70)
-    for lbl, r, s in [("Weak  found.", r_weak, SOIL_WEAK),
-                       ("Strong found.", r_strong, SOIL_STRONG)]:
-        print(f"  {lbl} phi={s.phi_k}:  C1={r.comb1.sliding.fos_d:.3f}  C2={r.comb2.sliding.fos_d:.3f}")
-
     assert r_strong.comb1.sliding.fos_d > r_weak.comb1.sliding.fos_d, "FAIL: C1 monotonicity"
     assert r_strong.comb2.sliding.fos_d > r_weak.comb2.sliding.fos_d, "FAIL: C2 monotonicity"
-    print("\n  PASS  test_stronger_foundation_increases_sliding_fos")
 
 
 # ---------------------------------------------------------------------------
@@ -193,15 +164,9 @@ def test_surcharge_reduces_fos():
     r0  = analyse_wall_da1(WALL, SOIL_SAND, SOIL_SAND)
     rq  = analyse_wall_da1(WALL, SOIL_SAND, SOIL_SAND, surcharge=SURCHARGE_10)
 
-    print("\n" + "="*70)
-    print("  TEST 4 - Surcharge Reduces FoS")
-    print("="*70)
     for lbl, a, b in [("C1", r0.comb1, rq.comb1), ("C2", r0.comb2, rq.comb2)]:
-        print(f"  {lbl}: slide {a.sliding.fos_d:.3f}->{b.sliding.fos_d:.3f}  "
-              f"overturn {a.overturn.fos_d:.3f}->{b.overturn.fos_d:.3f}")
         assert b.sliding.fos_d  < a.sliding.fos_d,  f"FAIL [{lbl}]: slide should decrease"
         assert b.overturn.fos_d < a.overturn.fos_d, f"FAIL [{lbl}]: overturn should decrease"
-    print("\n  PASS  test_surcharge_reduces_fos")
 
 
 # ---------------------------------------------------------------------------
@@ -213,16 +178,8 @@ def test_weaker_backfill_reduces_sliding_fos():
     r_strong = analyse_wall_da1(WALL, SOIL_STRONG, SOIL_SAND)
     r_weak   = analyse_wall_da1(WALL, SOIL_WEAK,   SOIL_SAND)
 
-    print("\n" + "="*70)
-    print("  TEST 5 - Backfill Strength Effect on Sliding FoS")
-    print("="*70)
-    for lbl, r, s in [("Strong backfill", r_strong, SOIL_STRONG),
-                       ("Weak   backfill", r_weak,   SOIL_WEAK)]:
-        print(f"  {lbl} phi={s.phi_k}:  C1={r.comb1.sliding.fos_d:.3f}  C2={r.comb2.sliding.fos_d:.3f}")
-
     assert r_weak.comb1.sliding.fos_d < r_strong.comb1.sliding.fos_d, "FAIL: C1"
     assert r_weak.comb2.sliding.fos_d < r_strong.comb2.sliding.fos_d, "FAIL: C2"
-    print("\n  PASS  test_weaker_backfill_reduces_sliding_fos")
 
 
 # ---------------------------------------------------------------------------
@@ -234,10 +191,6 @@ def test_ec7_pass_fail_logic():
     r_ok   = analyse_wall_da1(WALL, SOIL_SAND, SOIL_SAND)
     r_fail = analyse_wall_da1(WALL, SOIL_SAND, SOIL_WEAK, surcharge=SURCHARGE_10)
 
-    print("\n" + "="*70)
-    print("  TEST 6 - EC7 Pass / Fail Logic")
-    print("="*70)
-
     for lbl, res in [("Adequate", r_ok), ("Marginal", r_fail)]:
         c1_ok = res.comb1.sliding.passes and res.comb1.overturn.passes
         c2_ok = res.comb2.sliding.passes and res.comb2.overturn.passes
@@ -246,12 +199,6 @@ def test_ec7_pass_fail_logic():
         assert res.comb1.passes == c1_ok,      f"FAIL [{lbl}]: comb1.passes"
         assert res.comb2.passes == c2_ok,      f"FAIL [{lbl}]: comb2.passes"
         assert res.passes == expected_overall, f"FAIL [{lbl}]: overall passes"
-
-        print(f"  {lbl:10s}: C1={'PASS' if c1_ok else 'FAIL'}  "
-              f"C2={'PASS' if c2_ok else 'FAIL'}  "
-              f"Overall={'PASS' if res.passes else 'FAIL'}")
-
-    print("\n  PASS  test_ec7_pass_fail_logic")
 
 
 # ---------------------------------------------------------------------------
@@ -267,15 +214,9 @@ def test_bearing_pressure_self_consistent():
     result = analyse_wall_da1(WALL, SOIL_SAND, SOIL_SAND)
     B = WALL.b_base
 
-    print("\n" + "="*70)
-    print("  TEST 7 - Bearing Pressure Self-Consistency")
-    print("="*70)
-
     for lbl, comb in [("C1", result.comb1), ("C2", result.comb2)]:
         bp = comb.base_press
         b = bp
-        print(f"  {lbl}: N={b.N_total:.1f}  e={b.e:.3f}  B/6={B/6:.3f}  "
-              f"middle_third={b.middle_third}  q_max={b.q_max:.2f}  q_min={b.q_min:.2f}")
 
         assert b.middle_third == (b.e <= B / 6.0), f"FAIL [{lbl}]: middle_third flag"
         assert 0 < b.B_eff <= B,                   f"FAIL [{lbl}]: B_eff={b.B_eff:.3f} out of range"
@@ -285,8 +226,6 @@ def test_bearing_pressure_self_consistent():
             q_avg_expected = b.N_total / B
             err = _pct(q_avg_computed, q_avg_expected)
             assert err < 5.0, f"FAIL [{lbl}]: q_avg err={err:.1f}%"
-
-    print("\n  PASS  test_bearing_pressure_self_consistent")
 
 
 # ---------------------------------------------------------------------------
@@ -305,15 +244,8 @@ def test_wall_friction_reduces_driving():
     r_s = analyse_wall_da1(w_smooth, SOIL_SAND, SOIL_SAND)
     r_r = analyse_wall_da1(w_rough,  SOIL_SAND, SOIL_SAND)
 
-    print("\n" + "="*70)
-    print("  TEST 8 - Wall Friction: Coulomb < Rankine Ka")
-    print("="*70)
-    print(f"  Smooth (delta=0):  Ka={r_s.comb1.ka:.4f}  FoS_slide_C1={r_s.comb1.sliding.fos_d:.3f}")
-    print(f"  Rough  (delta=20): Ka={r_r.comb1.ka:.4f}  FoS_slide_C1={r_r.comb1.sliding.fos_d:.3f}")
-
     assert r_r.comb1.ka < r_s.comb1.ka, "FAIL: Coulomb Ka should be < Rankine Ka"
     assert r_r.comb1.sliding.fos_d > r_s.comb1.sliding.fos_d, "FAIL: FoS should increase"
-    print("\n  PASS  test_wall_friction_reduces_driving")
 
 
 # ---------------------------------------------------------------------------
@@ -325,15 +257,8 @@ def test_cohesive_backfill_reduces_thrust():
     r_fric = analyse_wall_da1(WALL, SOIL_SAND, SOIL_SAND)
     r_clay = analyse_wall_da1(WALL, SOIL_CLAY, SOIL_SAND)
 
-    print("\n" + "="*70)
-    print("  TEST 9 - Cohesive Backfill Reduces Active Thrust")
-    print("="*70)
-    print(f"  Cohesionless: Pa_C1={r_fric.comb1.Pa:.2f}  FoS_slide_C1={r_fric.comb1.sliding.fos_d:.3f}")
-    print(f"  Clay backfill: Pa_C1={r_clay.comb1.Pa:.2f}  FoS_slide_C1={r_clay.comb1.sliding.fos_d:.3f}")
-
     assert r_clay.comb1.Pa < r_fric.comb1.Pa, "FAIL: cohesive Pa should be lower"
     assert r_clay.comb1.sliding.fos_d > r_fric.comb1.sliding.fos_d, "FAIL: FoS should increase"
-    print("\n  PASS  test_cohesive_backfill_reduces_thrust")
 
 
 # ---------------------------------------------------------------------------
@@ -342,51 +267,16 @@ def test_cohesive_backfill_reduces_thrust():
 
 def test_invalid_geometry_raises():
     """Invalid RetainingWall arguments must raise ValueError."""
-    print("\n" + "="*70)
-    print("  TEST 10 - Edge Cases / Invalid Parameters")
-    print("="*70)
 
-    try:
+    with pytest.raises(ValueError):
         RetainingWall(h_wall=5, b_base=3.0, b_toe=2.0,
                       t_stem_base=1.5, t_stem_top=0.4, t_base=0.5)
-        assert False, "should raise for negative heel"
-    except ValueError as e:
-        print(f"  PASS  negative heel: {e}")
 
-    try:
+    with pytest.raises(ValueError):
         RetainingWall(h_wall=1.0, b_base=3.0, b_toe=0.5,
                       t_stem_base=0.4, t_stem_top=0.3, t_base=1.0)
-        assert False, "should raise for t_base >= h_wall"
-    except ValueError as e:
-        print(f"  PASS  t_base>=h_wall: {e}")
 
-    try:
+    with pytest.raises(ValueError):
         RetainingWall(h_wall=5, b_base=4.0, b_toe=0.5,
                       t_stem_base=0.5, t_stem_top=0.4, t_base=0.5,
                       alpha_wall=30.0)
-        assert False, "should raise for alpha_wall=30"
-    except ValueError as e:
-        print(f"  PASS  alpha_wall=30: {e}")
-
-    print("\n  PASS  test_invalid_geometry_raises")
-
-
-# ---------------------------------------------------------------------------
-#  Runner
-# ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    test_analyse_returns_valid_result()
-    test_textbook_reference_values()
-    test_stronger_foundation_increases_sliding_fos()
-    test_surcharge_reduces_fos()
-    test_weaker_backfill_reduces_sliding_fos()
-    test_ec7_pass_fail_logic()
-    test_bearing_pressure_self_consistent()
-    test_wall_friction_reduces_driving()
-    test_cohesive_backfill_reduces_thrust()
-    test_invalid_geometry_raises()
-
-    print("\n" + "="*70)
-    print("  ALL wall_analysis tests passed.")
-    print("="*70 + "\n")

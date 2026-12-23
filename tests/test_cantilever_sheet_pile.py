@@ -81,21 +81,21 @@ def test_page_and_reports(qtbot, tmp_path):
     page = SheetPilePage()
     qtbot.addWidget(page)
     page.load_state({**SHEET_PILE_PRESETS["Propped 1.2 m Below Crest (Custom Prop Depth)"]})
-    assert page.z_prop_field.isEnabled()
-    page.support_combo.setCurrentIndex(page.support_combo.findData("cantilever"))
-    assert not page.z_prop_field.isEnabled() and page.z_prop_field.text() == "-4.8"
+    assert page.fields["z_prop"].isEnabled()
+    page.choices["prop_type"].setCurrentIndex(page.choices["prop_type"].findData("cantilever"))
+    assert not page.fields["z_prop"].isEnabled() and page.fields["z_prop"].text() == "-4.8"
     payload = page._build_payload()
     assert payload["z_prop"] is None and api.validate_sheet_pile_params(payload) == []
 
     page.load_state(next(v for k, v in SHEET_PILE_PRESETS.items() if k.startswith("Cantilever")))
     result = page._run_request(page._build_payload())
     page._on_result(result)
-    assert page.t_label.text() == "none, cantilever" and "below top" in page.m_max_label.text()
+    assert page.values["prop"].text() == "none, cantilever" and "below top" in page.values["moment"].text()
     assert page.results_table.item(0, 4).text() == "no prop"
     assert page.result_badge.text().startswith(guards.PASS)
 
-    api.export_sheet_pile_pdf(result, str(tmp_path / "r.pdf"))
-    api.export_sheet_pile_docx(result, str(tmp_path / "r.docx"))
+    api.export_pdf(result, str(tmp_path / "r.pdf"))
+    api.export_docx(result, str(tmp_path / "r.docx"))
     printed = " ".join(" ".join(p.extract_text() for p in PdfReader(tmp_path / "r.pdf").pages).split())
     word = Document(tmp_path / "r.docx")
     written = " ".join([p.text for p in word.paragraphs] + [c.text for t in word.tables for r in t.rows for c in r.cells])

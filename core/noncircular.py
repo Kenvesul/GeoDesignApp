@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from core.limit_equilibrium import FoSResult, spencer_method
-from core.search import _entry_trials, _faces, _slope_profile_metrics
+from core.search import _entry_trials, _slope_profile_metrics
 from core.slicer import (
     GAMMA_W, ON_BOUNDARY, _resolve_surcharge_interval, closed_arcs, crack_station, create_slices,
 )

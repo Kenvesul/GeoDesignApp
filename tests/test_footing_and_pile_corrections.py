@@ -112,9 +112,9 @@ def test_no_resistance_is_a_fail_and_not_an_error(name, tmp_path):
     out = footing(UNSTABLE[name])
     assert out["status"] == guards.FAIL and not out["uls_passes"] and out["comb2"]["utilisation"] == inf
     assert out["comb2"]["Rd"] == 0 and any(("tips over" if "tips" in name else "slides") in w for w in out["warnings"])
-    api.export_foundation_pdf(out, str(tmp_path / "a.pdf"))
-    api.export_foundation_docx(out, str(tmp_path / "a.docx"))
-    assert api.export_foundation_plot_png(out)
+    api.export_pdf(out, str(tmp_path / "a.pdf"))
+    api.export_docx(out, str(tmp_path / "a.docx"))
+    assert api.export_plot_png(out)
     pdf = " ".join(page.extract_text() for page in PdfReader(tmp_path / "a.pdf").pages)
     word = Document(tmp_path / "a.docx")
     cells = " ".join(cell.text for table in word.tables for row in table.rows for cell in row.cells)

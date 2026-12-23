@@ -220,16 +220,6 @@ def test_no_silent_invalid_or_unapplied_input(changes):
     assert not out["ok"] and "passes" not in out
 
 
-def test_refinement_preserves_floor_but_not_grid_size():
-    from core.search import grid_search, refine_search
-    ground = SlopeGeometry(slopes.profile())
-    soil = Soil("audit", 19, 35, 5)
-    first = grid_search(ground, soil, search_zone={"model_floor": -2})
-    new = refine_search(first, ground, soil, n_cx=7, n_cy=8, n_r=4)
-    assert new.search_zone["model_floor"] == -2
-    assert (len(new.cx_values), len(new.cy_values), len(new.r_values)) == (7, 8, 4)
-
-
 def test_tangent_mechanism_replays_and_survives_bench_extension():
     from core.search import grid_search
 

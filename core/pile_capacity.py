@@ -110,29 +110,18 @@ from models.pile import Pile, PileSoilLayer
 
 
 # ============================================================
-#  EC7 DA1 partial factor constants
+#  EC7 DA1 partial factors that no National Annex changes
+#  The others come from core/design_basis.py.
 # ============================================================
 
 # Combination 1  A1 + M1 + R1
-C1_G_UNFAV : float = EN.a1_g
-C1_Q       : float = EN.a1_q
 C1_PHI     : float = 1.00   # M1 – strength unfactored
 
 # Combination 2  A2 + M1 + R4
 C2_G_UNFAV : float = 1.00
-C2_Q       : float = EN.a2_q
 C2_PHI     : float = 1.00   # M1 – R4 already factors the pile resistance
 
-# Resistance factors R1 (Combination 1, EC7 Tables A.6 to A.8)
-R1_BASE = {k: EN.pile("r1", k)[0] for k in ("driven", "bored", "CFA")}
-R1_SHAFT: float = EN.r1_shaft_driven
-
 ATMOSPHERIC_PRESSURE : float = 100.0   # kPa, scales the sand base limit
-
-# Resistance factors R4 (Combination 2, EC7 Tables A.6 to A.8)
-# Keys are pile types.
-R4_BASE = {k: EN.pile("r4", k)[0] for k in ("driven", "bored", "CFA")}
-R4_SHAFT = {k: EN.pile("r4", k)[1] for k in ("driven", "bored", "CFA")}
 
 # Default K_s values by pile type (Meyerhof 1976, Craig §11.2)
 K_S_DEFAULT : dict[str, float] = {
@@ -545,7 +534,6 @@ def characteristic_pile_capacity(
 
 def _run_pile_combination(
     label   : str,
-    pile    : Pile,
     R_b_k   : float,
     R_s_k   : float,
     Gk      : float,
@@ -684,7 +672,6 @@ def verify_pile_da1(
     # ── DA1 Combination 1 (A1+M1+R1) ─────────────────────────────────────
     comb1 = _run_pile_combination(
         label    = "DA1-C1",
-        pile     = pile,
         R_b_k    = R_b_k,
         R_s_k    = R_s_k,
         Gk       = Gk,
@@ -700,7 +687,6 @@ def verify_pile_da1(
     # ── DA1 Combination 2 (A2+M1+R4) ─────────────────────────────────────
     comb2 = _run_pile_combination(
         label    = "DA1-C2",
-        pile     = pile,
         R_b_k    = R_b_k,
         R_s_k    = R_s_k,
         Gk       = Gk,

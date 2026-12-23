@@ -68,10 +68,10 @@ class SlipCircle:
         Uses the lower arc:  y = cy - sqrt(R² - (x - cx)²)
         Returns None when x is outside the circle's horizontal extent.
         """
-        term = self.r ** 2 - (x - self.cx) ** 2   # FIX: added missing import math
+        term = self.r ** 2 - (x - self.cx) ** 2
         if term < 0:
             return None
-        return self.cy - math.sqrt(term)           # FIX: math.sqrt now resolvable
+        return self.cy - math.sqrt(term)
 
     @property
     def x_left(self) -> float:

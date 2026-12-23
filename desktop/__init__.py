@@ -1,2 +1,1 @@
-"""PySide6 desktop entry point package for DesignApp Phase 6."""
-
+"""PySide6 desktop interface of GeoDesignApp."""

@@ -135,8 +135,8 @@ def test_new_values_reach_the_reports(tmp_path):
     slope = api.run_slope_analysis(dict(SLOPE, surcharge_type="permanent"))
     moment = f"{wall['stem']['design']['comb2']['M_Ed']}"
     for result, pdf, docx, wanted in (
-            (pile, api.export_pile_pdf, api.export_pile_docx, ("Model factor on resistance", "1.75")),
-            (wall, api.export_wall_pdf, api.export_wall_docx, ("factored design actions", moment)),
+            (pile, api.export_pdf, api.export_docx, ("Model factor on resistance", "1.75")),
+            (wall, api.export_pdf, api.export_docx, ("factored design actions", moment)),
             (slope, api.export_pdf, api.export_docx, ("permanent (factor 1.0 in Combination 2)",))):
         pdf(result, str(tmp_path / "r.pdf"))
         docx(result, str(tmp_path / "r.docx"))

@@ -228,12 +228,12 @@ def test_reports_and_plots_show_the_third_status(tmp_path):
     pytest.importorskip("reportlab"); pytest.importorskip("docx"); pypdf = pytest.importorskip("pypdf")
     from docx import Document
     from exporters import verdict
-    cases = [("foundation", CLAY_PAD, api.export_foundation_pdf, api.export_foundation_docx),
-             ("wall", dict(B_base=2.6, B_toe=.6, c_k=20, c_k_found=0), api.export_wall_pdf, api.export_wall_docx),
+    cases = [("foundation", CLAY_PAD, api.export_pdf, api.export_docx),
+             ("wall", dict(B_base=2.6, B_toe=.6, c_k=20, c_k_found=0), api.export_pdf, api.export_docx),
              ("pile", dict(diameter=2, length=8, layers=[{**CLAY, "thickness": 8}], Gk=100, Qk=0),
-              api.export_pile_pdf, api.export_pile_docx),
+              api.export_pdf, api.export_docx),
              ("sheet_pile", dict(h_retained=3, phi_k=15, z_w=None, q=0),
-              api.export_sheet_pile_pdf, api.export_sheet_pile_docx),
+              api.export_pdf, api.export_docx),
              ("slope", dict(c_k=60, phreatic_surface_points=[[0, 2], [14, 2], [45, 6]]),
               api.export_pdf, api.export_docx)]
     results = []
@@ -282,21 +282,21 @@ def test_every_preset_and_the_sample_project_are_accepted(window):
 
 def test_fields_show_limits_and_mark_doubtful_entries(window):
     page = window.foundation_page
-    assert "Accepted: 10 to 25 kN/m³" in page.gamma_field.toolTip()
+    assert "Accepted: 10 to 25 kN/m³" in page.fields["gamma"].toolTip()
     for text, state in (("180", "error"), ("12", "unusual"), ("18,5", "error"), ("18.5", "")):
-        page.gamma_field.setText(text)
-        assert (page.gamma_field.property("inputState") or "") == state, text
+        page.fields["gamma"].setText(text)
+        assert (page.fields["gamma"].property("inputState") or "") == state, text
 
 
 def test_blank_and_comma_entries_are_named_not_guessed(window):
     page = window.foundation_page
-    page.b_field.setText("2,5"); page.gk_field.setText("abc")
+    page.fields["B"].setText("2,5"); page.fields["Gk"].setText("abc")
     with pytest.raises(ValueError, match=r"(?s)Width B.*point.*Permanent load"):
         page._build_payload()
-    page.b_field.setText("2.5"); page.gk_field.setText("200"); page.es_field.setText("")
+    page.fields["B"].setText("2.5"); page.fields["Gk"].setText("200"); page.fields["Es_kpa"].setText("")
     assert "Es_kpa" not in page._build_payload()          # api.py warns about its assumed value
     pile = window.pile_page
-    pile.layers_table.item(0, 3).setText("")
+    pile.layers.table.item(0, 3).setText("")
     assert any("Layer 1: unit weight" in e for e in api.validate_pile_params(pile._build_payload()))
     window.export_project_state()                          # unfinished tables can still be saved
 
@@ -304,7 +304,7 @@ def test_blank_and_comma_entries_are_named_not_guessed(window):
 @pytest.mark.parametrize("text", ["10,5 ; 20,3", "10,5,3", "10", "a, b"])
 def test_slope_points_with_decimal_commas_are_refused(window, text):
     page = window.slope_page
-    page.points_field.setPlainText(f"0, 0\n{text}\n30, 10")
+    page.texts["slope_points"].setPlainText(f"0, 0\n{text}\n30, 10")
     with pytest.raises(ValueError, match="line 2"):
         page._build_payload()
 

@@ -80,7 +80,6 @@ class CircleEvaluation:
     status: str
     fos: float | None = None
     fos_result: FoSResult | None = None
-    n_slices: int = 0
     mass_area: float = 0.0
     total_weight: float = 0.0
     message: str = ""
@@ -267,7 +266,6 @@ def _evaluate_circle(
     if len(slices) < _MIN_EFFECTIVE_SLICES:
         return CircleEvaluation(
             status="too_few_slices",
-            n_slices=len(slices),
             message=f"Only {len(slices)} effective slices.",
         )
 
@@ -276,7 +274,6 @@ def _evaluate_circle(
     if mass_area / max(reference_area, 1e-9) < _MIN_MASS_AREA_RATIO:
         return CircleEvaluation(
             status="tiny_mass",
-            n_slices=len(slices),
             mass_area=mass_area,
             total_weight=total_weight,
             message="Sliding mass is too small to be physically meaningful.",
@@ -296,7 +293,6 @@ def _evaluate_circle(
         status = "low_driving" if "meaningful sliding mass" in message else "invalid_geometry"
         return CircleEvaluation(
             status=status,
-            n_slices=len(slices),
             mass_area=mass_area,
             total_weight=total_weight,
             message=message,
@@ -306,7 +302,6 @@ def _evaluate_circle(
         return CircleEvaluation(
             status="nonconvergent",
             fos_result=result,
-            n_slices=len(slices),
             mass_area=mass_area,
             total_weight=total_weight,
             message=result.warning,
@@ -316,7 +311,6 @@ def _evaluate_circle(
         return CircleEvaluation(
             status="nonpositive_fos",
             fos_result=result,
-            n_slices=len(slices),
             mass_area=mass_area,
             total_weight=total_weight,
             message="FoS must be positive.",
@@ -326,7 +320,6 @@ def _evaluate_circle(
         status="valid",
         fos=result.fos,
         fos_result=result,
-        n_slices=len(slices),
         mass_area=mass_area,
         total_weight=total_weight,
     )
@@ -629,59 +622,4 @@ def grid_search(
         boundary_warning=boundary_warning,
         crack=crack if best_crack_x is not None else None,
         crack_x=best_crack_x,
-    )
-
-
-def refine_search(
-    result: SearchResult,
-    slope: SlopeGeometry,
-    soil: "Soil | None" = None,
-    zoom: float = 0.3,
-    n_cx: int = 12,
-    n_cy: int = 12,
-    n_r: int = 6,
-    num_slices: int = 20,
-    verbose: bool = False,
-    stratigraphy: "Stratigraphy | None" = None,
-    phreatic_surface: "PhreaticSurface | None" = None,
-    surcharge_kpa: float = 0.0,
-    surcharge_x_start: float | None = None,
-    surcharge_x_end: float | None = None,
-    kh: float = 0.0,
-    kv: float = 0.0,
-    crack: TensionCrack | None = None,
-) -> SearchResult:
-    """Refine a coarse grid result by zooming in around the critical circle."""
-    if not (0.0 < zoom <= 1.0):
-        raise ValueError(f"zoom must be in (0, 1], got {zoom}")
-
-    cx_best = result.critical_circle.cx
-    cy_best = result.critical_circle.cy
-    r_best = result.critical_circle.r
-
-    cx_span = (result.cx_range[1] - result.cx_range[0]) * zoom
-    cy_span = (result.cy_range[1] - result.cy_range[0]) * zoom
-    r_span = (result.r_range[1] - result.r_range[0]) * zoom
-
-    return grid_search(
-        slope=slope,
-        soil=soil,
-        ru=result.ru,
-        search_zone={"model_floor": result.search_zone.get("model_floor")},
-        cx_range=(cx_best - cx_span, cx_best + cx_span),
-        cy_range=(cy_best - cy_span, cy_best + cy_span),
-        r_range=(max(0.1, r_best - r_span), r_best + r_span),
-        n_cx=n_cx,
-        n_cy=n_cy,
-        n_r=n_r,
-        num_slices=num_slices,
-        verbose=verbose,
-        stratigraphy=stratigraphy,
-        phreatic_surface=phreatic_surface,
-        surcharge_kpa=surcharge_kpa,
-        surcharge_x_start=surcharge_x_start,
-        surcharge_x_end=surcharge_x_end,
-        kh=kh,
-        kv=kv,
-        crack=crack,
     )

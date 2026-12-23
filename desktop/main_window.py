@@ -21,12 +21,11 @@ from desktop import project_file
 from desktop.annex_dialog import AnnexDialog
 from desktop.pages.foundation_page import FoundationPage
 from desktop.pages.pile_page import PilePage
-from desktop.pages.project_dashboard import ProjectDashboard
+from desktop.pages.project_dashboard import FINISHED, ProjectDashboard
 from desktop.pages.sheet_pile_page import SheetPilePage
 from desktop.pages.slope_page import SlopePage
 from desktop.pages.wall_page import WallPage
 from desktop.theme import build_palette, build_stylesheet
-from desktop.workers import FINISHED
 
 
 def _prefs_path() -> Path:
@@ -35,9 +34,10 @@ def _prefs_path() -> Path:
 
 def _load_prefs() -> dict:
     try:
-        return json.loads(_prefs_path().read_text(encoding="utf-8"))
+        prefs = json.loads(_prefs_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return prefs if isinstance(prefs, dict) else {}
 
 
 def _save_prefs(data: dict) -> None:
@@ -238,23 +238,21 @@ class MainWindow(QMainWindow):
 
     def _sync_metadata_to_pages(self, meta: dict) -> None:
         for page in self._pages.values():
-            if hasattr(page, "apply_project_meta"):
-                page.apply_project_meta(meta)
+            page.apply_project_meta(meta)
 
     # ── Execution helpers ────────────────────────────────────────────────────
 
     def run_active_analysis(self) -> None:
         current = self.tabs.currentWidget()
-        if hasattr(current, "run_analysis"):
-            current.run_analysis()
-        else:
+        if current is self.dashboard_page:
             self.run_all_analyses()
+        else:
+            current.run_analysis()
 
     def run_all_analyses(self) -> None:
         self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
         for page in self._pages.values():
-            if hasattr(page, "run_analysis"):
-                page.run_analysis()
+            page.run_analysis()
 
     # ── Project Save / Load (.geoproj) ───────────────────────────────────────
 
@@ -276,15 +274,11 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Design factors changed. Run the checks again.")
 
     def export_project_state(self) -> dict:
-        modules = {}
-        for name, page in self._pages.items():
-            if hasattr(page, "export_state"):
-                modules[name] = page.export_state()
         return {
             "schema": project_file.SCHEMA,
             "metadata": self.dashboard_page.get_metadata(),
             "national_annex": api.get_design_basis(self._national_annex) if self._national_annex else None,
-            "modules": modules,
+            "modules": {name: page.export_state() for name, page in self._pages.items()},
         }
 
     def load_project_state(self, data: dict) -> None:
@@ -294,8 +288,6 @@ class MainWindow(QMainWindow):
         self._sync_metadata_to_pages(self.dashboard_page.get_metadata())
         for name, page in self._pages.items():
             page.preset_combo.setCurrentIndex(0)
-            if hasattr(page, "soil_picker"):
-                page.soil_picker.setCurrentIndex(0)
             page.load_state(project["modules"][name])
 
     def has_unsaved_changes(self) -> bool:
@@ -458,13 +450,7 @@ class MainWindow(QMainWindow):
     # ── Unified Project PDF Export ───────────────────────────────────────────
 
     def export_project_pdf(self) -> None:
-        analyses = []
-        for name in ("Slope", "Foundation", "Wall", "Pile", "Sheet Pile"):
-            page = self._pages[name]
-            res = getattr(page, "last_result", None)
-            if res and res.get("ok"):
-                analyses.append(res)
-
+        analyses = [page.last_result for page in self._pages.values() if page.last_result]
         if not analyses:
             QMessageBox.information(
                 self, "No Completed Analyses",

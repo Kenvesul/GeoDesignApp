@@ -62,7 +62,7 @@ from models.soil       import Soil, cohesion_factor
 from models.foundation import Foundation
 from core.bearing_capacity import bearing_resistance_ec7, sliding_resistance, BearingResult, NoResistance
 from core.settlement       import (
-    consolidation_settlement, immediate_settlement,
+    consolidation_settlement,
     ConsolidationResult, ImmediateSettlementResult,
     S_LIM_ISOLATED, time_to_consolidation,
 )
@@ -70,21 +70,17 @@ from core.boussinesq import stress_below_centre
 
 
 # ============================================================
-#  EC7 DA1 partial factor constants  (Tables A.3 / A.4 / A.5)
+#  EC7 DA1 partial factors that no National Annex changes  (Tables A.3 / A.4 / A.5)
+#  The others come from core/design_basis.py.
 # ============================================================
 
 # Combination 1  (A1 + M1 + R1)
-C1_G   : float = EN.a1_g   # gamma_G permanent (unfavourable)
-C1_Q   : float = EN.a1_q   # gamma_Q variable
 C1_PHI : float = 1.00   # gamma_phi
 C1_C   : float = 1.00   # gamma_c
 C1_RV  : float = 1.00   # gamma_Rv bearing resistance
 
 # Combination 2  (A2 + M2 + R1)
 C2_G   : float = 1.00
-C2_Q   : float = EN.a2_q
-C2_PHI : float = EN.m2_phi
-C2_C   : float = EN.m2_c
 C2_RV  : float = 1.00
 
 # Base friction as a share of phi'_d. EC7 allows 1.0 of the critical-state value
@@ -229,7 +225,6 @@ class FoundationCheckResult:
     comb2          : BearingCombResult for DA1-C2.
     governing      : The combination with higher utilisation ratio.
     uls_passes     : True if BOTH combinations pass the GEO ULS check.
-    settlement     : ConsolidationResult (single-layer, legacy).  None if multi-layer.
     s_immediate    : ImmediateSettlementResult.  None if not computed.
     layer_results  : Per-layer consolidation results (multi-layer path).  [] if single-layer.
     s_total        : Total settlement s_i + Σs_c (m).  None if not computed.
@@ -247,7 +242,6 @@ class FoundationCheckResult:
     comb2         : BearingCombResult
     governing     : BearingCombResult
     uls_passes    : bool
-    settlement    : ConsolidationResult | None
     s_immediate   : ImmediateSettlementResult | None
     layer_results : list[LayerConsolidationResult] = field(default_factory=list)
     s_total       : float | None = None
@@ -536,7 +530,6 @@ def check_foundation_da1(
     Qk               : float                       = 0.0,
     Hk               : float                       = 0.0,
     Hk_height        : float                       = 0.0,
-    consolidation    : ConsolidationResult | None  = None,
     s_immediate_res  : ImmediateSettlementResult | None = None,
     clay_layers      : list[ClayLayer] | None      = None,
     s_lim            : float                       = S_LIM_ISOLATED,
@@ -545,18 +538,10 @@ def check_foundation_da1(
     """
     EC7 DA1 foundation bearing capacity (GEO ULS) + full settlement (SLS) check.
 
-    Supports three settlement paths (in order of precedence):
-        1. Multi-layer (clay_layers supplied):
-           - Boussinesq stress in thin slices of each layer (Fadum 1948).
-           - s_c = Σ consolidation_settlement(slice_i).
-           - t_95 = max(t_95 per layer) — governing (largest drainage path).
-        2. Single-layer (consolidation pre-computed externally):
-           - Legacy path; consolidation ConsolidationResult passed directly.
-        3. Immediate only (neither of the above):
-           - s_total = s_i; no consolidation component.
-
-    Immediate settlement (s_immediate_res) is combined with whichever
-    consolidation path is active:  s_total = s_i + s_c.
+    s_total = s_i + s_c. With clay_layers:
+        - Boussinesq stress in thin slices of each layer (Fadum 1948).
+        - s_c = Σ consolidation_settlement(slice_i).
+        - t_95 = max(t_95 per layer) — governing (largest drainage path).
 
     :param foundation:      Foundation geometry (Foundation object).
     :param soil:            Characteristic bearing soil (Soil object).
@@ -564,10 +549,8 @@ def check_foundation_da1(
     :param Qk:              Characteristic variable vertical load (kN or kN/m).
     :param Hk:              Characteristic horizontal load along B (kN or kN/m).
     :param Hk_height:       Height of Hk above the base (m), for its overturning moment.
-    :param consolidation:   Pre-computed ConsolidationResult (single-layer legacy path).
     :param s_immediate_res: Pre-computed ImmediateSettlementResult.
-    :param clay_layers:     List of ClayLayer for multi-layer Boussinesq path.
-                            Overrides single-layer `consolidation` if both supplied.
+    :param clay_layers:     List of ClayLayer, shallowest first.
     :param s_lim:           SLS settlement limit (m). Default 0.025 m (25 mm).
     :return:                FoundationCheckResult with full breakdown.
     :raises ValueError:     If Gk <= 0, Qk < 0, or layer geometry invalid.
@@ -610,12 +593,11 @@ def check_foundation_da1(
             "width. EC7 6.5.4 requires special precautions."
         )
 
-    # ── Settlement SLS — resolve active path ──────────────────────────────
+    # ── Settlement (SLS) ──────────────────────────────────────────────────
     s_total     : float | None = None
     sls_passes  : bool  | None = None
     layer_res   : list[LayerConsolidationResult] = []
     t_95_years  : float | None = None
-    active_consol : ConsolidationResult | None = consolidation  # legacy default
 
     # Settlement uses characteristic (unfactored) loads — EC7 §6.6.1
     try:
@@ -627,7 +609,6 @@ def check_foundation_da1(
         warnings.append("The footing also tips over under the unfactored loads, so no settlement is calculated.")
 
     elif clay_layers:
-        # Path 1: multi-layer Boussinesq (Sprint 5)
         def settle(past_ratio):
             layers = multi_layer_consolidation_settlement(
                 sls, (Gk + Qk) / sls.A_eff, clay_layers, soil.gamma * foundation.Df, past_ratio=past_ratio)
@@ -640,7 +621,6 @@ def check_foundation_da1(
                 f"Clay settlement depends on how the preconsolidation pressure changes with depth: {1000*s_c_total:.0f} mm "
                 f"or {1000*other:.0f} mm for the two usual assumptions. The larger value is used."
             )
-        active_consol = None   # superseded by layer_res
 
         # Governing t_95 = worst layer (maximum time)
         t95_vals = [lr.t_95 for lr in layer_res if lr.t_95 is not None]
@@ -652,11 +632,8 @@ def check_foundation_da1(
             s_total = s_i + s_c_total
             sls_passes = s_total <= s_lim
 
-    elif consolidation is not None or s_immediate_res is not None:
-        # Path 2 / 3: single-layer or immediate-only (legacy)
-        s_c = consolidation.s_c if consolidation is not None else 0.0
-        s_i = s_immediate_res.s_i if s_immediate_res is not None else 0.0
-        s_total    = s_i + s_c
+    elif s_immediate_res is not None:
+        s_total    = s_immediate_res.s_i
         sls_passes = s_total <= s_lim
 
     if s_total is not None and not sls_passes:
@@ -688,7 +665,6 @@ def check_foundation_da1(
         comb2         = comb2,
         governing     = governing,
         uls_passes    = uls_passes,
-        settlement    = active_consol,
         s_immediate   = s_immediate_res,
         layer_results = layer_res,
         s_total       = s_total,

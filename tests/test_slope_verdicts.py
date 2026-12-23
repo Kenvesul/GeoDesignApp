@@ -119,7 +119,7 @@ def test_screen_starts_with_half_of_kh(qapp):
     from desktop.pages.slope_page import SLOPE_PRESETS, SlopePage
 
     page = SlopePage()
-    assert float(page.kv_field.text()) == pytest.approx(float(page.kh_field.text())/2)
+    assert float(page.fields["kv"].text()) == pytest.approx(float(page.fields["kh"].text())/2)
     for name, preset in SLOPE_PRESETS.items():
         if preset["tbdy2018_enabled"]:
             assert preset["kv"] == pytest.approx(preset["kh"]/2), name

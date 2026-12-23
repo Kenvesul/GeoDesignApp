@@ -32,12 +32,12 @@ _CHOICES = {
 _FLAGS = {"tbdy2018_enabled", "noncircular", "distinct_found", "consol_enabled"}
 # Only fields introduced after the original v1 format may be absent.
 _LEGACY = {
-    "Foundation": {"Hk_height": ""},
-    "Wall": {"soil_model": "homogeneous", "layers": [], "cover_front": ""},
-    "Slope": {"surcharge_type": "variable", "model_floor": "", "surcharge_x_start": "", "surcharge_x_end": "",
-              "crack_depth": "", "crack_water": "", "noncircular": False},
+    "Foundation": {"soil_name": "", "Hk_height": ""},
+    "Wall": {"soil_name": "", "soil_model": "homogeneous", "layers": [], "cover_front": ""},
+    "Slope": {"soil_name": "", "surcharge_type": "variable", "model_floor": "", "surcharge_x_start": "",
+              "surcharge_x_end": "", "crack_depth": "", "crack_water": "", "noncircular": False},
     "Pile": {"model_factor": "", "z_w": ""},
-    "Sheet Pile": {"overdig": "", "z_prop": "", "excavation_width": ""},
+    "Sheet Pile": {"soil_name": "", "overdig": "", "z_prop": "", "excavation_width": ""},
 }
 # Design factors added after annexes could be saved
 _NEW_FACTORS = ("equ_phi", "hyd_g_dst", "hyd_g_stb")

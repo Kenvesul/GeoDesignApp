@@ -109,7 +109,7 @@ def test_slope_plot_renders_layered_phreatic_surcharge_and_seismic():
         "num_slices": 16,
     })
     assert res["ok"], res.get("error")
-    png = api.export_slope_plot_png(res, dpi=90)
+    png = api.export_plot_png(res, dpi=90)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert len(png) > 15_000
 
@@ -142,15 +142,15 @@ def test_pile_exporters_png_pdf_docx():
     assert len(fig.get_axes()) == 2
     plt.close(fig)
 
-    png = api.export_pile_plot_png(res, dpi=100)
+    png = api.export_plot_png(res, dpi=100)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert len(png) > 15_000
 
     with tempfile.TemporaryDirectory() as tmpdir:
         pdf_path = os.path.join(tmpdir, "pile.pdf")
         docx_path = os.path.join(tmpdir, "pile.docx")
-        api.export_pile_pdf(res, pdf_path, project="PileTest", job_ref="P-01")
-        api.export_pile_docx(res, docx_path, project="PileTest", job_ref="P-01")
+        api.export_pdf(res, pdf_path, project="PileTest", job_ref="P-01")
+        api.export_docx(res, docx_path, project="PileTest", job_ref="P-01")
 
         assert os.path.getsize(pdf_path) > 15_000
         reader = pypdf.PdfReader(pdf_path)
@@ -168,7 +168,7 @@ def test_sheet_pile_plot_exporter():
     assert len(fig.get_axes()) == 2
     plt.close(fig)
 
-    png = api.export_sheet_pile_plot_png(res, dpi=100)
+    png = api.export_plot_png(res, dpi=100)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert len(png) > 15_000
 

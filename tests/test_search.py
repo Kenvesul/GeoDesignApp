@@ -8,16 +8,10 @@ Test hierarchy (per DesignApp testing strategy):
     Test 2 – Optimality             : critical FoS ≤ FoS of any fixed circle.
     Test 3 – Monotonicity (rᵤ)     : higher pore pressure → lower critical FoS.
     Test 4 – Monotonicity (strength): stronger soil → higher critical FoS.
-    Test 5 – Refinement             : refine_search() improves or holds FoS.
     Test 6 – Edge cases             : bad bounds, bad params raise ValueError.
     Test 7 – Grid shape             : fos_grid dimensions match n_cx, n_cy.
-    Test 8 – EC7 flags              : ec7_stable / ec7_pass set correctly.
-
-Run from the DesignApp root:
-    python -m pytest tests/
-  or:
-    python tests/test_search.py
 """
+import pytest
 import sys, os, math
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
@@ -27,7 +21,7 @@ from models.soil            import Soil
 from models.geometry        import SlopeGeometry, SlipCircle
 from core.slicer            import create_slices
 from core.limit_equilibrium import bishop_simplified
-from core.search            import grid_search, refine_search, SearchResult
+from core.search            import grid_search, SearchResult
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -62,12 +56,6 @@ def test_search_returns_valid_result():
     assert result.best_fos_result is not None,  "FAIL: best_fos_result is None"
     assert result.best_fos_result.converged,    "FAIL: critical circle Bishop did not converge"
 
-    print(f"\n{'═'*58}")
-    print(f"  TEST 1 – Smoke Test")
-    print(f"{'═'*58}")
-    print(result.summary())
-    print(f"\n  ✅  test_search_returns_valid_result passed")
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Test 2 – Optimality: critical FoS ≤ FoS of any single fixed circle
@@ -84,13 +72,6 @@ def test_critical_fos_le_fixed_circles():
         (15, 15, 10), (16, 17, 13), (18, 15, 14), (20, 16, 16), (18, 18, 16))]
     checked = 0
 
-    print(f"\n{'═'*58}")
-    print(f"  TEST 2 – Optimality  (critical FoS ≤ fixed circles)")
-    print(f"{'═'*58}")
-    print(f"  Critical FoS = {result.fos_min:.4f}")
-    print(f"  {'Circle centre':>22}   {'R':>5}   {'FoS':>8}   {'≥ critical?':>12}")
-    print(f"  {'─'*58}")
-
     for c in probe_circles:
         try:
             slices = create_slices(SLOPE, c, SOIL, num_slices=15)
@@ -102,8 +83,6 @@ def test_critical_fos_le_fixed_circles():
             checked += 1
             probe_fos = r.fos
             ok = probe_fos >= result.fos_min - 1e-4   # small tolerance for grid resolution
-            print(f"  cx={c.cx:5.1f} cy={c.cy:5.1f}   R={c.r:5.1f}   "
-                  f"FoS={probe_fos:8.4f}   {'✅' if ok else '❌'}")
             assert ok, (
                 f"FAIL: Critical FoS ({result.fos_min:.4f}) > probe circle FoS "
                 f"({probe_fos:.4f}) at cx={c.cx}, cy={c.cy}, R={c.r}.  "
@@ -125,13 +104,6 @@ def test_pore_pressure_reduces_fos():
     r03  = grid_search(SLOPE, SOIL, ru=0.3, **COARSE)
     r05  = grid_search(SLOPE, SOIL, ru=0.5, **COARSE)
 
-    print(f"\n{'═'*58}")
-    print(f"  TEST 3 – Pore Pressure Monotonicity")
-    print(f"{'═'*58}")
-    print(f"  Critical FoS (rᵤ=0.0) = {r0.fos_min:.4f}")
-    print(f"  Critical FoS (rᵤ=0.3) = {r03.fos_min:.4f}")
-    print(f"  Critical FoS (rᵤ=0.5) = {r05.fos_min:.4f}")
-
     assert r03.fos_min < r0.fos_min,  (
         f"FAIL: FoS(rᵤ=0.3) should be < FoS(rᵤ=0.0). "
         f"Got {r03.fos_min:.4f} vs {r0.fos_min:.4f}"
@@ -140,7 +112,6 @@ def test_pore_pressure_reduces_fos():
         f"FAIL: FoS(rᵤ=0.5) should be < FoS(rᵤ=0.3). "
         f"Got {r05.fos_min:.4f} vs {r03.fos_min:.4f}"
     )
-    print(f"\n  ✅  test_pore_pressure_reduces_fos passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -155,50 +126,10 @@ def test_stronger_soil_increases_fos():
     r_weak   = grid_search(SLOPE, soil_weak,   ru=0.0, **COARSE)
     r_strong = grid_search(SLOPE, soil_strong, ru=0.0, **COARSE)
 
-    print(f"\n{'═'*58}")
-    print(f"  TEST 4 – Soil Strength Effect")
-    print(f"{'═'*58}")
-    print(f"  Weak   soil FoS = {r_weak.fos_min:.4f}  (φ'=15°, c'=2 kPa)")
-    print(f"  Strong soil FoS = {r_strong.fos_min:.4f}  (φ'=32°, c'=18 kPa)")
-
     assert r_strong.fos_min > r_weak.fos_min, (
         f"FAIL: Stronger soil must give higher critical FoS. "
         f"Got {r_strong.fos_min:.4f} vs {r_weak.fos_min:.4f}"
     )
-    print(f"\n  ✅  test_stronger_soil_increases_fos passed")
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-#  Test 5 – Refinement
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_refinement_improves_or_holds_fos():
-    """
-    refine_search() must return FoS ≤ the coarse result FoS (it can only
-    find a better or equal minimum, never a worse one).
-    """
-    coarse = grid_search(SLOPE, SOIL, ru=0.0, **COARSE)
-    fine   = refine_search(coarse, SLOPE, SOIL,
-                           zoom=0.4, n_cx=10, n_cy=10, n_r=5,
-                           num_slices=15)
-
-    print(f"\n{'═'*58}")
-    print(f"  TEST 5 – Two-Pass Refinement")
-    print(f"{'═'*58}")
-    print(f"  Coarse FoS = {coarse.fos_min:.4f}  "
-          f"@ cx={coarse.critical_circle.cx:.2f}, "
-          f"cy={coarse.critical_circle.cy:.2f}, "
-          f"R={coarse.critical_circle.r:.2f}")
-    print(f"  Fine   FoS = {fine.fos_min:.4f}  "
-          f"@ cx={fine.critical_circle.cx:.2f}, "
-          f"cy={fine.critical_circle.cy:.2f}, "
-          f"R={fine.critical_circle.r:.2f}")
-
-    assert fine.fos_min <= coarse.fos_min + 0.05, (
-        f"FAIL: Refinement FoS ({fine.fos_min:.4f}) must not be more "
-        f"than 0.05 above coarse FoS ({coarse.fos_min:.4f})."
-    )
-    print(f"\n  ✅  test_refinement_improves_or_holds_fos passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -207,48 +138,28 @@ def test_refinement_improves_or_holds_fos():
 
 def test_invalid_parameters_raise():
     """Bad inputs must raise ValueError with a descriptive message."""
-    print(f"\n{'═'*58}")
-    print(f"  TEST 6 – Edge Cases")
-    print(f"{'═'*58}")
 
     # n_cx too small
-    try:
+    with pytest.raises(ValueError):
         grid_search(SLOPE, SOIL, n_cx=1, n_cy=8, n_r=4)
-        assert False, "FAIL: should have raised ValueError for n_cx=1"
-    except ValueError as e:
-        print(f"  ✅ n_cx=1 raised: {e}")
 
     # ru out of range
-    try:
+    with pytest.raises(ValueError):
         grid_search(SLOPE, SOIL, ru=1.0, **COARSE)
-        assert False, "FAIL: should have raised ValueError for ru=1.0"
-    except ValueError as e:
-        print(f"  ✅ ru=1.0 raised: {e}")
 
     # inverted cx_range
-    try:
+    with pytest.raises(ValueError):
         grid_search(SLOPE, SOIL, cx_range=(20, 5), **COARSE)
-        assert False, "FAIL: should have raised ValueError for inverted cx_range"
-    except ValueError as e:
-        print(f"  ✅ cx_range inverted raised: {e}")
 
     # r_range with r_min ≤ 0
-    try:
+    with pytest.raises(ValueError):
         grid_search(SLOPE, SOIL, r_range=(-1, 10), **COARSE)
-        assert False, "FAIL: should have raised ValueError for r_min ≤ 0"
-    except ValueError as e:
-        print(f"  ✅ r_min ≤ 0 raised: {e}")
 
     # Domain with no valid circles at all
-    try:
+    with pytest.raises(ValueError):
         grid_search(SLOPE, SOIL,
                     cx_range=(100, 110), cy_range=(200, 210), r_range=(0.1, 0.5),
                     n_cx=3, n_cy=3, n_r=2, num_slices=10)
-        assert False, "FAIL: should have raised ValueError for domain outside slope"
-    except ValueError as e:
-        print(f"  ✅ No valid domain raised: {e}")
-
-    print(f"\n  ✅  test_invalid_parameters_raise passed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -261,10 +172,6 @@ def test_fos_grid_shape_and_values():
     result = grid_search(SLOPE, SOIL, ru=0.0,
                          n_cx=n_cx, n_cy=n_cy, n_r=3, num_slices=15)
 
-    print(f"\n{'═'*58}")
-    print(f"  TEST 7 – fos_grid Shape & Values")
-    print(f"{'═'*58}")
-
     assert len(result.fos_grid) == n_cy, (
         f"FAIL: fos_grid has {len(result.fos_grid)} rows, expected {n_cy}"
     )
@@ -276,56 +183,3 @@ def test_fos_grid_shape_and_values():
     finite_vals = [v for row in result.fos_grid for v in row if math.isfinite(v)]
     assert len(finite_vals) >= 1, "FAIL: fos_grid has no finite values at all"
     assert all(v > 0 for v in finite_vals), "FAIL: some FoS values are ≤ 0"
-
-    print(f"  Grid shape     : {n_cy} rows × {n_cx} cols  ✅")
-    print(f"  Finite cells   : {len(finite_vals)} / {n_cx*n_cy}")
-    print(f"  FoS range      : {min(finite_vals):.4f} – {max(finite_vals):.4f}")
-    print(f"\n  ✅  test_fos_grid_shape_and_values passed")
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-#  Test 8 – EC7 flags on best_fos_result
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_ec7_flags_consistent():
-    """best_fos_result EC7 flags must match the numeric FoS values."""
-    soil_weak   = Soil("Weak",   unit_weight=20.0, friction_angle=15, cohesion=2.0)
-    soil_strong = Soil("Strong", unit_weight=20.0, friction_angle=32, cohesion=18.0)
-
-    r_weak   = grid_search(SLOPE, soil_weak,   ru=0.0, **COARSE)
-    r_strong = grid_search(SLOPE, soil_strong, ru=0.0, **COARSE)
-
-    print(f"\n{'═'*58}")
-    print(f"  TEST 8 – EC7 Flag Consistency")
-    print(f"{'═'*58}")
-
-    for label, res in [("Weak", r_weak), ("Strong", r_strong)]:
-        fos = res.fos_min
-        assert (fos >= 1.00) == res.best_fos_result.ec7_stable, \
-            f"FAIL [{label}]: ec7_stable flag mismatch at FoS={fos:.4f}"
-        assert (fos >= 1.25) == res.best_fos_result.ec7_pass, \
-            f"FAIL [{label}]: ec7_pass flag mismatch at FoS={fos:.4f}"
-        print(f"  {label:8s}: FoS={fos:.4f}  "
-              f"stable={res.best_fos_result.ec7_stable}  "
-              f"EC7_pass={res.best_fos_result.ec7_pass}  ✅")
-
-    print(f"\n  ✅  test_ec7_flags_consistent passed")
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-#  Runner
-# ─────────────────────────────────────────────────────────────────────────────
-
-if __name__ == "__main__":
-    test_search_returns_valid_result()
-    test_critical_fos_le_fixed_circles()
-    test_pore_pressure_reduces_fos()
-    test_stronger_soil_increases_fos()
-    test_refinement_improves_or_holds_fos()
-    test_invalid_parameters_raise()
-    test_fos_grid_shape_and_values()
-    test_ec7_flags_consistent()
-
-    print(f"\n{'═'*58}")
-    print(f"  ✅  All search tests passed.")
-    print(f"{'═'*58}\n")

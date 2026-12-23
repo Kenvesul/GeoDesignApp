@@ -88,7 +88,7 @@ For the unsigned Windows MSIX build and manual signing requirements, see
 models/ (stdlib only)
   └─→ core/ (stdlib + numpy)
         └─→ api.py (plain dicts/primitives only — single public bridge)
-              ├─→ exporters/ (matplotlib, reportlab, python-docx, pypdf)
+              ├─→ exporters/ (matplotlib, reportlab, python-docx)
               └─→ desktop/   (PySide6 UI — imports ONLY api.py + Qt)
 ```
 

@@ -34,10 +34,6 @@ Immediate settlement formula (Das 2019 §11.5 / Steinbrenner 1934):
     Rigid-foundation correction: multiply by 0.80 (Bowles 1996, §5.3,
     based on Timoshenko & Goodier solution for rigid circular foundation).
 
-    Backward-compatible: if I_s is supplied explicitly, the legacy formula
-        s_i = q_net · B · (1 − ν²) / E_s · I_s · rigid_factor
-    is used instead (original behaviour).
-
 Primary consolidation (Terzaghi Cc / Cs method):
     NC clay:  s_c = Cc * H / (1 + e0) * log10((sigma_v0 + delta_sigma) / sigma_v0)
     OC clay (sigma_vf <= sigma_pc):
@@ -82,7 +78,6 @@ from dataclasses import dataclass
 # ============================================================
 
 S_LIM_ISOLATED : float = 0.025   # 25 mm -- EC7 default SLS limit, isolated foundation
-S_LIM_RAFT     : float = 0.050   # 50 mm -- EC7 default SLS limit, raft foundation
 
 # An infinitely long strip on deep elastic ground has no finite settlement, so a
 # strip is assessed as a rectangle of this L/B ratio.
@@ -103,22 +98,20 @@ class ImmediateSettlementResult:
     s_i          : Immediate settlement (m).
     q_net        : Net applied pressure (kPa).
     B            : Foundation width (m).
-    L            : Foundation length (m).  None = legacy (square assumed).
+    L            : Foundation length (m).
     E_s          : Soil elastic modulus used (kPa).
     nu           : Poisson's ratio used.
     I_s          : Steinbrenner influence factor.
     rigid_factor : Rigidity correction (0.8 for rigid, 1.0 for flexible).
-    formula      : 'steinbrenner' (Das 2019, B'=B/2) or 'legacy' (full B).
     """
     s_i          : float
     q_net        : float
     B            : float
-    L            : float | None
+    L            : float
     E_s          : float
     nu           : float
     I_s          : float
     rigid_factor : float
-    formula      : str = "legacy"
 
 
 @dataclass
@@ -254,7 +247,6 @@ def Is_steinbrenner(
 
         m12  = m1 * m1
         n12  = n1 * n1
-        m12n12 = m12 + n12
 
         sqrt_m2p1  = math.sqrt(m12 + 1.0)          # √(m₁²+1)
         sqrt_mn2   = math.sqrt(m12 + n12)           # √(m₁²+n₁²)
@@ -292,41 +284,20 @@ def Is_steinbrenner(
 def immediate_settlement(
     q_net        : float,
     B            : float,
+    L            : float,
     E_s          : float,
     nu           : float        = 0.3,
-    I_s          : float | None = None,
     rigid        : bool         = True,
-    L            : float | None = None,
     H_layer      : float        = float("inf"),
 ) -> ImmediateSettlementResult:
     """
     Immediate (elastic) settlement of a spread foundation.
 
-    Two formula modes
-    -----------------
-    **Steinbrenner mode** (recommended, Sprint 4):
-        Called when ``L`` is supplied (foundation length) and ``I_s`` is None.
-        Uses the Das (2019) / Steinbrenner (1934) formula with B' = B/2:
+        s_i = 4 · q_net · (B/2) · (1 − ν²) / E_s · I_s · rigid_factor
+        I_s = Is_steinbrenner(L, B, nu, H_layer)
 
-            s_i = 4 · q_net · (B/2) · (1 − ν²) / E_s · I_s · rigid_factor
-
-        where I_s = Is_steinbrenner(L, B, nu, H_layer).
-
-        This is more accurate than the legacy mode because I_s is computed
-        from the actual foundation dimensions (L/B ratio) and depth to any
-        rigid stratum (H_layer).
-
-    **Legacy mode** (backward-compatible):
-        Called when ``I_s`` is supplied explicitly, OR when L is None.
-        Uses:
-            s_i = q_net · B · (1 − ν²) / E_s · I_s · rigid_factor
-
-        Default I_s = 0.82 (square, flexible, Terzaghi 1943 / Craig Table 8.1).
-
-    Rigidity correction (both modes):
-        Rigid foundation → multiply by 0.8  (Bowles 1996 §5.3, from the exact
-        Timoshenko & Goodier (1951) solution for a rigid circular plate).
-        Flexible foundation → factor = 1.0.
+    Rigid foundation → multiply by 0.8 (Bowles 1996 §5.3, from the exact
+    Timoshenko & Goodier (1951) solution for a rigid circular plate).
 
     Reference:
         Das, B.M. (2019). §11.5 (Steinbrenner formula with B' = B/2).
@@ -334,18 +305,13 @@ def immediate_settlement(
         Craig's Soil Mechanics, 9th ed., §8.3 (settlement overview).
 
     :param q_net:    Net applied pressure (kPa). = (total load / A) - γ·Df. ≥ 0.
-    :param B:        Foundation width (m). > 0.
+    :param B:        Foundation width (m). > 0. B and L are swapped if L < B.
+    :param L:        Foundation length (m).
     :param E_s:      Soil Young's modulus (kPa). > 0.
     :param nu:       Poisson's ratio of soil. Default 0.3 (sand/gravel).
-    :param I_s:      Steinbrenner shape factor (–).  Provide for legacy mode.
-                     If None and L is given, I_s is computed automatically.
-                     If None and L is None, defaults to 0.82 (square, legacy).
     :param rigid:    True = rigid foundation (factor 0.8), False = flexible.
-    :param L:        Foundation length (m). If provided, triggers Steinbrenner
-                     mode. L ≥ B; if L < B, B and L are swapped automatically.
     :param H_layer:  Depth to rigid stratum below foundation base (m).
                      Use float('inf') for deep compressible layer (default).
-    :return:         ImmediateSettlementResult.
     :raises ValueError: If any parameter is out of range.
     """
     if q_net < 0:
@@ -359,34 +325,19 @@ def immediate_settlement(
 
     rigid_factor = 0.8 if rigid else 1.0
 
-    if I_s is None and L is not None:
-        # ── Steinbrenner mode (Das 2019, B' = B/2) ───────────────────────
-        L_use = L
-        if L_use < B:
-            L_use, B = B, L_use   # enforce L ≥ B
-        I_s_val = Is_steinbrenner(L_use, B, nu=nu, H_layer=H_layer)
-        B_prime = B / 2.0         # Das Eq 11.21: use half-width for centre
-        s_i     = 4 * q_net * B_prime * (1.0 - nu ** 2) / E_s * I_s_val * rigid_factor
-        formula = "steinbrenner"
-    else:
-        # ── Legacy mode (full B, explicit or default I_s) ─────────────────
-        I_s_val = I_s if I_s is not None else 0.82
-        if I_s_val <= 0:
-            raise ValueError(f"I_s must be > 0, got {I_s_val}")
-        L_use   = L if L is not None else B   # square if not specified
-        s_i     = q_net * B * (1.0 - nu ** 2) / E_s * I_s_val * rigid_factor
-        formula = "legacy"
+    B, L = min(B, L), max(B, L)
+    I_s  = Is_steinbrenner(L, B, nu=nu, H_layer=H_layer)
+    s_i  = 4 * q_net * (B / 2.0) * (1.0 - nu ** 2) / E_s * I_s * rigid_factor   # Das Eq 11.21: half-width for centre
 
     return ImmediateSettlementResult(
         s_i          = s_i,
         q_net        = q_net,
         B            = B,
-        L            = L_use,
+        L            = L,
         E_s          = E_s,
         nu           = nu,
-        I_s          = I_s_val,
+        I_s          = I_s,
         rigid_factor = rigid_factor,
-        formula      = formula,
     )
 
 
@@ -546,4 +497,3 @@ def time_to_consolidation(
     t  = Tv * H_dr ** 2 / cv
 
     return TimeSettlementResult(t=t, U=U, Tv=Tv, H_dr=H_dr, cv=cv)
-

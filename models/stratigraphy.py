@@ -23,7 +23,7 @@ Units:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from models.soil import Soil
 
@@ -120,11 +120,9 @@ class Stratigraphy:
         """
         if z < 0:
             raise ValueError(f"Depth z must be >= 0, got {z}")
-        depth_top = 0.0
         for layer in self._layers:
             if z <= layer.depth_bottom:
                 return layer.soil
-            depth_top = layer.depth_bottom
         # Should never reach here because last layer has depth_bottom = inf
         return self._layers[-1].soil
 
@@ -148,18 +146,6 @@ class Stratigraphy:
     def layers(self) -> list[SoilLayer]:
         """Read-only copy of the layer list."""
         return list(self._layers)
-
-    # ── Convenience constructors ──────────────────────────────────────────
-
-    @classmethod
-    def single_layer(cls, soil: Soil) -> "Stratigraphy":
-        """
-        Creates a uniform (single-layer) stratigraphy.
-
-        :param soil: Soil occupying the full depth profile.
-        :return:     Stratigraphy instance.
-        """
-        return cls([SoilLayer(soil, float("inf"))])
 
     # ── Representation ────────────────────────────────────────────────────
 

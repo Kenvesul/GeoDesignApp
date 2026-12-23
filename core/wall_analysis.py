@@ -89,49 +89,26 @@ from models.wall_geometry import RetainingWall
 from models.surcharge    import UniformSurcharge
 from models.foundation   import Foundation
 
-from core.rankine_coulomb import (
-    ka_rankine, ka_rankine_sloping, ka_coulomb,
-    kp_rankine,
-)
-from core.bearing_capacity import (
-    bearing_resistance_ec7,
-    sliding_resistance,
-    BearingResult as _BearingCapacityResult,  # aliased to avoid name clash
-)
+from core.rankine_coulomb import ka_rankine, ka_rankine_sloping, ka_coulomb
+from core.bearing_capacity import bearing_resistance_ec7, sliding_resistance
 
 
 # ============================================================
-#  EC7 DA1 partial factor constants  (Tables A.3 / A.4)
+#  EC7 DA1 partial factors that no National Annex changes  (Tables A.3 / A.4)
+#  The others, and the EQU factors of Table A.2, come from core/design_basis.py.
 # ============================================================
 
 # Combination 1  (A1 + M1 + R1)
-C1_G_UNFAV : float = EN.a1_g   # gamma_G unfavourable permanent actions
 C1_G_FAV   : float = 1.00   # gamma_G favourable permanent actions
-C1_Q       : float = EN.a1_q   # gamma_Q variable actions (surcharge)
 C1_PHI     : float = 1.00   # gamma_phi friction angle
 C1_C       : float = 1.00   # gamma_c  cohesion
 
 # Combination 2  (A2 + M2 + R1)
 C2_G_UNFAV : float = 1.00
 C2_G_FAV   : float = 1.00
-C2_Q       : float = EN.a2_q
-C2_PHI     : float = EN.m2_phi
-C2_C       : float = EN.m2_c
 
-# Resistance factors R1 — EC7 Table A.13 (both DA1 combinations)
-# γ_R,h = 1.00 (sliding horizontal), γ_R,v = 1.00 (bearing vertical)
+# Resistance factor R1 — EC7 Table A.13 (both DA1 combinations)
 R1_SLIDING  : float = 1.00   # gamma_R,h — resistance to sliding (Table A.13 R1 set)
-R1_BEARING  : float = 1.00   # gamma_R,v — bearing resistance   (Table A.13 R1 set)
-
-# EQU partial factors — EC7 Table A.2 (overturning equilibrium check)
-# Used ONLY for the overturning check; NOT for sliding or bearing.
-#   γ_G,unfav = 1.10  permanent destabilising (earth pressure)
-#   γ_G,fav   = 0.90  permanent stabilising  (self-weight, backfill)
-#   γ_Q       = 1.50  variable destabilising (surcharge lateral)
-#   Variable stabilising = 0.00 (surcharge on heel excluded conservatively)
-EQU_G_UNFAV : float = EN.equ_g_unfav
-EQU_G_FAV   : float = EN.equ_g_fav
-EQU_Q       : float = EN.equ_q
 
 # Minimum design FoS (all limit states)
 FOS_LIMIT   : float = 1.00
@@ -447,7 +424,7 @@ class WallResult:
     """
     Complete EC7 DA1 (GEO) + EQU wall stability + stem structural verification.
 
-    Limit-state split (Sprint 6):
+    Limit-state split:
         GEO  DA1-C1 & C2 : sliding (comb1/comb2.sliding) + bearing (comb1/comb2.bearing)
         EQU  (Table A.2) : overturning (equ_overturn) — separate factor set, see §2.4.7.2
         REF  overturning : comb1/comb2.overturn computed with GEO factors for reference.
@@ -1179,11 +1156,10 @@ def analyse_wall_da1(
     Counterfort walls: the ribs are triangles and the soil they replace is
     deducted from the soil above the heel.
 
-    Shear key: geometry accepted; passive resistance on the key is a future
-    upgrade (Sprint 7). A warning is issued advising that the shear-key
-    passive contribution is not yet included in the sliding check.
+    Shear key: geometry accepted; passive resistance on the key is not included
+    in the sliding check, and a warning says so.
 
-    Stem structural check (Sprint 5): bending moment diagram produced using
+    Stem structural check: bending moment diagram produced using
     the governing combination's Ka and phi_d (Craig §11.2).
 
     Overall PASS = GEO C1 slides + GEO C2 slides
@@ -1232,8 +1208,7 @@ def analyse_wall_da1(
         warnings.append(
             f"Shear key specified (depth={wall.shear_key_depth:.2f} m, "
             f"width={wall.shear_key_width:.2f} m). "
-            "Passive resistance on the key face is NOT yet included in the sliding check "
-            "(Sprint 6 geometry only — passive key contribution deferred to Sprint 7). "
+            "Passive resistance on the key face is NOT included in the sliding check. "
             "Result is conservative."
         )
 

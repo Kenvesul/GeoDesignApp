@@ -96,12 +96,12 @@ def test_desktop_exposes_conflict_and_clears_failed_result(qapp, monkeypatch, be
     assert page.export_bar.pdf_button.isEnabled()
 
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
-    page.gamma_field.setText("not a number")
+    page.fields["gamma"].setText("not a number")
     page.run_analysis()
     assert page.last_result is None
     assert not page.export_bar.pdf_button.isEnabled()
     assert not page.export_bar.docx_button.isEnabled()
-    assert page.fos_label.text() == "-"
+    assert page.values["fos"].text() == "-"
 
 
 @pytest.mark.parametrize("status", ["Calculated", "Review checks", "FAIL"])
@@ -149,7 +149,7 @@ def test_frozen_layered_seismic_reports_and_plots(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "grid_search", no_search)
     monkeypatch.setattr(api, "verify_slope_da1", no_search)
     monkeypatch.setattr(api, "create_slices", no_search)
-    assert api.export_slope_plot_png(out).startswith(b"\x89PNG")
+    assert api.export_plot_png(out).startswith(b"\x89PNG")
     files = [tmp_path / "audit.pdf", tmp_path / "audit.docx"]
     api.export_pdf(out, str(files[0]))
     api.export_docx(out, str(files[1]))
@@ -182,15 +182,15 @@ def test_project_reload_requires_rerun_and_drops_late_results(qapp, qtbot):
         payload = page._build_payload()
         for key, value in cases[name].items():
             assert json.loads(json.dumps(payload[key])) == json.loads(json.dumps(value))
-    page.floor_field.setText("-20")
-    page.seismic_grp.setChecked(True)
+    page.fields["model_floor"].setText("-20")
+    page.flags["tbdy2018_enabled"].setChecked(True)
     state = json.loads(json.dumps(window.export_project_state()))
     payload = page._build_payload()
     page.run_analysis()
     qtbot.waitUntil(lambda: page.last_result is not None, timeout=45000)
     previous = page.last_result
     assert previous["standards"]["TBDY2018"]["enabled"]
-    page.kh_field.setText(".2")
+    page.fields["kh"].setText(".2")
     assert page.last_result is None and not page.export_bar.pdf_button.isEnabled()
     revision = page._revision
     page._running = True

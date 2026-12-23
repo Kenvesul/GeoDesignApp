@@ -26,28 +26,7 @@ def use_text(utilisation: float) -> str:
     return "∞" if utilisation == float("inf") else f"{utilisation:.3f}"
 
 
-def settlement(analysis: dict) -> dict:
-    """The settlement check as its own small result; None means only partly calculated."""
+def settlement(analysis: dict) -> str:
+    """Status of the settlement check. Without a result only a part of the settlement was calculated."""
     passes = analysis.get("sls_passes")
-    return {"passes": passes, "not_assessed": passes is None}
-
-
-def slope_stamp(verification) -> tuple[dict, str, list[str]]:
-    """Result to stamp, words in front of it and the lines below it, for both slope reports.
-
-    With a full analysis the stamp covers every check that was run. A bare DA1 verification has only its own result.
-    """
-    scope = f"DA1 {getattr(verification, 'surfaces', 'circular')} check only"
-    numbers = (f"Governing: {verification.governing.label}, FoS_d = {verification.fos_d_min:.4f} "
-               f"(FoS_char = {verification.fos_char:.4f})")
-    overall = getattr(verification, "overall", None)
-    if overall is None:
-        return {"passes": verification.passes}, f"{scope}: ", [numbers]
-    met = "both combinations met" if verification.passes else "not met"
-    lines = [f"{scope}: {met}. {numbers}"]
-    return overall, "All checks run: ", [f"Not met: {check}" for check in verification.not_met] + lines
-
-
-def sentence(analysis: dict) -> str:
-    """Verdict line for reports."""
-    return SENTENCE[result_status(analysis)]
+    return NOT_ASSESSED if passes is None else PASS if passes else FAIL

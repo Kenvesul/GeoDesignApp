@@ -34,7 +34,6 @@ from core.slicer import create_slices
 from core.wall_analysis import analyse_wall_da1
 from models.foundation import Foundation
 from models.geometry import SlipCircle, SlipPolyline, SlopeGeometry, TensionCrack
-from models.pile import Pile
 from models.soil import Soil
 from models.stratigraphy import SoilLayer, Stratigraphy
 from models.surcharge import UniformSurcharge
@@ -353,7 +352,7 @@ def piles():
         exact = (load - 284/gb)/101*gs
 
         def spare(x):
-            c = _run_pile_combination(key, Pile("bored", .45, 20), 284, 101*x, 300, 150,
+            c = _run_pile_combination(key, 284, 101*x, 300, 150,
                                       f["g"], f["q"], gb, gs, 1.0)
             return c.R_c_d - c.F_c_d
         yield row(f"{_name(key)} length in sand needed, m", length, exact, root(spare, 1, 20), exact)

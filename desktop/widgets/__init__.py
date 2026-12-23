@@ -1,2 +1,1 @@
-"""Shared desktop widgets for DesignApp."""
-
+"""Widgets used by several pages."""
